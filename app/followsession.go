@@ -258,6 +258,13 @@ func (f *follower) followStop(gen int, message, kind string) <-chan struct{} {
 	return done
 }
 
+// following は中継を追っているか（エンジンとの対局と同時に走らせないため。`StartPlay`）。
+func (f *follower) following() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.on
+}
+
 // followAlive は回 gen がまだ続いているか。
 func (f *follower) followAlive(gen int) bool {
 	f.mu.Lock()

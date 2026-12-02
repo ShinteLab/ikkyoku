@@ -73,6 +73,9 @@ export interface AnalyzeDone extends AnalyzeProgress {
   // ⚠️ **接続を使い回したか。** `startupMs` が 0 のとき、「起動が速かった」のか
   // 「払っていない」のかはこれでしか区別できない。
   reused: boolean;
+  // bestmove はエンジンが返した `bestmove`（2026-12-03。エンジンと対局するときに指す手）。
+  // ⚠️ **"resign"（投了）・"win"（入玉宣言）もある**ので、読み筋の先頭で代わりにしないこと。
+  bestmove?: string;
 }
 
 // ⚠️ **1 つのエンジンが落ちても、他のエンジンの解析は続く**（設計原則3）。

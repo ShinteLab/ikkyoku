@@ -21,6 +21,7 @@ import {
 import type {
   AppSettings,
   EngineSettings,
+  PlayInfo,
   StudyState,
 } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
 import type { EngineColorOption } from "../bindings/github.com/ShinteLab/ikkyoku/config/models";
@@ -96,6 +97,9 @@ export interface SidePaneHandle {
   // ⚠️ **入切は設定が持つ**（`AppSettings.showMoveComment`）。押したときも
   // 保存した結果を `onSettings` で受け取り直す。
   setShowComment(on: boolean): void;
+  // secondsChoices は**秒数を選ばせるときの一覧**（連続解析のダイアログと同じ。無制限は入らない）。
+  // エンジンとの対局のモーダルが使う（2026-12-03。刻みを 2 つ持たない）。
+  secondsChoices(): number[];
 }
 
 export interface SidePaneOptions {
@@ -555,6 +559,8 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
     startupMs: number;
     // 繋ぎっぱなしの接続を使い回したか。**startupMs が 0 の理由がこれ。**
     reused: boolean;
+    // bestmove はエンジンが返した `bestmove`（done で届く。2026-12-03。エンジンと対局するときに指す手）。
+    bestmove: string;
     name: HTMLElement;
     meta: HTMLElement;
     lines: HTMLOListElement;
@@ -962,6 +968,7 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
         pending: true,
         startupMs: 0,
         reused: false,
+        bestmove: "",
         name: card.querySelector<HTMLElement>(".analyze-engine-name")!,
         meta: card.querySelector<HTMLElement>(".analyze-engine-meta")!,
         lines: card.querySelector<HTMLOListElement>(".analyze-lines")!,
@@ -1220,10 +1227,11 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
             // このエンジンに指し継がせる**（盤が動き続ける）。
             // **どちらも同じ行から選べること**が大事 —— 読んでいる候補に対して
             // 「足すか、辿らせるか」を、その場で決められる。
-            {
+            // ⚠️ **エンジンと対局しているあいだは出さない**（2026-12-03。どちらも局面を動かす）。
+            ...(playing() ? [] : [{
               label: "手順を指す（止めるまで指し継ぐ）",
               onPick: () => startSelfPlay(card.id, usis[0]),
-            },
+            }]),
           ],
         });
       });
@@ -1389,6 +1397,127 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
   // runActive は**どちらかが走っているか**（幕・停止・十字キーの横取りは共通）。
   const runActive = () => batchActive() || selfActive();
 
+  // ---- エンジンと対局（2026-12-03。`_docs/spec-play.md`）--------------------------
+  //
+  // **状態は Go（`StudyState.play`）、繰り返しはここ**（自動で指し継ぐと同じ分け方。Go に持つと
+  // 順番の判断が 2 か所に割れる）。ここがするのは「**エンジンの手番になったら対局の秒数で解析を起こし、
+  // 全部のエンジンが終わったら、指しているエンジンの `bestmove` を `PlayEngine` へ渡す**」ことだけ。
+  // 人の手番の解析は連続モードのまま（対局中も評価値・候補手は全部見せる）。
+  //
+  // ⚠️ **持ち主（`active`）だけが回す**（連続解析と同じ。2 か所で回すと互いの解析を打ち切り合う）。
+  // ⚠️ **連続解析・指し継ぐとは同時に走らせない**（`runActive` には入れない —— 対局中も手順は押せる＝待った）。
+  // ⚠️ **局面ごとに 1 回だけ考えさせる**（`playSfen`）。待った（手順を押す）で局面が変わったら、
+  // その局面から考え直す。違う局面の答えでは指さない（Go の `PlayEngine` も人の手番なら断る）。
+  // ⚠️ **幕は被せない**（人の手番に盤を触る。エンジンの手番に盤を止めるのは `study.ts`）。
+  let studyPlay: PlayInfo | null = null;
+  let studyTurn = 0;
+  // 対局のために考えさせている局面（空なら考えさせていない）と、そのために起こした解析の世代。
+  let playSfen = "";
+  let playSeq = -1;
+  // 「1 手ぶんの結果が返ってこない」の見切り（連続解析の `startRunWatch` と同じ考え方）。
+  let playWatch = 0;
+  // 最後に出した対局の結果（**変わったときだけ 1 回出す**ため）。
+  let playResultSeen = "";
+  const playing = () => studyPlay !== null;
+  const playEngineTurn = () => !!studyPlay && studyLoaded && studyTurn !== studyPlay.human;
+  const playLabel = () => engineNames.get(studyPlay?.engineId ?? "") || "エンジン";
+
+  const clearPlayWatch = () => {
+    if (playWatch) {
+      window.clearTimeout(playWatch);
+      playWatch = 0;
+    }
+  };
+  const resetPlayThink = () => {
+    playSfen = "";
+    playSeq = -1;
+    clearPlayWatch();
+  };
+
+  // stopPlay は**対局をやめる**（エンジンが手を返さない・起こせないとき）。reason は結果の 1 行。
+  // ⚠️ **指した手は残る・見ている局面は動かない**（Go の `StopPlay`）。
+  const stopPlay = async (reason: string) => {
+    if (analyzeRunning && playSeq >= 0 && analyzeSeq === playSeq) {
+      void AnalyzeService.Stop();
+    }
+    resetPlayThink();
+    try {
+      onState(await StudyService.StopPlay(reason));
+    } catch (err) {
+      setStatus(String(err instanceof Error ? err.message : err), true);
+    }
+  };
+
+  // playTick は**局面が変わるたびに**呼ぶ（`render`・持ち主になったとき）。
+  // エンジンの手番で、まだその局面を考えさせていなければ、対局の秒数で解析を起こす。
+  const playTick = () => {
+    if (!active || !playEngineTurn()) {
+      // ⚠️ **対局が終わった（中止した）なら、考えさせていた解析も止める**（もう誰も指さない）。
+      // 人の手番に移ったときは `render` が局面の食い違いで止めている。
+      if (active && !playing() && playSeq >= 0 && analyzeRunning && analyzeSeq === playSeq) {
+        void AnalyzeService.Stop();
+      }
+      resetPlayThink();
+      return;
+    }
+    if (playSfen === studySfen || runActive()) {
+      return;
+    }
+    const sec = studyPlay?.seconds ?? 0;
+    const sfen = studySfen;
+    playSfen = sfen;
+    playSeq = -1;
+    clearPlayWatch();
+    void (async () => {
+      await startAnalyze(sec);
+      // その間に局面が変わった・対局が終わった（そちらで考え直す／止める）。
+      if (playSfen !== sfen || !playEngineTurn()) {
+        return;
+      }
+      if (!analyzeRunning) {
+        // 起こせなかった。**ここで止めないと同じ失敗を繰り返す**（理由は解析の行に出ている）。
+        const why = analyzeStatus.textContent ?? "";
+        await stopPlay(`対局を止めました: エンジンを起こせませんでした${why ? `（${why}）` : ""}`);
+        return;
+      }
+      playSeq = analyzeSeq;
+      analyzeMeta.textContent = `対局中: ${playLabel()}が考えています（${sec}秒）`;
+      // ⚠️ **頼んだ秒数より十分長く取る**（起動の遅いエンジンで見切らない。`startRunWatch` と同じ）。
+      playWatch = window.setTimeout(() => {
+        playWatch = 0;
+        if (playEngineTurn() && playSeq >= 0 && analyzeSeq === playSeq) {
+          void stopPlay(`対局を止めました: ${playLabel()}が手を返しません`);
+        }
+      }, (sec * 2 + 30) * 1000);
+    })();
+  };
+
+  // playEngineMove は**全部のエンジンが終わったあと**、指しているエンジンの `bestmove` を指す。
+  // ⚠️ **読み筋の先頭で代わりにしない**（投了・宣言が分からない）。
+  const playEngineMove = async () => {
+    const card = engineCards.get(studyPlay?.engineId ?? "");
+    clearPlayWatch();
+    // ⚠️ **1 回だけ**（同じ世代の done で二度指さない）。
+    playSeq = -1;
+    if (!card) {
+      // ⚠️ **「居ない」と「答えない」を分ける**（指し継ぐと同じ。直す先が違う）。
+      await stopPlay(
+        "対局を止めました: そのエンジンは今の解析に参加していません（設定タブで「解析に使う」を付けてください）",
+      );
+      return;
+    }
+    if (!card.bestmove) {
+      const why = card.error.hidden ? "" : `（${card.error.textContent ?? ""}）`;
+      await stopPlay(`対局を止めました: ${card.label}が手を返しませんでした${why}`);
+      return;
+    }
+    try {
+      onState(await StudyService.PlayEngine(card.bestmove));
+    } catch (err) {
+      await stopPlay(`対局を止めました: ${String(err instanceof Error ? err.message : err)}`);
+    }
+  };
+
   // batchBusy は**ボタンの見た目に使う「走っているか」**。
   //
   // ⚠️ **持ち主でなければ、走っているのは自分ではない**（`study:busy` で届く）。
@@ -1425,7 +1554,8 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
     // 走っている最中は止められる。走っていないときは、解析できる局面なら押せる。
     // ⚠️ **手が 1 つも無くても押せてよい**（根の局面だけを解析するのは正当）。
     // ⚠️ **「考える秒数」が無制限でも押せること**（2026-10-08。秒数はダイアログで選ぶ）。
-    batchRun.disabled = !batchBusy() && !analyzeReady;
+    // ⚠️ **エンジンと対局しているあいだは始められない**（2026-12-03。どちらも局面を動かす）。
+    batchRun.disabled = !batchBusy() && (!analyzeReady || playing());
     // ⚠️ **持ち主でない窓では「連続解析」の言い方になる**（走っているのが
     // どちらかは `study:busy` では届かない）。**幕の文言が本当のことを言っている**
     // ので、ここは押せば止まることが読めれば足りる。
@@ -1647,6 +1777,15 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
     if (!analyzeRunning && runActive() && analyzeSeq === batchSeq) {
       void (selfActive() ? selfStep() : batchStep());
     }
+    // ⚠️ **エンジンと対局しているなら、全部のエンジンが終わってから指す**（連続解析と同じ理由。
+    // 1 つ終わっただけで指すと、残りのエンジンの結果が次の局面の裏で届く）。
+    // ⚠️ **自分が対局のために起こした世代・その局面のときだけ**（待ったで局面が変わったら指さない）。
+    if (
+      !analyzeRunning && active && playEngineTurn() &&
+      playSeq >= 0 && analyzeSeq === playSeq && studySfen === playSfen
+    ) {
+      void playEngineMove();
+    }
   };
 
   // stopRun は走っているもの（連続解析／自動で指し継ぐ）をやめる。**そこまでの評価値は残る**（設計原則3）。
@@ -1789,7 +1928,8 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
   const startCatchUp = (got: { added: number; followed: boolean; state: StudyState }): number => {
     // ⚠️ **付いていったときだけ**（戻って読んでいるなら盤を動かさない）。
     // ⚠️ **1 手だけなら途中の手は無い**（最新手は連続モードが解析する）。
-    if (!got.followed || got.added < 2 || runActive() || !active) {
+    // ⚠️ **対局中は追いつかない**（途中の手を辿ると対局の局面を取り合う）。
+    if (!got.followed || got.added < 2 || runActive() || !active || playing()) {
       return 0;
     }
     // ⚠️ **連続モードが切ってあれば何もしない**（最新手も解析しない設定）。
@@ -1901,6 +2041,11 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
     if (runActive()) {
       return;
     }
+    // ⚠️ **エンジンと対局しているあいだは指し継がせない**（どちらも局面を動かす）。
+    if (playing()) {
+      setStatus("対局中は自動で指し継げません（対局を中止してから）", true);
+      return;
+    }
     // ⚠️ **「無制限」では次の手へ進めない**（1 手目で考え続ける）。
     // ⚠️ **メニューから消さないこと** —— 消すと、なぜ無いのかが画面から読めない。
     // ⚠️ **こちらは「考える秒数」のまま**（連続解析の秒数とは分けていない。2026-10-08）。
@@ -1950,7 +2095,8 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
 
   // startBatch は連続解析を sec 秒ずつで始める（**持ち主だけが実際に回す**）。
   const startBatch = (sec: number) => {
-    if (runActive() || sec <= 0) {
+    // ⚠️ **エンジンと対局しているあいだは始めない**（どちらも局面を動かす）。
+    if (runActive() || sec <= 0 || playing()) {
       return;
     }
     // ⚠️ **始点は「今どこを見ているか」**（カーソル位置）。範囲を打ち込ませない
@@ -2119,6 +2265,18 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
   });
 
   analyzeRun.addEventListener("click", () => {
+    // ⚠️ **エンジンと対局していて、エンジンの手番なら**（2026-12-03）: 「停止」はそこまでの読みで指させる
+    // （打ち切っても done は `bestmove` を持って来る）。止まっているなら考えさせ直す ——
+    // 考える秒数で解析を起こすと、対局の世代ではないので**誰も指さなくなる**。
+    if (active && playEngineTurn()) {
+      if (analyzeRunning) {
+        void AnalyzeService.Stop();
+      } else {
+        playSfen = "";
+        playTick();
+      }
+      return;
+    }
     // ⚠️ **「停止」は連続解析も止めること。** 止めたのに次の手が始まったら、
     // 止める手段が無い（連続モードで止めたら止まったままにするのと同じ話）。
     if (runActive()) {
@@ -2166,6 +2324,10 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
     // いるので、連続モードが横から起こすと**同じ局面を 2 回起こして片方が
     // 打ち切られる**（打ち切られたほうの done で次の手へ進んでしまう）。
     if (runActive()) {
+      return;
+    }
+    // ⚠️ **エンジンと対局していて、エンジンの手番なら手を出さない**（対局の秒数で起こすのは `playTick`）。
+    if (playEngineTurn()) {
       return;
     }
     if (!analyzeContinuous.checked || !analyzeReady || analyzeRunning) {
@@ -2219,6 +2381,7 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
     card.pending = false;
     card.startupMs = event.data.startupMs ?? 0;
     card.reused = !!event.data.reused;
+    card.bestmove = event.data.bestmove ?? "";
     showEngineName(card, event.data.engineName ?? "");
     showAnalyzeProgress(card, event.data.progress);
     // ⚠️ **考える時間を使い切る前に止められていたら、連続解析は進まずに止まる**
@@ -2493,6 +2656,7 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
 
   // ---- 外向き -------------------------------------------------------------
   return {
+    secondsChoices: () => batchSecondsChoices(),
     render(next: StudyState | null) {
       const loaded = !!next?.loaded;
       studyLoaded = loaded;
@@ -2531,6 +2695,17 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
       // ⚠️ **合法手が出せなくても局面は生きている**（設計原則3）。**理由は出すこと** ——
       // 何も出さないと「駒を押しても光らない」の理由が分からない。
       setStatus(next?.legalError ?? "");
+      // エンジンとの対局（2026-12-03）。**状態は Go**（`StudyState.play`）で、ここは写すだけ。
+      studyPlay = loaded ? next?.play ?? null : null;
+      studyTurn = loaded ? next?.turn ?? 0 : 0;
+      // **対局が終わったら結果を 1 回だけ出す**（変わったときだけ。次の操作で消える）。
+      const result = loaded ? next?.playResult ?? "" : "";
+      if (result !== playResultSeen) {
+        playResultSeen = result;
+        if (result && !next?.legalError) {
+          setStatus(result);
+        }
+      }
       // 確定した局面でも警告は出うる（詰将棋のように「論理的におかしくても正しい」
       // 局面があるため）。変な評価値が出たときの手掛かりになる。
       fillWarnings(studyWarnings, next?.warnings ?? []);
@@ -2563,6 +2738,8 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
       syncAnalyzeButton();
       // ⚠️ **`analyzeReady` を見るので、押せるかどうかを決めたあとに呼ぶこと。**
       syncBatchButton();
+      // ⚠️ **`autoAnalyze` より先に**（エンジンの手番なら対局の秒数で起こす。あちらは手を出さない）。
+      playTick();
       autoAnalyze();
       // 自動更新の入切・局面の有無が変わったかもしれない。
       syncFollow();
@@ -2670,6 +2847,8 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
       // 引き継いだ値を捨てて描き直す（持ち主になった瞬間は自分の値が正）。
       remoteBusy = false;
       syncBatchButton();
+      // ⚠️ **対局も持ち主が回す**（持ち主になった瞬間がエンジンの手番なら考えさせる）。
+      playTick();
     },
     setParts(parts: { analyze: boolean; moves: boolean }) {
       showAnalyze = parts.analyze;

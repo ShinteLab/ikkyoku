@@ -105,9 +105,14 @@ func (s *StudyService) humanTurnLocked(p *playState) bool {
 func (s *StudyService) StartPlay(engineID string, human int, seconds int) (st StudyState, err error) {
 	defer func() { s.publish(st, err) }()
 
+	// ⚠️ **中継を追っているあいだは始めない**（`StartFollow` の逆向き）。追従の錠は検討の錠と別なので、取る前に見る。
+	following := s.follow.following()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
+	case following:
+		return s.state(), fmt.Errorf("中継を追っているあいだはエンジンと対局できません")
 	case s.study == nil:
 		return s.state(), fmt.Errorf("まだ局面がありません")
 	case s.playLocked() != nil:

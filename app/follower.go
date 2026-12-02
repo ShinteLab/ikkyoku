@@ -12,6 +12,8 @@ package app
 // ⚠️ **ロックは今までどおり 2 つ**（ループの状態は `follower.mu`、答えの控えと手の木は `StudyService.mu` ＝ `follower.smu`）。
 
 import (
+	"errors"
+
 	"github.com/ShinteLab/ikkyoku/followcam"
 	"github.com/ShinteLab/ikkyoku/position"
 )
@@ -112,7 +114,15 @@ func (s *StudyService) hostCamera() FollowCamera { return s.Camera }
 // 押した瞬間の盤を追う盤として覚え（訂正してから追うなら訂正した 1 枚。撮る側の `AnchorBoard`）、そのとき読んだ 1 枚を
 // 最初の 1 周として流す（捨てると速い経路の比べる相手が決まるまで 81 マスの読みを待つ。2026-10-07）。決まらなければ
 // 理由を帯に出して止まる。⚠️ **戻るのは始めたところまで**（追う盤を決めるのはループの中）。
-func (s *StudyService) StartFollow() error { return s.follow.StartFollow() }
+//
+// ⚠️ **エンジンと対局しているあいだは始めない**（2026-12-03。追っているあいだは盤で駒を動かせない決まりで、
+// 対局の手は盤で指す。追従が足すのは本譜の先端なので、対局の枝とも取り合う）。
+func (s *StudyService) StartFollow() error {
+	if s.playEngineID() != "" {
+		return errors.New("エンジンと対局しているあいだは中継を追えません")
+	}
+	return s.follow.StartFollow()
+}
 
 // StopFollow は**人が中継の追跡を止める**（「追跡を止める」・枠のボタン・追従を壊す操作の確認で「はい」）。
 //

@@ -319,6 +319,9 @@ type StudyState struct {
 	// PlayResult は**最後に終わった対局の結果**（「詰ませました（あなたの勝ち）」など。無ければ空）。
 	// ⚠️ **根を入れ替えたら出さない**（別の局面の話になる）。
 	PlayResult string `json:"playResult"`
+	// MateProblem は**根が詰将棋か**（2026-12-03）。攻方の玉が無い局面は同梱エンジンにしか読ませない
+	// （`analyze`）ので、「エンジンと対局」のモーダルが選べるエンジンを絞るのに使う。
+	MateProblem bool `json:"mateProblem"`
 
 	// Rev は状態の版（**変わるたびに 1 つ進む**。2026-09-08）。
 	//
@@ -1708,6 +1711,7 @@ func (s *StudyService) state() StudyState {
 
 		Play:          s.playInfoLocked(),
 		PlayResult:    s.playResultLocked(),
+		MateProblem:   s.study.Root().MateProblem,
 
 		RegisterLabel: registerLabel,
 		KifuStop:      s.kifuStopLocked(aligned, fixActs),

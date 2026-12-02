@@ -352,6 +352,29 @@ export function mountStudyBoard(opts: StudyBoardOptions): StudyBoardHandle {
   const canPickCell = (rank: number, file: number) =>
     legalMoves().some((m) => m.drop < 0 && m.fromRank === rank && m.fromFile === file);
 
+  // ⚠️ **中継を追っているあいだは駒を動かせない**（2026-10-07。ユーザーの判断）。
+  //
+  // 以前は「本譜の先端で指すなら聞いて通す」だった（見失ったときに抜けた手を人が補う口）。
+  // ところが追っているあいだは 1 周ごとに局面が描き直されて**掴んだ駒が落ち**、
+  // 指せても**その瞬間に追従が中継を読み直して、たいてい違う手を足した**（実機で出た）。
+  // 動かしても混乱するだけなので、**追跡を止めてから動かす**。⚠️ **聞いて通す作りに戻さないこと。**
+  // 枝（本譜の途中）で指すのも止める —— 掴んだ駒が落ちるのは同じなので。
+  const followingReason = "中継を追っているあいだは駒を動かせません";
+  // ⚠️ **エンジンと対局しているとき、エンジンの手番には駒を動かせない**（2026-12-03。`StudyState.play`）。
+  // 人の手と取り合う（Go の `Play` も断るが、掴めてしまうと押してから断られる）。
+  const engineTurnReason = "エンジンの手番です（考えています）";
+  // lockReason は**今、盤で駒を動かせない理由**（動かせるなら空）。中継を追っている・エンジンの手番。
+  const lockReason = () => {
+    if (isFollowing()) {
+      return followingReason;
+    }
+    const p = state?.play;
+    if (state?.loaded && p && state.turn !== p.human) {
+      return engineTurnReason;
+    }
+    return "";
+  };
+
   // ---- 描画 ---------------------------------------------------------------
 
   const paint = () => {
@@ -362,7 +385,7 @@ export function mountStudyBoard(opts: StudyBoardOptions): StudyBoardHandle {
     // 打ちは移動元が -1 なので、動いた場所だけが塗られる。
     const last = loaded ? state?.lastMove ?? null : null;
     // **動かせるか**。中継を追っているあいだは掴める駒の印（カーソル）も出さない（`followingReason`）。
-    const movable = loaded && !isFollowing();
+    const movable = loaded && !lockReason();
     grid.classList.toggle("is-active", loaded);
     // 駒を掴んでいるあいだは、**動かせないマスを暗くする**（2026-08-29）。
     // 光らせるのではなく暗幕を敷くのは CSS 側（.study-grid.is-picking）の仕事で、
@@ -503,15 +526,6 @@ export function mountStudyBoard(opts: StudyBoardOptions): StudyBoardHandle {
     ask = handle;
   };
 
-  // ⚠️ **中継を追っているあいだは駒を動かせない**（2026-10-07。ユーザーの判断）。
-  //
-  // 以前は「本譜の先端で指すなら聞いて通す」だった（見失ったときに抜けた手を人が補う口）。
-  // ところが追っているあいだは 1 周ごとに局面が描き直されて**掴んだ駒が落ち**、
-  // 指せても**その瞬間に追従が中継を読み直して、たいてい違う手を足した**（実機で出た）。
-  // 動かしても混乱するだけなので、**追跡を止めてから動かす**。⚠️ **聞いて通す作りに戻さないこと。**
-  // 枝（本譜の途中）で指すのも止める —— 掴んだ駒が落ちるのは同じなので。
-  const followingReason = "中継を追っているあいだは駒を動かせません";
-
   // play は移動先が決まったときに 1 手指す。
   //
   // at は押した場所（成る / 成らずを聞くダイアログをそこに出す）。
@@ -524,8 +538,8 @@ export function mountStudyBoard(opts: StudyBoardOptions): StudyBoardHandle {
     const go = (move: string) => {
       pick = null;
       // ⚠️ **成る / 成らずを聞いているあいだに追跡が始まっていたら指さない**（上の約束）。
-      if (isFollowing()) {
-        onError(followingReason);
+      if (lockReason()) {
+        onError(lockReason());
         paint();
         return;
       }
@@ -551,11 +565,11 @@ export function mountStudyBoard(opts: StudyBoardOptions): StudyBoardHandle {
     }
     // ⚠️ **追っているあいだは掴ませない**（`followingReason`）。黙って何も起きないと壊れて見えるので、
     // 掴める駒を押したときだけ理由を出す。
-    if (isFollowing()) {
+    if (lockReason()) {
       pick = null;
       paint();
       if (canPickCell(Number(el.dataset.rank), Number(el.dataset.file))) {
-        onError(followingReason);
+        onError(lockReason());
       }
       return;
     }
@@ -629,10 +643,10 @@ export function mountStudyBoard(opts: StudyBoardOptions): StudyBoardHandle {
       }
       const piece = Number(chip.dataset.piece);
       // ⚠️ **追っているあいだは打たせない**（盤と同じ。`followingReason`）。
-      if (isFollowing()) {
+      if (lockReason()) {
         pick = null;
         paint();
-        onError(followingReason);
+        onError(lockReason());
         return;
       }
       // 同じ駒をもう一度押したら解除。
