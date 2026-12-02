@@ -114,6 +114,11 @@ type AppSettings struct {
 	// **既定値は解決済みで返る**（`config.Config.BatchThinkSeconds`）。
 	// ⚠️ **フロントに既定値を書かないこと。**
 	BatchSeconds int `json:"batchSeconds"`
+	// PlaySeconds はエンジンと対局するときの 1 手の秒数（2026-12-03。**必ず 1 以上**。無制限は無い）。
+	//
+	// **既定値は解決済みで返る**（`config.Config.PlayThinkSeconds`）。
+	// ⚠️ **フロントに既定値を書かないこと。**
+	PlaySeconds int `json:"playSeconds"`
 	// PonanzaConstant は評価値 → 勝率の変換に使う定数（解析タブの勝率バー）。
 	//
 	// **既定値（1500）は解決済みで返る**（`analyze.PonanzaConstantOr`）。
@@ -507,6 +512,7 @@ func (s *SettingsService) settings() AppSettings {
 		EngineColors:      config.EngineColors,
 		AnalyzeSeconds:    s.cfg.ThinkSeconds(),
 		BatchSeconds:      s.cfg.BatchThinkSeconds(),
+		PlaySeconds:       s.cfg.PlayThinkSeconds(),
 		PonanzaConstant:   analyze.PonanzaConstantOr(s.cfg.PonanzaConstant),
 		KifuFollowMinutes: s.cfg.KifuFollowInterval(),
 
@@ -1214,6 +1220,19 @@ func (s *SettingsService) SetBatchSeconds(v int) (AppSettings, error) {
 		return s.settings(), fmt.Errorf("連続解析の秒数は 1 以上で指定してください: %d", v)
 	}
 	return s.save(func(cfg *config.Config) { cfg.BatchSeconds = v })
+}
+
+// SetPlaySeconds はエンジンと対局するときの 1 手の秒数を保存する（「エンジンと対局」のモーダルで選んだ値。2026-12-03）。
+//
+// ⚠️ **0 以下は受け付けない**（無制限ではエンジンが指さない）。
+// ⚠️ **「考える秒数」も連続解析の秒数も動かさない**（使い道が違う）。
+func (s *SettingsService) SetPlaySeconds(v int) (AppSettings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v <= 0 {
+		return s.settings(), fmt.Errorf("対局の秒数は 1 以上で指定してください: %d", v)
+	}
+	return s.save(func(cfg *config.Config) { cfg.PlaySeconds = v })
 }
 
 // SetFollowFirst は「中継を追うあいだは盤の読みを優先する」を切り替えて保存し、**その場で効かせる**

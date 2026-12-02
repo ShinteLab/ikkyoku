@@ -405,6 +405,42 @@ func TestConfigBatchSecondsRoundTrip(t *testing.T) {
 	}
 }
 
+// エンジンと対局するときの秒数（2026-12-03）。⚠️ **歯止めは 2 つ** —— **連続解析の秒数と別に残ること**・
+// **無制限（0）を返さないこと**（エンジンが指さず、対局が進まない）。
+func TestConfigPlaySecondsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+
+	for _, tt := range []struct {
+		name  string
+		batch int
+		play  int
+		want  int
+	}{
+		{"選んだ秒数が残る", 5, 2, 2},
+		{"未選択なら連続解析の秒数を引き継ぐ", 5, 0, 5},
+		{"どちらも未選択なら既定", 0, 0, DefaultAnalyzeSeconds},
+		{"壊れた値は未選択として扱う", 4, -1, 4},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(dir, tt.name+".json")
+			if err := SaveConfig(path, Config{AnalyzeSeconds: ptr(0), BatchSeconds: tt.batch, PlaySeconds: tt.play}); err != nil {
+				t.Fatalf("SaveConfig() error = %v", err)
+			}
+			got, err := LoadConfig(path)
+			if err != nil {
+				t.Fatalf("LoadConfig() error = %v", err)
+			}
+			if n := got.PlayThinkSeconds(); n != tt.want {
+				t.Errorf("PlayThinkSeconds() = %d, want %d", n, tt.want)
+			}
+			// 対局の秒数を選んでも、連続解析の秒数は動かない。
+			if tt.batch > 0 && got.BatchThinkSeconds() != tt.batch {
+				t.Errorf("BatchThinkSeconds() = %d, want %d", got.BatchThinkSeconds(), tt.batch)
+			}
+		})
+	}
+}
+
 func ptr(v int) *int { return &v }
 
 // 駒フォントの登録が往復すること。

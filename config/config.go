@@ -286,6 +286,16 @@ type Config struct {
 	// **既定値はここに書かない**（解決は `Config.BatchThinkSeconds`）。
 	BatchSeconds int `json:"batchSeconds,omitempty"`
 
+	// PlaySeconds は**エンジンと対局するときにエンジンが 1 手に考える秒数**（2026-12-03）。
+	// 「エンジンと対局」のモーダルで選び、次に開いたときの初期値になる。
+	//
+	// ⚠️ **連続解析の秒数（`BatchSeconds`）とは別に持つ。** あちらは手順を通して
+	// 評価値を付けるための値で、対局の相手の強さとは使い道が違う。
+	// ⚠️ **無制限（0）は無い**（エンジンが指さない）ので、値で持って **0 = まだ選んでいない**。
+	//
+	// **既定値はここに書かない**（解決は `Config.PlayThinkSeconds`）。
+	PlaySeconds int `json:"playSeconds,omitempty"`
+
 	// KifuFollowMinutes は棋譜の自動更新で**何分ごとに取り直すか**（2026-09-26）。
 	//
 	// ⚠️ **画面には出していない**（設定ファイルを手で書くだけ）。自動更新の
@@ -1023,6 +1033,17 @@ func (c Config) BatchThinkSeconds() int {
 		return s
 	}
 	return DefaultAnalyzeSeconds
+}
+
+// PlayThinkSeconds はエンジンと対局するときの 1 手の秒数を返す（**必ず 1 以上**。無制限は無い）。
+//
+// まだ選んでいなければ連続解析の秒数を引き継ぐ（どちらも「1 手に何秒」の値で、
+// 無制限が無いのも同じ）。⚠️ **「未設定なら既定」の解決はここ 1 か所**。
+func (c Config) PlayThinkSeconds() int {
+	if c.PlaySeconds > 0 {
+		return c.PlaySeconds
+	}
+	return c.BatchThinkSeconds()
 }
 
 // DefaultKifuFollowMinutes は棋譜の自動更新の間隔の既定（分）。

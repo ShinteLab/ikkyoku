@@ -435,6 +435,23 @@ type AnalyzeProgress struct {
 	// ⚠️ **「無制限」（`Movetime` が 0）では立たない** —— 止めて終わるのが
 	// 普通の終わり方なので、区別のしようが無い。
 	Interrupted bool `json:"interrupted"`
+	// Bestmove はエンジンが返した `bestmove`（**done のときだけ入る**。2026-12-03）。
+	//
+	// **エンジンと対局するときに指す手**（`StudyService.PlayEngine`）。"resign"（投了）と
+	// "win"（入玉宣言）もありうるので、⚠️ **読み筋の先頭で代わりにしないこと**（投了が分からない）。
+	Bestmove string `json:"bestmove"`
+}
+
+// multiPVFor はそのエンジンに出させる候補手の本数（2026-12-03）。
+//
+// **エンジンと対局しているなら、指しているエンジンだけ 1 本**（playID。対局していなければ空）。
+// ⚠️ **設定（`EngineEntry.MultiPV`）は書き換えない**。⚠️ **詰将棋エンジンの指紋（`engineKey`）に混ぜない** ——
+// 対局には詰将棋エンジンを選ばせないので、その場の上書きで繋ぎ直しを起こさない。
+func multiPVFor(e config.EngineEntry, playID string) int {
+	if playID != "" && e.ID == playID {
+		return 1
+	}
+	return e.MultiPV()
 }
 
 // AnalyzeFailure は解析が失敗したことの通知。
@@ -519,6 +536,10 @@ func (s *AnalyzeService) Start(seconds int) (AnalyzeState, error) {
 		}
 	}
 
+	// ⚠️ **エンジンと対局しているなら、指しているエンジンの候補手は 1 本**（2026-12-03）。
+	// 本数が多いと同じ秒数でも弱くなる。⚠️ **設定は書き換えない**（対局が終われば設定どおりに戻る）。
+	playID := s.study.playEngineID()
+
 	s.mu.Lock()
 	s.seq++
 	seq := s.seq
@@ -531,7 +552,7 @@ func (s *AnalyzeService) Start(seconds int) (AnalyzeState, error) {
 			ID:      e.ID,
 			Label:   e.DisplayName(),
 			Name:    s.lastEngine[e.ID],
-			MultiPV: e.MultiPV(),
+			MultiPV: multiPVFor(e, playID),
 			Custom:  e.Name != "",
 			Builtin: e.Path == "",
 		})
@@ -560,7 +581,9 @@ func (s *AnalyzeService) Start(seconds int) (AnalyzeState, error) {
 		wg.Add(1)
 		go func(entry config.EngineEntry) {
 			defer wg.Done()
-			s.runOne(ctx, seq, entry, target, opt)
+			o := opt
+			o.MultiPV = multiPVFor(entry, playID)
+			s.runOne(ctx, seq, entry, target, o)
 		}(entry)
 	}
 	go func() {
@@ -583,9 +606,8 @@ func (s *AnalyzeService) runOne(
 	ctx context.Context, seq int, entry config.EngineEntry, target analyzeTarget, opt analyze.Options,
 ) {
 	label := entry.DisplayName()
-	// ⚠️ **候補手の本数はエンジンごと**（`opt` は値渡しなので、ここで入れてよい）。
+	// ⚠️ **候補手の本数はエンジンごと**（呼ぶ側が `multiPVFor` で入れてくる）。
 	// 探索ごとに送る option なので、繋ぎ直しは要らない（`engineKey` の注記）。
-	opt.MultiPV = entry.MultiPV()
 	// 評価値グラフに残すのは**最善手（順位 1）の評価値**。
 	//
 	// ⚠️ **途中経過のたびに書く**（`done` だけにしない）。時間で打ち切っても
@@ -629,6 +651,7 @@ func (s *AnalyzeService) runOne(
 	s.emit("analyze:done", AnalyzeProgress{
 		Seq: seq, EngineID: entry.ID, EngineName: res.Engine,
 		Progress: res.Progress, Done: true, StartupMS: res.StartupMS, Reused: res.Reused,
+		Bestmove: res.Bestmove,
 		Interrupted: interruptedRun(opt.Movetime, res.Progress.ElapsedMS, res.Stopped),
 	})
 }

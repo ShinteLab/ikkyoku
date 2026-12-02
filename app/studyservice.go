@@ -61,6 +61,11 @@ type StudyService struct {
 	follow follower
 
 	mu sync.Mutex
+	// play はエンジンとの対局（2026-12-03。`studyplay.go`）。⚠️ **読むときは `playLocked`**
+	// （対局を始めたときの検討と今の検討が違えば、対局はもう無い）。
+	play *playState
+	// playEnd は最後に終わった対局の結果（`StudyState.PlayResult`）。
+	playEnd playEnd
 	// study は確定した局面を根にした検討（手順を含む）。まだ採っていなければ nil。
 	//
 	// ⚠️ **局面を単体で持たない。** 「今の局面」は根 + 手順から組み立てるもので、
@@ -233,6 +238,9 @@ type StudyState struct {
 	// CanResign は**今ここで手番の側が投了できるか**（駒台のそばの「投了」。2026-10-09）。
 	// 本譜の先端を見ていて、まだ終局しておらず、URL から読んだ棋譜でないとき。
 	// ⚠️ **中継を追っているかは見ていない**（Go 側に無い）—— 押させないのはフロント。
+	//
+	// ⚠️ **対局中は「自分の手番か」だけ**（2026-12-03。対局の手は枝なので本譜の先端の条件は外す。
+	// URL から読んだ棋譜でも押せる）。押すと対局を終えるだけで終局印は立てない。
 	CanResign bool `json:"canResign"`
 	// CanUnresign は**投了を取り消せるか**（投了の行の右クリック）。自分で投了していて、
 	// まだ棋譜タブに登録していないとき。
@@ -304,6 +312,13 @@ type StudyState struct {
 	// ⚠️ **これはエラーにしない**（設計原則3）。玉の欠けた局面などでは手を進められ
 	// ないが、盤は描けるし解析タブに居ることもできる。**手が指せなくなるだけ。**
 	LegalError string `json:"legalError"`
+
+	// Play はエンジンとの対局（2026-12-03。**対局していなければ nil**）。どの窓でも同じ対局を見せるための口で、
+	// エンジンに考えさせて指させる繰り返しはフロント（`sidepane.ts`）。
+	Play *PlayInfo `json:"play"`
+	// PlayResult は**最後に終わった対局の結果**（「詰ませました（あなたの勝ち）」など。無ければ空）。
+	// ⚠️ **根を入れ替えたら出さない**（別の局面の話になる）。
+	PlayResult string `json:"playResult"`
 
 	// Rev は状態の版（**変わるたびに 1 つ進む**。2026-09-08）。
 	//
@@ -1076,6 +1091,14 @@ func (s *StudyService) Play(move string) (st StudyState, err error) {
 	if s.study == nil {
 		return s.state(), fmt.Errorf("まだ局面がありません")
 	}
+	// ⚠️ **対局中は本譜を動かさない**（2026-12-03。`studyplay.go`）。`Play` は本譜の先端で指すと
+	// 本譜を伸ばすので、対局の手は枝として足す。
+	if p := s.playLocked(); p != nil {
+		if err := s.playHumanLocked(p, move); err != nil {
+			return s.state(), err
+		}
+		return s.changed(), nil
+	}
 	if err := s.study.Play(move); err != nil {
 		return s.state(), err
 	}
@@ -1219,6 +1242,14 @@ func (s *StudyService) Resign() (st StudyState, err error) {
 	defer s.mu.Unlock()
 	if s.study == nil {
 		return s.state(), fmt.Errorf("まだ局面がありません")
+	}
+	// ⚠️ **対局中の投了は対局を終えるだけ**（2026-12-03）。終局印を立てると、空想の手順が
+	// 実際の対局の終わりとして残り、棋譜タブへの登録の口にもなる。
+	if p := s.playLocked(); p != nil {
+		if err := s.resignPlayLocked(p); err != nil {
+			return s.state(), err
+		}
+		return s.changed(), nil
 	}
 	if s.sourceURL != "" {
 		return s.state(), fmt.Errorf("URL から読んだ棋譜の終局は取得元が決めます")
@@ -1670,10 +1701,13 @@ func (s *StudyService) state() StudyState {
 		SourceURL:   s.sourceURL,
 		GameID:      s.gameID,
 		KifuFollow:  s.kifuFollow,
-		CanResign:   s.sourceURL == "" && s.study.CanResign(),
+		CanResign:   s.canResignLocked(),
 		CanUnresign: s.gameID == "" && s.study.RecordEndByHand(),
 		CanRegister: s.registerableLocked() == nil,
 		Rev:         s.rev,
+
+		Play:          s.playInfoLocked(),
+		PlayResult:    s.playResultLocked(),
 
 		RegisterLabel: registerLabel,
 		KifuStop:      s.kifuStopLocked(aligned, fixActs),

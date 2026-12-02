@@ -75,17 +75,41 @@ func repetitionKey(sfenStr string) string {
 }
 
 // repetitionResult は 1 回目（from）から 4 回目（to）までの手を見て、終局の種別と説明を返す。
+func repetitionResult(sfens []string, from, to int) (mark, note string) {
+	checker := repetitionChecker(sfens, from, to)
+	if checker == "" {
+		return markRepetition, repetitionPlain
+	}
+	note = perpetualNote(checker)
+	if turnOf(sfens[to]) == checker {
+		return markIllegalLos, note
+	}
+	return markIllegalWin, note
+}
+
+const repetitionPlain = "同じ局面が 4 回現れました（千日手）"
+
+// perpetualNote は連続王手の千日手の説明（checker は王手をかけ続けた側）。
+func perpetualNote(checker string) string {
+	sym := "▲"
+	if checker == "w" {
+		sym = "△"
+	}
+	return "連続王手の千日手（" + sym + "の反則負け）"
+}
+
+// repetitionChecker は 1 回目（from）から 4 回目（to）までのあいだ**一方だけが王手をかけ続けていたら**その側
+// （"b" / "w"）を返す。普通の千日手・両方がかけ続けた・王手か分からないなら空。
 //
 // sfens[j] は j 手目を指したあとの局面。j 手目を指したのは sfens[j] の手番の**反対側**で、
 // その局面で手番の側が王手されていれば、j 手目は王手だった。
-func repetitionResult(sfens []string, from, to int) (mark, note string) {
-	plain := "同じ局面が 4 回現れました（千日手）"
+func repetitionChecker(sfens []string, from, to int) string {
 	blackAll, whiteAll := true, true
 	for j := from + 1; j <= to; j++ {
 		check, err := legal.InCheck(sfens[j])
 		if err != nil {
 			// 王手かどうか分からないなら、反則と決めつけない。
-			return markRepetition, plain
+			return ""
 		}
 		if turnOf(sfens[j]) == "w" { // 指したのは先手
 			blackAll = blackAll && check
@@ -95,17 +119,67 @@ func repetitionResult(sfens []string, from, to int) (mark, note string) {
 	}
 	if blackAll == whiteAll {
 		// どちらも王手をかけ続けていない（普通の千日手）か、両方がかけ続けた（決められない）。
-		return markRepetition, plain
+		return ""
 	}
-	checker, sym := "b", "▲"
 	if whiteAll {
-		checker, sym = "w", "△"
+		return "w"
 	}
-	note = "連続王手の千日手（" + sym + "の反則負け）"
-	if turnOf(sfens[to]) == checker {
-		return markIllegalLos, note
+	return "b"
+}
+
+// Repetition は千日手の判定の結果（`RepetitionHere`）。
+type Repetition struct {
+	// Checker は**連続王手をかけ続けた側**（"b" / "w"）。**その側の反則負け**。普通の千日手なら空。
+	Checker string
+	// Note は人が読む説明（「同じ局面が 4 回現れました（千日手）」など）。
+	Note string
+}
+
+// RepetitionHere は**根から今の局面までの手順**で、今の局面が同じ局面の 4 回目以降かを見る
+// （エンジンと対局。2026-12-03）。
+//
+// ⚠️ **本譜ではなく今の経路を辿る**（`settleRepetition` は本譜だけ）。対局の手は枝に入るので。
+// ⚠️ **積み上げで数えない** —— 対局中に手順を戻して（待った）別の手を指すと、
+// 戻ったぶんの局面まで数えてしまう。毎回、今の経路から数え直す。
+// ⚠️ **終局印は立てない**（判定するだけ。対局は実際の記録ではない）。
+// ⚠️ **数えるのは根から後だけ**（設計原則1。少なく数えるだけで、誤って千日手にはしない）。
+func (s *Study) RepetitionHere() (Repetition, bool) {
+	path := []*treeNode{}
+	for n := s.cur; n != s.top && n != nil; n = n.parent {
+		path = append(path, n)
 	}
-	return markIllegalWin, note
+	pos := s.root.Clone()
+	first, err := pos.SFEN()
+	if err != nil {
+		return Repetition{}, false
+	}
+	sfens := []string{first}
+	for i := len(path) - 1; i >= 0; i-- {
+		if err := pos.ApplyMove(path[i].usi); err != nil {
+			return Repetition{}, false
+		}
+		cur, err := pos.SFEN()
+		if err != nil {
+			return Repetition{}, false
+		}
+		sfens = append(sfens, cur)
+	}
+	last := len(sfens) - 1
+	k := repetitionKey(sfens[last])
+	at := []int{}
+	for i, sf := range sfens {
+		if repetitionKey(sf) == k {
+			at = append(at, i)
+		}
+	}
+	if len(at) < 4 {
+		return Repetition{}, false
+	}
+	checker := repetitionChecker(sfens, at[len(at)-4], last)
+	if checker == "" {
+		return Repetition{Note: repetitionPlain}, true
+	}
+	return Repetition{Checker: checker, Note: perpetualNote(checker)}, true
 }
 
 // turnOf は SFEN の手番の欄（"b" / "w"）。

@@ -927,6 +927,43 @@ func (s *Study) PlayLine(move, source string, head bool) error {
 	return nil
 }
 
+// PlayBranch は**本譜を 1 手も動かさずに** 1 手指して進む（エンジンと対局。2026-12-03）。
+//
+// source が空なら人が盤で指した手（`Play` と同じ印）、空でなければその手を指したエンジンの
+// 登録 ID（`PlayLine` と同じ印）。
+//
+// ⚠️ **本譜の上から足す手は変化の頭にする**（`PlayLine` の head と同じ理由。対局の手は
+// **実際に現れた指し手ではない**）。`Play` は本譜の先端で指すと本譜を伸ばすので、対局には使えない。
+// **枝の上ならそのまま伸ばす**（頭を毎手立てると 1 手ごとに 1 段下がる）。
+// ⚠️ **既にある手をなぞったときは立てない**（本譜の続きを指しただけなら本譜を辿る）。
+// ⚠️ **千日手で終局印を立てない**（`settleRepetition` を呼ばない）—— 対局の千日手は
+// 対局の中で判定する（`RepetitionHere`）。終局印は実際の対局の記録なので。
+func (s *Study) PlayBranch(move, source string) error {
+	onMain := s.onMainLine(s.cur)
+	at, before := s.cur, len(s.cur.kids)
+	m := mark{hand: true}
+	if source != "" {
+		m = mark{engine: source}
+	}
+	if err := s.play(move, m); err != nil {
+		return err
+	}
+	if onMain && len(at.kids) > before {
+		s.cur.variation = true
+	}
+	return nil
+}
+
+// onMainLine は n が本譜の上（根を含む）に居るか。判定は `mainNext` の 1 か所に任せる。
+func (s *Study) onMainLine(n *treeNode) bool {
+	for k := s.top; k != nil; k = s.mainNext(k) {
+		if k == n {
+			return true
+		}
+	}
+	return false
+}
+
 // AddLine は読み筋（USI の並び）を今の局面から木に足す（**解析の候補手から**）。
 //
 // ⚠️ **今見ている局面は動かさない。** 足しただけで盤が動くと、走っている解析が
