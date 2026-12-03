@@ -2493,6 +2493,17 @@ html.is-main #app {
   color: var(--success);
 }
 
+/* エンジンと対局中の札（2026-12-03）。中継の札（赤・緑）と見分けるために情報の色。 */
+.live-badge.is-play {
+  color: var(--info);
+}
+
+/* 対局中の「対局を中止」。押すと対局が終わるので、危ない操作の色にする。 */
+.view-flip.is-playing {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
 .live-badge[hidden] {
   display: none;
 }
@@ -6915,4 +6926,62 @@ html.is-graph #app {
 .engine-row .engine-name::placeholder,
 .font-row-name-input::placeholder {
   font-style: italic;
+}
+
+/* エンジンと対局のモーダル（2026-12-03。解析タブの「エンジンと対局」）。枠は .library-modal をそのまま使う。
+   **奥（エンジン）を上、手前（あなた）を下**に並べ、盤の見え方と揃える。 */
+.play-modal {
+  width: min(420px, calc(100vw - 48px));
+}
+
+.play-sides {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.play-side {
+  display: grid;
+  grid-template-columns: 3em 4.5em minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.play-side-label {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.play-side-name {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.play-engine {
+  min-width: 0;
+}
+
+.play-you {
+  color: var(--text);
+}
+
+.play-swap {
+  align-self: center;
+  min-width: 3em;
+}
+
+.play-seconds-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.play-modal .library-modal-foot {
+  gap: 8px;
 }

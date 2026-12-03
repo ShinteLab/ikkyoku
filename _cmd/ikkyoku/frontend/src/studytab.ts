@@ -18,7 +18,12 @@ import {
   SettingsService,
   StudyService,
 } from "../bindings/github.com/ShinteLab/ikkyoku/app";
-import type { AppSettings, StudyState } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
+import type {
+  AppSettings,
+  EngineSettings,
+  PlayInfo,
+  StudyState,
+} from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
 import type { Stock } from "../bindings/github.com/ShinteLab/ikkyoku/position/models";
 import { iconMarkup } from "./icon";
 import { mountEvalPane } from "./evalgraphpane";
@@ -136,6 +141,10 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
                 title="中継の画面を撮って、進んだ手を本譜に足しています">中継を追跡中</span>
           <span id="study-live-kifu" class="live-badge is-kifu" hidden
                 title="棋譜の URL を取り直して、新しい手に付いていきます">棋譜を自動更新中</span>
+          <!-- エンジンと対局する（2026-12-03）。札は中継の札と同じ形（⚠️ 押せない）。
+               入口と中止は 1 つのボタン（対局中は「対局を中止」に替わる。セルに要素を増やさない）。 -->
+          <span id="study-live-play" class="live-badge is-play" hidden>対局中</span>
+          <button id="study-play" class="ghost-btn view-flip" type="button" hidden>エンジンと対局</button>
           <button id="study-flip" class="ghost-btn view-flip" type="button" hidden></button>
         </div>
         <div id="study-hand-white-slot" class="hand-slot" hidden></div>
@@ -416,6 +425,10 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
   let studyTurnNow = 0;
   let studyFromURL = false;
   let studyLoadedForResign = false;
+  // エンジンとの対局（`StudyState.play` の写し。**書き換えるのは `syncPlay` だけ**）。
+  let studyPlayInfo: PlayInfo | null = null;
+  // `syncPlay` は対局の口ができてから差し替える（ここより下で作るため。`markWinRateCard` と同じ形）。
+  let syncPlay = (_st: StudyState) => {};
   let studyDropped = false;
   const resignSide = (b: HTMLButtonElement): boolean => b.dataset.black === "true";
   const sideName = (black: boolean) =>
@@ -426,15 +439,21 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
       const side = sideName(black);
       const mine = studyTurnNow === (black ? 1 : 2);
       // URL から読んだ棋譜は終局を取得元が決めるので、ボタンごと出さない。
-      b.hidden = !studyLoadedForResign || studyFromURL;
+      // ⚠️ **エンジンと対局しているあいだは出す**（対局の投了は終局印を立てない。対局を終えるだけ）。
+      const playing = studyPlayInfo !== null;
+      b.hidden = !studyLoadedForResign || (studyFromURL && !playing);
       b.disabled = !(studyCanResign && mine && !isFollowing());
       b.title = isFollowing()
         ? "中継を追っているあいだは投了できません"
         : !mine
           ? `${side}の手番ではありません`
-          : studyCanResign
-            ? `${side}が投了します`
-            : "本譜の最後の手で、終局していないときだけ投了できます";
+          : playing
+            ? studyCanResign
+              ? `${side}が投了して、対局を終えます`
+              : "エンジンの手番です"
+            : studyCanResign
+              ? `${side}が投了します`
+              : "本譜の最後の手で、終局していないときだけ投了できます";
     }
   };
   onFollowingChange(() => syncResign());
@@ -857,6 +876,8 @@ ${st.turnLabel}${n}`;
     studyFromURL = loaded && (st.sourceUrl ?? "") !== "";
     studyLoadedForResign = loaded;
     studyDropped = loaded && (st.handicap ?? "") !== "";
+    // エンジンとの対局（2026-12-03）。⚠️ **投了のボタンより先に入れる**（対局中は出し方が変わる）。
+    syncPlay(st);
     syncResign();
     // ⚠️ **局面と一緒に更新する。** 根を入れ替えると対局者も変わる。
     showPlayers(st.black ?? "", st.white ?? "", st.handicap ?? "");
@@ -1038,6 +1059,10 @@ ${st.turnLabel}${n}`;
     // 手順を消す・手順を追加）。局面が変われば `study.ts` が黙って閉じるので、
     // **聞かれている最中に盤が進んで、答えが別の手に効く**ように見える。
     if (document.querySelector(".popup-menu")) {
+      return;
+    }
+    // ⚠️ **モーダル（エンジンと対局）が開いているあいだも動かさない**（裏の盤が動く）。
+    if (document.querySelector("dialog[open]")) {
       return;
     }
     // ⚠️ **上下キーを本来の意味で使う相手から奪わないこと。** 数値欄・選択・
@@ -1316,6 +1341,224 @@ ${st.turnLabel}${n}`;
   // 通さないとラベルが空のボタンが出る。
   applyViewpoint();
 
+  // ---- エンジンと対局する（2026-12-03）---------------------------------------
+  //
+  // **入口・札・中止は盤の脇のセル**（視点のボタンと中継の札と同じ）。状態は Go（`StudyState.play`）で、
+  // エンジンに考えさせて指させる繰り返しは側の列（`sidepane.ts`）。ここは**始める・止める・盤を回す**だけ。
+  // ⚠️ **始める前の向きを覚えて、対局が終わったら（中止・終局・根の入れ替え）戻す。**
+  const studyPlayBtn = root.querySelector<HTMLButtonElement>("#study-play")!;
+  const studyLivePlay = root.querySelector<HTMLElement>("#study-live-play")!;
+  // 設定から入るもの（エンジンの一覧・前に選んだ秒数）。
+  let playEngines: EngineSettings[] = [];
+  let playSecondsSaved = 0;
+  // 前に選んだエンジン（モーダルの初期値。保存はしない）。
+  let playEngineLast = "";
+  // 対局を始める前の表示視点（`studyFlipped`。対局していなければ null）。
+  let flipBeforePlay: boolean | null = null;
+  // 局面があるか・詰将棋か（モーダルが使う。**局面の写しではない**）。
+  let playLoaded = false;
+  let playMateProblem = false;
+
+  const engineName = (id: string) => playEngines.find((e) => e.id === id)?.name || id;
+
+  const paintPlayButton = () => {
+    const playing = studyPlayInfo !== null;
+    studyPlayBtn.hidden = !playLoaded;
+    studyPlayBtn.textContent = playing ? "対局を中止" : "エンジンと対局";
+    studyPlayBtn.classList.toggle("is-playing", playing);
+    studyPlayBtn.disabled = !playing && isFollowing();
+    studyPlayBtn.title = playing
+      ? "対局をやめます（指した手は枝として残ります）"
+      : isFollowing()
+        ? "中継を追っているあいだはエンジンと対局できません"
+        : "今の局面からエンジンと対局します";
+  };
+  onFollowingChange(() => paintPlayButton());
+
+  syncPlay = (st: StudyState) => {
+    const loaded = !!st.loaded;
+    const play = loaded ? st.play ?? null : null;
+    playLoaded = loaded;
+    playMateProblem = loaded && !!st.mateProblem;
+    studyPlayInfo = play;
+    if (play && flipBeforePlay === null) {
+      // 始まった。**人の持つ側を手前に回す。**
+      flipBeforePlay = studyFlipped;
+      setStudyViewpoint(play.human === 1);
+    } else if (!play && flipBeforePlay !== null) {
+      // 終わった（中止・終局・根の入れ替え）。**始める前の向きに戻す。**
+      const back = flipBeforePlay;
+      flipBeforePlay = null;
+      setStudyViewpoint(!back);
+    }
+    studyLivePlay.hidden = !play;
+    if (play) {
+      studyLivePlay.title = `${engineName(play.engineId)}と対局中（あなたは${sideName(play.human === 1)}・` +
+        `エンジンは 1 手 ${play.seconds} 秒）`;
+    }
+    paintPlayButton();
+  };
+
+  // モーダル（⚠️ **盤のグリッドの外に置く**。`showModal` で最上段に出る）。
+  const playDialog = document.createElement("dialog");
+  playDialog.className = "library-modal play-modal";
+  playDialog.innerHTML = `
+    <div class="library-head">
+      <span class="field-label library-modal-title">エンジンと対局</span>
+    </div>
+    <div class="play-sides">
+      <div class="play-side">
+        <span class="play-side-label">奥</span>
+        <span id="play-far-name" class="play-side-name"></span>
+        <select id="play-engine" class="play-engine"></select>
+      </div>
+      <button id="play-swap" class="ghost-btn play-swap" type="button"
+              title="先手と後手を入れ替えます">⇅</button>
+      <div class="play-side">
+        <span class="play-side-label">手前</span>
+        <span id="play-near-name" class="play-side-name"></span>
+        <span class="play-you">あなた</span>
+      </div>
+    </div>
+    <label class="play-seconds-row">
+      <span class="field-label">エンジンの考える秒数</span>
+      <select id="play-seconds"></select>
+    </label>
+    <p id="play-status" class="status" role="status" aria-live="polite" hidden></p>
+    <div class="library-modal-foot">
+      <button id="play-cancel" class="ghost-btn" type="button">やめる</button>
+      <button id="play-ok" class="ghost-btn is-primary" type="button">対局を始める</button>
+    </div>
+  `;
+  root.appendChild(playDialog);
+  const playFarName = playDialog.querySelector<HTMLElement>("#play-far-name")!;
+  const playNearName = playDialog.querySelector<HTMLElement>("#play-near-name")!;
+  const playEngineSel = playDialog.querySelector<HTMLSelectElement>("#play-engine")!;
+  const playSecondsSel = playDialog.querySelector<HTMLSelectElement>("#play-seconds")!;
+  const playStatus = playDialog.querySelector<HTMLParagraphElement>("#play-status")!;
+  const playOk = playDialog.querySelector<HTMLButtonElement>("#play-ok")!;
+  // モーダルで人が持つ側（true = 先手）。**開くたびに今の手前の側から始める。**
+  let playHumanBlack = true;
+
+  const setPlayStatus = (text: string) => {
+    playStatus.textContent = text;
+    playStatus.hidden = text === "";
+  };
+  const paintPlaySides = () => {
+    playNearName.textContent = sideName(playHumanBlack);
+    playFarName.textContent = sideName(!playHumanBlack);
+  };
+
+  // openPlayDialog は「エンジンと対局」のモーダルを開く。
+  // ⚠️ **並べるのは「解析に使う」エンジンだけ**（指す手は解析の最善手から取る）・**詰み探索のエンジンは出さない**・
+  // **詰将棋の局面なら同梱エンジンだけ**（攻方の玉が無い局面は外部エンジンに渡さない）。
+  const openPlayDialog = () => {
+    if (playDialog.open || studyPlayInfo !== null || isFollowing()) {
+      return;
+    }
+    const engines = playEngines.filter((e) => e.enabled && !e.mate && (!playMateProblem || e.builtin));
+    playEngineSel.replaceChildren(...engines.map((e) => {
+      const o = document.createElement("option");
+      o.value = e.id;
+      o.textContent = e.name || e.id;
+      return o;
+    }));
+    if (engines.some((e) => e.id === playEngineLast)) {
+      playEngineSel.value = playEngineLast;
+    }
+    // ⚠️ **無制限は選べない**（エンジンが指さない）。一覧は連続解析と同じ（刻みを 2 つ持たない）。
+    const choices = new Set(sidePane.secondsChoices());
+    if (playSecondsSaved > 0) {
+      choices.add(playSecondsSaved);
+    }
+    const list = [...choices].sort((a, b) => a - b);
+    playSecondsSel.replaceChildren(...list.map((v) => {
+      const o = document.createElement("option");
+      o.value = String(v);
+      o.textContent = `${v}秒`;
+      return o;
+    }));
+    if (playSecondsSaved > 0) {
+      playSecondsSel.value = String(playSecondsSaved);
+    }
+    playHumanBlack = !studyFlipped;
+    paintPlaySides();
+    setPlayStatus(engines.length > 0
+      ? ""
+      : playMateProblem
+        ? "詰将棋の局面と対局できるのは同梱エンジンだけです"
+        : "解析に使うエンジンがありません");
+    playEngineSel.disabled = engines.length === 0;
+    playOk.disabled = engines.length === 0 || list.length === 0;
+    playDialog.showModal();
+  };
+
+  const startPlay = async () => {
+    const id = playEngineSel.value;
+    const sec = Number(playSecondsSel.value) || 0;
+    if (!id || sec <= 0) {
+      return;
+    }
+    playOk.disabled = true;
+    try {
+      // 秒数は次に開いたときの初期値（保存できなくても対局は始める）。
+      if (sec !== playSecondsSaved) {
+        try {
+          const saved = await SettingsService.SetPlaySeconds(sec);
+          playSecondsSaved = saved.playSeconds;
+          opts.onSettings(saved);
+        } catch {
+          // 初期値が残らないだけ。
+        }
+      }
+      const st = await StudyService.StartPlay(id, playHumanBlack ? 1 : 2, sec);
+      playEngineLast = id;
+      playDialog.close();
+      showStudy(st);
+    } catch (err) {
+      setPlayStatus(String(err instanceof Error ? err.message : err));
+    } finally {
+      playOk.disabled = false;
+    }
+  };
+
+  const stopPlay = async () => {
+    if (studyPlayInfo === null) {
+      return;
+    }
+    try {
+      showStudy(await StudyService.StopPlay(""));
+    } catch (err) {
+      sidePane.setStatus(String(err instanceof Error ? err.message : err));
+    }
+  };
+
+  playDialog.querySelector<HTMLButtonElement>("#play-swap")!.addEventListener("click", () => {
+    playHumanBlack = !playHumanBlack;
+    paintPlaySides();
+  });
+  playDialog.querySelector<HTMLButtonElement>("#play-cancel")!.addEventListener("click", () => playDialog.close());
+  playOk.addEventListener("click", () => void startPlay());
+  studyPlayBtn.addEventListener("click", () => {
+    if (studyPlayInfo !== null) {
+      void stopPlay();
+      return;
+    }
+    openPlayDialog();
+  });
+  // **Esc でも中止できる**（解析タブに居て、ほかに閉じるもの —— ダイアログ・小さなメニュー —— が無いとき）。
+  // ⚠️ **連続解析の幕の Esc とは取り合わない**（対局中は連続解析を始めない）。
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || studyPlayInfo === null || !opts.isShown()) {
+      return;
+    }
+    if (document.querySelector("dialog[open]") || document.querySelector(".popup-menu")) {
+      return;
+    }
+    e.preventDefault();
+    void stopPlay();
+  });
+
   // applySettings は設定のうち**解析タブに効くもの**を入れる（`mainscreen.ts` の applySettings から）。
   const applySettings = (s: AppSettings) => {
     // エンジンの色（評価値グラフ・見出しの色見本）。**設定が唯一の出所**で、
@@ -1350,6 +1593,9 @@ ${st.turnLabel}${n}`;
     sidePane.setKifuFollowMinutes(s.kifuFollowMinutes);
     // 手順の下のコメント欄（2026-10-04）。**起動直後にどちらで始まるかはここで決まる。**
     sidePane.setShowComment(!!s.showMoveComment);
+    // エンジンとの対局のモーダル（エンジンの一覧・前に選んだ秒数）。
+    playEngines = s.engines ?? [];
+    playSecondsSaved = s.playSeconds;
   };
 
   return {
@@ -1369,6 +1615,10 @@ ${st.turnLabel}${n}`;
       // 向こうの面に「連続解析を止めました」とだけ出る。
       if (sidePane.stepping()) {
         sidePane.cancelBatch();
+      }
+      // ⚠️ **エンジンとの対局はタブを離れたら止める**（見ていない盤でエンジンが指し続けない）。
+      if (studyPlayInfo !== null) {
+        void stopPlay();
       }
       sidePane.release();
       void AnalyzeService.Release();
