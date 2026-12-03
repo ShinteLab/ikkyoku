@@ -1397,7 +1397,7 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
   // runActive は**どちらかが走っているか**（幕・停止・十字キーの横取りは共通）。
   const runActive = () => batchActive() || selfActive();
 
-  // ---- エンジンと対局（2026-12-03。`_docs/spec-play.md`）--------------------------
+  // ---- エンジンと対局（2026-12-03。`_docs/ui/study-pane.md` の「エンジンと対局」）------
   //
   // **状態は Go（`StudyState.play`）、繰り返しはここ**（自動で指し継ぐと同じ分け方。Go に持つと
   // 順番の判断が 2 か所に割れる）。ここがするのは「**エンジンの手番になったら対局の秒数で解析を起こし、

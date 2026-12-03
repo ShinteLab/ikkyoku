@@ -198,5 +198,5 @@ SFEN の `40` は「次が 40 手目」だが、**ユーザが「40」と入れ�
 `app/` と `guide/` にもある（**2026-09-04 に `_cmd` から移した**ので、
 上の `go test ./...` に含まれるようになった）:
 
-`snapshot_test.go` / `study_test.go` は `_docs/position-study.md`、`connect_test.go` / `rank_test.go` は
+`snapshot_test.go` / `study_test.go` / `playbranch_test.go` は `_docs/position-study.md`、`connect_test.go` / `rank_test.go` は
 `_docs/position-connect.md` の「テスト」節。
