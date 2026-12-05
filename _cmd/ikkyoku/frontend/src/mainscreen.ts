@@ -85,17 +85,18 @@ export function mountMainScreen(root: HTMLElement): void {
            ⚠️ **アプリ名は出さない。** 出す場所はタブの行しか無く、そのぶん横が狭くなる。
            窓の識別はタスクバーの表示（Title オプション）が持っている。 -->
       <div class="main-toolbar">
-        <div class="tabs" role="tablist">
+        <!-- タブは 2 か所に分けてある（2026-12-06）。左は**流れの面**（入力 → 訂正 → 解析。
+             この 1 局面を取り込んで、直して、読む順に並ぶ）。棋譜と設定は流れの外の
+             **置き場と道具**なので右端（最小化の左）の .tabs.is-aside に置く。
+             ⚠️ **見た目は左のタブと同じにする**（どちらも面を切り替えるタブで、
+             選んでいる印が違うと今どの面か読めなくなる）。分けるのは位置だけ。 -->
+        <div class="tabs" role="tablist" aria-label="流れ">
           <button id="tab-input" class="tab is-active" type="button"
                   role="tab" aria-selected="true" aria-controls="panel-input">入力</button>
-          <button id="tab-library" class="tab" type="button"
-                  role="tab" aria-selected="false" aria-controls="panel-library">棋譜</button>
           <button id="tab-edit" class="tab" type="button"
                   role="tab" aria-selected="false" aria-controls="panel-edit">訂正</button>
           <button id="tab-study" class="tab" type="button"
                   role="tab" aria-selected="false" aria-controls="panel-study">解析</button>
-          <button id="tab-settings" class="tab" type="button"
-                  role="tab" aria-selected="false" aria-controls="panel-settings">設定</button>
         </div>
         <!-- 枠を出すトグル（2026-08-18 に入力タブから上げた）。
              ⚠️ **タイトルバーに置いてあるのが要点。** 枠は**どのタブに居ても
@@ -127,6 +128,15 @@ export function mountMainScreen(root: HTMLElement): void {
                   hidden>${iconMarkup(FiAlertTriangle)}</button>
           <button id="frame-toggle" class="toolbar-btn is-icon" type="button"
                   aria-pressed="false">${iconMarkup(FiMaximize)}</button>
+        </div>
+
+        <!-- 棋譜と設定（流れの外の面）。⚠️ **枠のトグルの右・最小化の左に置く** ——
+             ⚠ と枠のトグルより右に居れば、⚠ が出たり消えたりしても位置が動かない。 -->
+        <div class="tabs is-aside" role="tablist" aria-label="置き場と設定">
+          <button id="tab-library" class="tab" type="button"
+                  role="tab" aria-selected="false" aria-controls="panel-library">棋譜</button>
+          <button id="tab-settings" class="tab" type="button"
+                  role="tab" aria-selected="false" aria-controls="panel-settings">設定</button>
         </div>
 
         <!-- ウィンドウ操作。**OS のタイトルバーを外した代わり**なので、右端に置いて
@@ -361,8 +371,9 @@ export function mountMainScreen(root: HTMLElement): void {
   });
   const tabs = ["input", "library", "edit", "study", "settings"].map(tabOf);
   const inputTab = tabs[0].tab;
-  // 棋譜タブ（棚）。**入力の隣に置いてある** —— 局面を持ってくる口という点で
-  // 入力タブと同じ側で、訂正・解析はその先の面。
+  // 棋譜タブ（棚）。**右端（最小化の左）に設定と並べてある**（2026-12-06）——
+  // 入力 → 訂正 → 解析の流れの面ではなく、溜めておく置き場なので。
+  // ⚠️ この配列の順は**見た目の並びではない**（DOM の並びは上の HTML が決める）。
   const libraryTab = tabs[1].tab;
   const editTab = tabs[2].tab;
   const studyTab = tabs[3].tab;
