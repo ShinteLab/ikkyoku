@@ -981,15 +981,19 @@ html.is-main #app {
    押した瞬間にウィンドウのドラッグとして扱われ、**クリックが効かなくなる**。 */
 .toolbar-actions {
   flex: 0 0 auto;
-  /* 左の流れのタブとの間の空きはここで取る（2026-12-06）。空いたところが窓の
-     移動ハンドルになる。⚠ と枠のトグルは右寄せの群に入るので、⚠ が出ても
-     枠のトグルは動かない。 */
-  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 6px;
   padding-top:12px;
   --wails-draggable: no-drag;
+}
+
+/* 右寄せの群の左端（⚠ の入れ物。2026-12-06）。左の群（流れのタブ・枠のトグル）との
+   間の空きはここで取る。空いたところが窓の移動ハンドルになる。
+   ⚠️ **⚠ が隠れていても入れ物は残す** —— 空きを取る役目はこの入れ物が持つ。
+   右寄せなので、⚠ が出ても棋譜・設定・窓の操作は動かない。 */
+.toolbar-actions.is-aside {
+  margin-left: auto;
 }
 
 .toolbar-btn {

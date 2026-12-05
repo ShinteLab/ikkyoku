@@ -118,20 +118,27 @@ export function mountMainScreen(root: HTMLElement): void {
              ⚠️ **no-drag に戻すこと**（ツールバー全体が移動ハンドル）。
              ⚠️ **「盤に合わせる」は置かない**（2026-08-18 に入力タブのものも消した）。
              枠の側のツールバーに □ があり、**合わせる相手は枠**なので、
-             枠が出ていない状態から押す操作ではない。 -->
+             枠が出ていない状態から押す操作ではない。
+
+             ⚠️ **左の流れのタブ（解析）のすぐ右に置く**（2026-12-06）。枠は撮る口で、
+             入力の側のもの。右端の棋譜・設定の群には入れない。 -->
         <div class="toolbar-actions">
-          <!-- 起動はできたが足りないもの・できないこと（2026-10-04。issues.ts）。
-               ⚠️ **問題があるときだけ出る**（hidden で始める）。押すと一覧の吹き出し。
-               ⚠️ **枠のトグルより左に置く** —— 出たり消えたりするので、右に置くと
-               いつも押すトグルの位置が動く。 -->
-          <button id="issues-btn" class="toolbar-btn is-icon is-issues" type="button"
-                  hidden>${iconMarkup(FiAlertTriangle)}</button>
           <button id="frame-toggle" class="toolbar-btn is-icon" type="button"
                   aria-pressed="false">${iconMarkup(FiMaximize)}</button>
         </div>
 
-        <!-- 棋譜と設定（流れの外の面）。⚠️ **枠のトグルの右・最小化の左に置く** ——
-             ⚠ と枠のトグルより右に居れば、⚠ が出たり消えたりしても位置が動かない。 -->
+        <!-- 起動はできたが足りないもの・できないこと（2026-10-04。issues.ts）。
+             ⚠️ **問題があるときだけ出る**（hidden で始める）。押すと一覧の吹き出し。
+             ⚠️ **右寄せの群の左端（棋譜タブの左）に置く**（2026-12-06）—— 出たり消えたり
+             するので、右寄せの群の左端なら他の何も動かない。左の群に入れると、
+             その右のものが動く（以前は枠のトグルの左に置いていたため、⚠ が出ると
+             枠のトグルがずれていた）。 -->
+        <div class="toolbar-actions is-aside">
+          <button id="issues-btn" class="toolbar-btn is-icon is-issues" type="button"
+                  hidden>${iconMarkup(FiAlertTriangle)}</button>
+        </div>
+
+        <!-- 棋譜と設定（流れの外の面）。最小化の左に置く。 -->
         <div class="tabs is-aside" role="tablist" aria-label="置き場と設定">
           <button id="tab-library" class="tab" type="button"
                   role="tab" aria-selected="false" aria-controls="panel-library">棋譜</button>
