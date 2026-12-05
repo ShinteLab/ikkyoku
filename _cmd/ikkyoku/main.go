@@ -325,14 +325,14 @@ func wireWails(app *application.App, wins *appWindows, sv services, issues *ikky
 	registerFileDrop(app, wins.main, sv.kifu, captureSvc)
 }
 
-// imageDropTarget は画像ファイルを落とせる場所（入力タブの「画像ファイルを読み込む」の群）の要素 ID（2026-11-15）。
+// imageDropTarget は画像ファイルを落とせる場所（入力タブの「画像ファイルを読み込む」のタイル）の要素 ID（2026-11-15）。
 // ⚠️ **画面の `#image-drop`（`inputtab.ts`）と揃えること。**
 const imageDropTarget = "image-drop"
 
 // registerFileDrop は**メイン画面に落とされたファイル**を、落ちた群に応じて読む（2026-11-15）。
 //
 //   - 「棋譜を読み込む」（`ikkyokuapp.KifuDropTarget`）→ 棋譜として読んでカードへ（`kifu:dropped`）
-//   - 「画像ファイルを読み込む」（`imageDropTarget`）→ **「画像を選ぶ…」と同じ経路**（`loadImage`）で
+//   - 「画像ファイルを読み込む」（`imageDropTarget`）→ **タイルを押したときと同じ経路**（`loadImage`）で
 //     認識して訂正タブへ（`capture:shot` / `capture:done`。読めなければ `image:drop-failed`）
 //
 // ⚠️ **落ちた群の id で振り分ける**（Wails は落ちた位置にいちばん近い `data-file-drop-target` の id を渡す）。

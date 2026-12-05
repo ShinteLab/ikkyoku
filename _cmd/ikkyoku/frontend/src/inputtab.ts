@@ -2,23 +2,28 @@
 //
 // **局面を取り込む面。** 口は 5 つで、**何を通って、どこへ行くか**で行き先が決まる:
 //
-//   画面から撮る / 画像ファイル … 認識を通るので**訂正タブ**（撮る操作そのものは枠のツールバー）
-//   新規対局                   … **解析タブ**（「訂正タブで調整」だけは訂正タブ。独自ハンデの入口）
+//   画面から撮る / 画像ファイル … 認識を通るので**訂正タブ**（撮るタイルは枠を出すだけ。撮るのは枠のツールバー）
+//   新規対局                   … ダイアログで手合割と手番を決めて**解析タブ**（「訂正タブで調整」だけは訂正タブ。独自ハンデの入口）
 //   詰将棋                     … 空の盤を**訂正タブ**へ
 //   棋譜を読み込む              … 貼り付け・手入力（URL も棋譜も）・ファイルの**どれもカードに積む**（`fetchcards.ts`）。
 //                                 カードの「解析する」で**解析タブ**、「棋譜に登録」で棋譜タブ
+//
+// **上の 4 つは大きなタイル**（2026-12-06）。押して選び、その先へ移る（詳細が要るのは対局だけで、ダイアログで聞く）。
+// ⚠️ **棋譜を読み込むはタイルにせず、タイルの下に群のまま置く**（押して移る口ではなく、カードを積んで選ぶ口。今は保留）。
 //
 // ⚠️ **受け渡しは `InputTabOptions`（もらうもの）と `InputTabHandle`（返すもの）だけ**
 // （`sidepane.ts` と同じ型）。**訂正タブにも解析タブにも直には触れない** —— 局面を出すのも、
 // 訂正タブを置き換えるのも呼び出し側（撮った画像に紐づくものの片付けは `edittab.ts` の `clearShotContext`）。
 // ⚠️ **局面の写しを持たない**（frontend/src/AGENTS.md の 5）。
 import { Clipboard, Events } from "@wailsio/runtime";
+import { FiCamera, FiGrid, FiImage, FiPlay } from "react-icons/fi";
 import { CaptureService } from "../bindings/ikkyoku";
 import { KifuService, StudyService } from "../bindings/github.com/ShinteLab/ikkyoku/app";
 import type { StudyState } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
 import { mountFetchCards } from "./fetchcards";
 import { confirmStopFollow } from "./followguard";
 import { attachHints } from "./hint";
+import { iconMarkup } from "./icon";
 import { openPopup } from "./popup";
 
 export interface InputTabOptions {
@@ -47,36 +52,57 @@ export interface InputTabHandle {
 export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTabHandle {
   // ⚠️ **この中の HTML コメントにバッククォートを書かないこと**（`mainscreen.ts` の同じ注記。`check-css.mjs` が見ている）。
   root.innerHTML = `
-    <!-- ⚠️ **ボタンはここに戻さないこと**（2026-08-18）。枠を出すのは
-         **タイトルバーのトグル**、盤に合わせるのは**枠のツールバーの □**。
-         どちらも「枠を出してから枠に対してやること」なので、
-         入力タブに置くとタブを行き来することになる。ここに残すのは案内だけ。 -->
-    <div class="setting-group">
-      <span class="setting-title" data-hint="hint-capture">画面から撮る</span>
+    <!-- 入口のタイル（2026-12-06）。**大きなタイルで何をするかを選び、その先へ移る。**
+         詳細を決めるものが要るのは「新しく対局を始める」だけで、それはダイアログで聞く。
+         ほかの 3 つは押せばそのまま進む（撮る = 枠を出す・画像 = ファイルを選ぶ・詰将棋 = 空の盤を訂正タブへ）。
+
+         ⚠️ **並びは 撮る → 画像 → 対局 → 詰将棋**（撮ることが先頭。画像は撮ることの隣 ——
+         どちらも認識を通って訂正タブへ行く同じ経路）。
+         ⚠️ **「棋譜を読み込む」はタイルにしない**（2026-12-06 の時点では保留）。押して移る口ではなく、
+         カードを積んで選ぶ口なので、タイルの下に群のまま置いてある。
+         ⚠️ **タイルの中に操作の説明を書かない**。説明はホバーの吹き出し（data-hint）。
+
+         「画面から撮る」は**枠を出すだけ**（ShowFrame。出ていれば手前に出す）。⚠️ **隠す側には回さない**
+         （出し入れのトグルはタイトルバーの枠のボタン。タイルは「撮りに行く」口）。
+         ⚠️ **「盤に合わせる」はここに置かない**（合わせる相手は枠なので、枠のツールバーの □）。 -->
+    <div class="input-tiles">
+      <button id="tile-capture" class="input-tile" type="button" data-hint="hint-capture">
+        <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiCamera)}</span>
+        <span class="input-tile-title">画面から撮る</span>
+      </button>
+      <!-- 画像ファイルを読み込む（2026-09-12）。**撮るのと同じ経路**で、行き先も同じ**訂正タブ**。
+           ⚠️ **枠は要らない**（どこを撮るかの話が無いので、枠が出ていなくても押せる）。
+           ⚠️ **画像ファイルを落とせるのはこのタイルだけ**（2026-11-15。data-file-drop-target）。
+           id は Go 側の imageDropTarget と揃える。落とした画像は押したときと同じ経路で読む。 -->
+      <button id="image-drop" class="input-tile file-drop" type="button"
+              data-file-drop-target data-hint="hint-image">
+        <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiImage)}</span>
+        <span class="input-tile-title">画像ファイルを読み込む</span>
+      </button>
+      <button id="tile-newgame" class="input-tile" type="button" data-hint="hint-newgame">
+        <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiPlay)}</span>
+        <span class="input-tile-title">新しく対局を始める</span>
+      </button>
+      <!-- 詰将棋。**手合割とは別の口**（2026-09-12）。初期局面が無い（人が並べる）ので
+           手合割の表は引けず、行き先も訂正タブ（自由に置ける盤が要る）。
+           ⚠️ **対局のダイアログの手合割に「詰将棋」を足さないこと**（あちらは確定した局面を解析タブへ渡す経路）。
+           ⚠️ **詰将棋は「属性」**（訂正タブのチェック 1 つ）。余った駒は全部 玉方（奥）の持駒になり、
+           手番は攻方（先手）固定・目線も先手固定。**手合割とは排他。** -->
+      <button id="tile-mate" class="input-tile" type="button" data-hint="hint-mate">
+        <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiGrid)}</span>
+        <span class="input-tile-title">詰将棋を並べる</span>
+      </button>
+      <!-- 説明（ホバーで出す。hint.ts）。⚠️ **is-hint は絶対配置で潰してあるのでグリッドの升を取らない。** -->
       <span id="hint-capture" class="setting-note is-hint">
-        タイトルバーの<strong>「枠を表示」</strong>でガイド枠を出し、
-        中継の盤面に合わせてから、枠のツールバーのカメラを押します
+        <strong>ガイド枠</strong>を出します。中継の盤面に合わせてから、
+        枠のツールバーのカメラを押すと<strong>訂正タブ</strong>が開きます
         （枠の □ で盤に合わせられます）。
-        撮ると<strong>訂正タブ</strong>が開きます。
+        枠はタイトルバーの枠のボタンでも出し入れできます。
         <strong>枠が出ていないあいだは撮れません</strong>
         （どこを撮るのかが画面に見えていない状態で撮らないため）。
         撮った画像のファイル名は<strong>訂正タブの「認識詳細情報」</strong>に出ます
         （押すとフルパスをコピーできます）。
       </span>
-    </div>
-    <!-- 画像ファイルを読み込む（2026-09-12）。**撮るのと同じ経路**で、
-         行き先も同じ**訂正タブ**（どちらも認識を通るため）。
-
-         ⚠️ **枠は要らない。** 「どこを撮るか」の話が無いので、
-         **枠が出ていなくても押せる**（撮るほうの門番と混ぜないこと）。
-
-         ⚠️ **結果の行は下の #status を共用する。** 撮ったのか読み込んだのかで
-         **別の面を作らない** —— 出てくるものは同じ「画像から起こした 1 局面」で、
-         この先の訂正も学習への還元も 1 つの経路しかない。 -->
-    <!-- ⚠️ **画像ファイルを落とせるのはこの群だけ**（2026-11-15。data-file-drop-target）。
-         id は Go 側の imageDropTarget と揃える。落とした画像は「画像を選ぶ…」と同じ経路で読む。 -->
-    <div class="setting-group file-drop" id="image-drop" data-file-drop-target>
-      <span class="setting-title" data-hint="hint-image">画像ファイルを読み込む</span>
       <span id="hint-image" class="setting-note is-hint">
         手元の画像（PNG / JPEG / GIF）から盤面を認識します。
         撮るのと同じで、読み込むと<strong>訂正タブ</strong>が開きます。
@@ -84,57 +110,48 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
         撮り溜めた PNG を<strong>認識し直す</strong>のにも使えます。
         ここへのドラッグ＆ドロップでも読み込めます。
       </span>
-      <div class="setting-fields">
-        <button id="image-open" class="ghost-btn is-primary" type="button">画像を選ぶ…</button>
-      </div>
-    </div>
-
-    <p id="status" class="status" role="status" aria-live="polite">
-      ガイド枠を盤面に合わせて撮影するか、画像ファイルを読み込んでください。
-    </p>
-
-    <!-- 何もないところから始める（2026-08-13）。**3 つめの入力の口。**
-         行き先は棋譜と同じ**解析タブ**で、訂正タブは通らない
-         （初期局面は手合割で一意に決まるので、直すものが無い）。
-
-         ⚠️ **初期局面をここに書かない。** 手合割 → 盤面は将棋の**仕様**なので
-         core/kifu.StartSFEN の 1 か所だけが持つ（Go 側の position.NewGame
-         がそれを引く）。フロントに SFEN を書き写すと、棋譜から読んだ平手と
-         新規で作った平手が食い違いうる。
-
-         ⚠️ **手合割の値は core/kifu が読める表記そのまま。** ここは表を
-         持っているのではなく、向こうの表の名前を **value に書き写している
-         だけ**（StartSFEN が知らない名前はエラーになるので、打ち間違えれば
-         押した瞬間に分かる）。**盤面は 1 文字もここに書かない。**
-         ⚠️ **出しているのは代表的な 6 つだけ**（2026-09-12）。core/kifu は
-         右香・飛香・三/五/八/十枚落ちも持っているが、**まず使うものだけ並べる**。
-         詰将棋は初期局面が無い（人が並べる）ので別の口になる —— そちらは
-         訂正タブ側の話で、ここには並ばない。
-
-         ⚠️ **「あなたの手番」が今決めているのは視点（画面の向き）だけ。**
-         初期局面は手合割で決まっていて、どちらを持っても同じものが出る。
-         対局モード（片側を人、もう片側をエンジンが指す）を入れる段になったら、
-         この選択がそのまま「自分の側」になる。
-
-         ⚠️ **駒落ちではラベルを「下手／上手」に替える**（2026-09-12）。
-         側そのものは平手と同じ（下手＝先手＝b、上手＝後手＝w）で、
-         **呼び名だけが替わる**。⚠️ **上手が「先手」になるのではない** ——
-         駒落ちで上手が指すのは**初手**であって、SFEN 上は後手のまま
-         （初期局面が w から始まる）。ここを入れ替えると盤ごとひっくり返る。 -->
-    <div class="setting-group">
-      <span class="setting-title" data-hint="hint-newgame">新しく対局を始める</span>
       <span id="hint-newgame" class="setting-note is-hint">
-        初期局面から始めます。<strong>解析タブ</strong>が開いて、
+        手合割とあなたの手番を選んで、初期局面から始めます。<strong>解析タブ</strong>が開いて、
         盤の駒を押せばそのまま手を進められます。
         <strong>あなたの手番に選んだ側が手前に来ます</strong>
         （盤の向きが変わるだけで、局面は変わりません）。
         表に無いハンデは<strong>「訂正タブで調整」</strong>から
         （初期局面を訂正タブに出すので、駒を足し引きできます）。
       </span>
-      <div class="setting-fields">
+      <span id="hint-mate" class="setting-note is-hint">
+        空の盤を<strong>訂正タブ</strong>に出します。駒を置けば、
+        <strong>余った駒は玉方（奥）の持駒になります</strong>（並べるだけで確定します）。
+        手番は<strong>攻方（先手）</strong>固定です。
+      </span>
+    </div>
+
+    <!-- タイルの結果の 1 行（2026-12-06 からタイル 4 つで共用）。
+         ⚠️ **撮る経路（edittab.ts）と共用する** —— 撮ったのか読み込んだのかで別の面を作らない。
+         ほかのタイル（詰将棋・訂正タブで調整）は**しくじったときだけ**ここに書く（うまく行けば行き先のタブが開く）。
+         ⚠️ **初めは空**（空のあいだは CSS で畳む）。操作の案内をここに書かない。 -->
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <!-- 新しく対局を始める（2026-08-13。2026-12-06 からタイル → このダイアログ）。
+         行き先は棋譜と同じ**解析タブ**で、訂正タブは通らない（初期局面は手合割で一意に決まるので、直すものが無い）。
+
+         ⚠️ **初期局面をここに書かない。** 手合割 → 盤面は将棋の**仕様**なので
+         core/kifu.StartSFEN の 1 か所だけが持つ（Go 側の position.NewGame がそれを引く）。
+
+         ⚠️ **手合割の値は core/kifu が読める表記そのまま**（value に書き写しているだけ）。
+         ⚠️ **出しているのは代表的な 6 つだけ**（2026-09-12）。
+
+         ⚠️ **「あなたの手番」が今決めているのは視点（画面の向き）だけ。**
+         ⚠️ **駒落ちではラベルを「下手／上手」に替える**（2026-09-12）。側そのものは平手と同じ
+         （下手＝先手＝b、上手＝後手＝w）で、**呼び名だけが替わる**。⚠️ **上手が「先手」になるのではない。**
+
+         ⚠️ **群（ドロップ先）の外に置く**（中に置くと、ダイアログに落としたファイルが群へのドロップになる）。 -->
+    <dialog id="newgame-dialog" class="library-modal newgame-modal">
+      <div class="library-head">
+        <span class="field-label library-modal-title">新しく対局を始める</span>
+      </div>
+      <label class="newgame-row">
         <span class="field-label">手合割</span>
-        <select id="newgame-handicap"
-                title="駒を落とすのは上手（後手）側です。詰将棋はこれから">
+        <select id="newgame-handicap">
           <option value="平手" selected>平手</option>
           <option value="香落ち">香落ち</option>
           <option value="角落ち">角落ち</option>
@@ -143,6 +160,8 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
           <option value="四枚落ち">四枚落ち</option>
           <option value="六枚落ち">六枚落ち</option>
         </select>
+      </label>
+      <div class="newgame-row">
         <span class="field-label">あなたの手番</span>
         <div class="turn-group" role="group" aria-label="あなたの手番">
           <button id="newgame-black" class="turn-btn is-active" type="button"
@@ -150,34 +169,16 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
           <button id="newgame-white" class="turn-btn" type="button"
                   data-side="white">後手</button>
         </div>
-        <button id="newgame-start" class="ghost-btn is-primary" type="button">対局を始める</button>
-        <button id="newgame-edit" class="ghost-btn" type="button"
-                title="選んだ手合割の初期局面を訂正タブに出します。駒を足し引きすれば、表に無い独自のハンデも作れます（そのあと「この局面を解析する」で解析タブへ）">訂正タブで調整</button>
       </div>
       <p id="newgame-status" class="status" role="status" aria-live="polite" hidden></p>
-    </div>
-
-    <!-- 詰将棋。**手合割とは別の口**（2026-09-12）。初期局面が無い（人が並べる）
-         ので手合割の表は引けず、行き先も訂正タブ（自由に置ける盤が要る）。
-
-         ⚠️ **「新しく対局を始める」の option に「詰将棋」を足さないこと。**
-         あちらは**確定した局面を解析タブへ渡す**経路で、行き先が違う。
-
-         ⚠️ **詰将棋は「属性」**（訂正タブのチェック 1 つ）。入れた時点で
-         余った駒は**全部 玉方（奥）の持駒**になり、盤を直すたびに追随する。
-         手番は攻方（先手）固定・目線も先手固定。**手合割とは排他。** -->
-    <div class="setting-group">
-      <span class="setting-title" data-hint="hint-mate">詰将棋を並べる</span>
-      <span id="hint-mate" class="setting-note is-hint">
-        空の盤を<strong>訂正タブ</strong>に出します。駒を置けば、
-        <strong>余った駒は玉方（奥）の持駒になります</strong>（並べるだけで確定します）。
-        手番は<strong>攻方（先手）</strong>固定です。
-      </span>
-      <div class="setting-fields">
-        <button id="mate-start" class="ghost-btn is-primary" type="button">空の盤を並べる</button>
+      <div class="library-modal-foot">
+        <!-- ⚠️ **左端に離して置く**（行き先が訂正タブで、右の 2 つとは別の道）。 -->
+        <button id="newgame-edit" class="ghost-btn newgame-edit" type="button"
+                title="選んだ手合割の初期局面を訂正タブに出します。駒を足し引きすれば、表に無い独自のハンデも作れます（そのあと「この局面を解析する」で解析タブへ）">訂正タブで調整</button>
+        <button id="newgame-cancel" class="ghost-btn" type="button">やめる</button>
+        <button id="newgame-start" class="ghost-btn is-primary" type="button">対局を始める</button>
       </div>
-      <p id="mate-status" class="status" role="status" aria-live="polite" hidden></p>
-    </div>
+    </dialog>
 
     <!-- 棋譜を読み込む（2026-11-18 に「棋譜を貼り付ける」と「棋譜の URL から」を 1 つの群にした）。
          **画像を通らない入口**なので、行き先も違う
@@ -277,8 +278,30 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
   // （中身を描き直さないので付け直しは要らない）。
   attachHints(root);
 
-  // 撮った／読み込んだ結果の 1 行。⚠️ **撮る経路（edittab.ts）と共用する**（下の画像ファイルの注記）。
+  // タイルの結果の 1 行（#status）。⚠️ **撮る経路（edittab.ts）と共用する**（HTML の #status の注記）。
+  // ほかのタイルはしくじったときだけ書く（うまく行けば行き先のタブが開くので、ここは見えない）。
   const status = root.querySelector<HTMLParagraphElement>("#status")!;
+  const errText = (err: unknown) => String(err instanceof Error ? err.message : err);
+  const showError = (msg: string) => {
+    status.textContent = msg;
+    status.classList.add("is-error");
+    status.classList.remove("is-warn");
+  };
+  // 次の操作を始めたら、前にしくじった 1 行は消す（⚠️ **撮った結果の行は消さない** —— 書き換えるのは撮る経路）。
+  const clearError = () => {
+    if (status.classList.contains("is-error")) {
+      status.textContent = "";
+      status.classList.remove("is-error");
+    }
+  };
+
+  // 画面から撮る（2026-12-06 にタイルにした）。**枠を出すだけ**で、撮るのは枠のツールバーのカメラ。
+  // ⚠️ **隠す側に回さない** —— 出ていれば手前に出し直す（Go の ShowFrame が Show + Focus）。
+  // 出し入れのトグルはタイトルバー。⚠️ **枠の状態をここで覚えない**（`frame:visible` は mainscreen.ts）。
+  root.querySelector<HTMLButtonElement>("#tile-capture")!.addEventListener("click", () => {
+    clearError();
+    void CaptureService.ShowFrame();
+  });
 
   // 画像ファイルを読み込む（2026-09-12）。**撮るのと同じ経路に載る**ので、
   // ここでやるのは Go 側を呼ぶことだけ —— 盤も訂正タブも
@@ -286,15 +309,14 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
   //
   // ⚠️ **取り消しは失敗ではない**（ダイアログを閉じただけ）。Go 側はパスが空の
   // 結果を返し、イベントも出さないので、**画面を 1 つも変えずに黙って戻る**。
-  const imageOpen = root.querySelector<HTMLButtonElement>("#image-open")!;
-  // 落とした画像が読めなかった（2026-11-15。Go の `registerFileDrop`）。**出し方は「画像を選ぶ…」と同じ**。
+  const imageOpen = root.querySelector<HTMLButtonElement>("#image-drop")!;
+  // 落とした画像が読めなかった（2026-11-15。Go の `registerFileDrop`）。**出し方は押したときと同じ**。
   // ⚠️ **読めたときはここでは何もしない** —— 撮った 1 枚と同じ `capture:shot` / `capture:done` が運ぶ。
   Events.On("image:drop-failed", (event: { data: string }) => {
-    status.textContent = `画像を読み込めませんでした: ${event.data}`;
-    status.classList.add("is-error");
-    status.classList.remove("is-warn");
+    showError(`画像を読み込めませんでした: ${event.data}`);
   });
   imageOpen.addEventListener("click", () => {
+    clearError();
     void (async () => {
       imageOpen.disabled = true;
       try {
@@ -303,17 +325,14 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
           return; // 取り消し
         }
       } catch (err) {
-        status.textContent =
-          `画像を読み込めませんでした: ${String(err instanceof Error ? err.message : err)}`;
-        status.classList.add("is-error");
-        status.classList.remove("is-warn");
+        showError(`画像を読み込めませんでした: ${errText(err)}`);
       } finally {
         imageOpen.disabled = false;
       }
     })();
   });
 
-  // 新しく対局を始める（2026-08-13）。**3 つめの入力の口で、行き先は解析タブ。**
+  // 新しく対局を始める（2026-08-13。2026-12-06 からタイル → ダイアログ）。**行き先は解析タブ。**
   //
   // ⚠️ **初期局面をフロントで作らない**（Go 側の `position.NewGame` →
   // `core/kifu.StartSFEN`）。手合割 → 盤面は将棋の**仕様**なので、
@@ -321,16 +340,23 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
   //
   // ⚠️ **「あなたの手番」が決めているのは視点だけ。** Go 側には渡さない
   // （平手の初期局面はどちらを持っても同じで、局面には効かない）。
-  // 対局モードを入れる段になったら、この選択がそのまま「自分の側」になる。
-  const newgameHandicap = root.querySelector<HTMLSelectElement>("#newgame-handicap")!;
-  const newgameStart = root.querySelector<HTMLButtonElement>("#newgame-start")!;
-  const newgameEdit = root.querySelector<HTMLButtonElement>("#newgame-edit")!;
-  const newgameStatus = root.querySelector<HTMLParagraphElement>("#newgame-status")!;
+  const newgameDialog = root.querySelector<HTMLDialogElement>("#newgame-dialog")!;
+  const newgameHandicap = newgameDialog.querySelector<HTMLSelectElement>("#newgame-handicap")!;
+  const newgameStart = newgameDialog.querySelector<HTMLButtonElement>("#newgame-start")!;
+  const newgameEdit = newgameDialog.querySelector<HTMLButtonElement>("#newgame-edit")!;
+  const newgameCancel = newgameDialog.querySelector<HTMLButtonElement>("#newgame-cancel")!;
+  const newgameStatus = newgameDialog.querySelector<HTMLParagraphElement>("#newgame-status")!;
   const newgameSides = Array.from(
-    root.querySelectorAll<HTMLButtonElement>(".turn-group .turn-btn"),
+    newgameDialog.querySelectorAll<HTMLButtonElement>(".turn-group .turn-btn"),
   );
+  const showNewgameStatus = (msg: string, kind?: "error") => {
+    newgameStatus.textContent = msg;
+    newgameStatus.hidden = msg === "";
+    newgameStatus.classList.toggle("is-error", kind === "error");
+  };
   // 既定は先手（中継の原則と同じ「手前が先手」）。**駒落ちでは下手**で、
   // これも既定のままでよい（下手＝先手＝`b` で、側は平手と同じ）。
+  // ⚠️ **選んだ手合割と手番はダイアログを閉じても覚えておく**（次に開いたときに同じ選択から始める）。
   let newgameBlack = true;
   for (const b of newgameSides) {
     b.addEventListener("click", () => {
@@ -356,127 +382,103 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
   newgameHandicap.addEventListener("change", applyNewgameLabels);
   applyNewgameLabels();
 
-  // 「訂正タブで調整」（2026-09-12）。**独自ハンデの入口。**
-  //
-  // ⚠️ **4 つめの入力の口だが、行き先だけが違う**（手合割 → **訂正タブ**）。
-  // 表に無いハンデ（「飛車と左香を落として歩を 2 枚抜く」など）は
-  // `core/kifu` の表には無いので、**近い手合割から始めて駒を足し引きする**。
-  //
-  // ⚠️ **撮った画像に紐づくものを全部片付けること。** 訂正タブは元々
-  // 「撮った 1 枚を直す面」で、**画像・認識の情報・学習への送信**がぶら下がって
-  // いる。残したまま別の局面を入れると、**別の画像のラベルとして訂正結果を
-  // 送れてしまう**（学習データが壊れる）。
-  //
-  // ⚠️ **確認を挟むこと** —— 訂正中の局面を捨てる操作なので、
-  // 撮ったものが載っているときは黙って上書きしない。
-  // ⚠️ **`window.confirm` は使わない**（`popup.ts` の先頭の理由。押した場所で聞く）。
-  // ⚠️ **初期フォーカスは「やめる」**（捨てる操作なので、Enter の連打で消えない）。
-  const startHandicapEdit = () => {
-    void (async () => {
-      newgameEdit.disabled = true;
-      newgameStatus.hidden = false;
-      newgameStatus.classList.remove("is-error");
-      newgameStatus.textContent = "並べています…";
-      try {
-        await opts.editHandicap(newgameHandicap.value);
-        newgameStatus.textContent =
-          `${newgameHandicap.value}の初期局面を訂正タブに出しました。駒を足し引きしてから「この局面を解析する」を押してください`;
-      } catch (err) {
-        newgameStatus.textContent =
-          `並べられませんでした: ${String(err instanceof Error ? err.message : err)}`;
-        newgameStatus.classList.add("is-error");
-      } finally {
-        newgameEdit.disabled = false;
-      }
-    })();
-  };
-
-  newgameEdit.addEventListener("click", (e) => {
-    if (!opts.editLoaded()) {
-      startHandicapEdit();
-      return;
-    }
-    openPopup(e.clientX, e.clientY, {
-      label: "訂正タブの局面を置き換え",
-      focus: 1,
-      items: [
-        {
-          label: `訂正タブを「${newgameHandicap.value}」で置き換える`,
-          kind: "danger",
-          onPick: startHandicapEdit,
-        },
-        { label: "やめる", onPick: () => {} },
-      ],
-    });
+  let newgameBusy = false;
+  root.querySelector<HTMLButtonElement>("#tile-newgame")!.addEventListener("click", () => {
+    showNewgameStatus("");
+    newgameDialog.showModal();
+    newgameStart.focus();
+  });
+  newgameCancel.addEventListener("click", () => newgameDialog.close());
+  // ⚠️ **作っているあいだは Esc で閉じさせない**（閉じた後に結果が届くと、どこにも出せない）。
+  newgameDialog.addEventListener("cancel", (e) => {
+    if (newgameBusy) e.preventDefault();
   });
 
-  // 詰将棋（2026-09-12）。**空の盤を訂正タブへ。** 手合割とは別の口で、
-  // ⚠️ **こちらは駒台を逆算したまま始める**（「残り全部は玉方の持駒」を
-  // 「まとめる」で寄せて確定させる）。**手合割のチェックは入れない。**
-  const mateStart = root.querySelector<HTMLButtonElement>("#mate-start")!;
-  const mateStatus = root.querySelector<HTMLParagraphElement>("#mate-status")!;
-  const startMateEdit = () => {
-    void (async () => {
-      mateStart.disabled = true;
-      mateStatus.hidden = false;
-      mateStatus.classList.remove("is-error");
-      mateStatus.textContent = "空の盤を出しています…";
-      try {
-        await opts.editEmpty();
-        mateStatus.textContent =
-          "空の盤を訂正タブに出しました。駒を置けば、余った駒は玉方の持駒になります";
-      } catch (err) {
-        mateStatus.textContent =
-          `並べられませんでした: ${String(err instanceof Error ? err.message : err)}`;
-        mateStatus.classList.add("is-error");
-      } finally {
-        mateStart.disabled = false;
-      }
-    })();
-  };
-
-  // ⚠️ **置き換える前に聞く**（「訂正タブで調整」と同じ。初期フォーカスは「やめる」）。
-  mateStart.addEventListener("click", (e) => {
-    if (!opts.editLoaded()) {
-      startMateEdit();
-      return;
-    }
-    openPopup(e.clientX, e.clientY, {
-      label: "訂正タブの局面を置き換え",
-      focus: 1,
-      items: [
-        { label: "訂正タブを空の盤で置き換える", kind: "danger", onPick: startMateEdit },
-        { label: "やめる", onPick: () => {} },
-      ],
-    });
-  });
-
+  // ⚠️ **失敗はダイアログの中に出して閉じない**（選び直して出し直せる）。
   newgameStart.addEventListener("click", () => {
     void (async () => {
+      if (newgameBusy) return;
       if (!(await confirmStopFollow("新しい対局を始める"))) {
         return;
       }
+      newgameBusy = true;
       newgameStart.disabled = true;
-      newgameStatus.hidden = false;
-      newgameStatus.classList.remove("is-error");
-      newgameStatus.textContent = "対局を作っています…";
+      newgameEdit.disabled = true;
+      newgameCancel.disabled = true;
+      showNewgameStatus("対局を作っています…");
       try {
         const got = await StudyService.NewGame(newgameHandicap.value);
+        newgameDialog.close();
+        showNewgameStatus("");
         // ⚠️ **視点は局面を描く前に決める。** 後から反転すると、盤とグリッドを
         // 二度組み直すことになる（そのぶん 1 マスずれる隙ができる）。
         opts.setStudyViewpoint(newgameBlack);
         // ⚠️ **タブを先に開いてから描く**（棋譜の読み込みと同じ理由。
         // `display: none` の中ではグリッドを測れないし scrollIntoView も効かない）。
         opts.openStudy(got.state);
-        newgameStatus.textContent = got.summary;
       } catch (err) {
-        newgameStatus.textContent =
-          `対局を始められませんでした: ${String(err instanceof Error ? err.message : err)}`;
-        newgameStatus.classList.add("is-error");
+        showNewgameStatus(`対局を始められませんでした: ${errText(err)}`, "error");
       } finally {
+        newgameBusy = false;
         newgameStart.disabled = false;
+        newgameEdit.disabled = false;
+        newgameCancel.disabled = false;
       }
     })();
+  });
+
+  // 訂正タブを置き換えるタイルの共通（「訂正タブで調整」と詰将棋）。
+  //
+  // ⚠️ **撮った画像に紐づくものを全部片付けること**（呼び出し側の editHandicap / editEmpty）。
+  // 訂正タブは元々「撮った 1 枚を直す面」で、画像・認識の情報・学習への送信がぶら下がっている。
+  // 残したまま別の局面を入れると、**別の画像のラベルとして訂正結果を送れてしまう**。
+  //
+  // ⚠️ **確認を挟むこと** —— 訂正中の局面を捨てる操作なので、撮ったものが載っているときは黙って上書きしない。
+  // ⚠️ **`window.confirm` は使わない**（`popup.ts` の先頭の理由。押した場所で聞く）。
+  // ⚠️ **初期フォーカスは「やめる」**（捨てる操作なので、Enter の連打で消えない）。
+  // うまく行けば訂正タブが開くので、ここに書くのはしくじったときだけ。
+  const replaceEdit = (x: number, y: number, label: string, run: () => Promise<void>) => {
+    const go = () => {
+      clearError();
+      void (async () => {
+        try {
+          await run();
+        } catch (err) {
+          showError(`並べられませんでした: ${errText(err)}`);
+        }
+      })();
+    };
+    if (!opts.editLoaded()) {
+      go();
+      return;
+    }
+    openPopup(x, y, {
+      label: "訂正タブの局面を置き換え",
+      focus: 1,
+      items: [
+        { label, kind: "danger", onPick: go },
+        { label: "やめる", onPick: () => {} },
+      ],
+    });
+  };
+
+  // 「訂正タブで調整」（2026-09-12）。**独自ハンデの入口**で、行き先だけが訂正タブ。
+  // 表に無いハンデは `core/kifu` の表には無いので、**近い手合割から始めて駒を足し引きする**。
+  // ⚠️ **ダイアログを閉じてから聞く** —— 確認のメニュー（`popup.ts`）は body に置くので、
+  // モーダルのダイアログが開いたままだとその下に隠れる（`asktext.ts` の注記と同じ話）。
+  newgameEdit.addEventListener("click", (e) => {
+    if (newgameBusy) return;
+    const handicap = newgameHandicap.value;
+    newgameDialog.close();
+    replaceEdit(e.clientX, e.clientY, `訂正タブを「${handicap}」で置き換える`, () =>
+      opts.editHandicap(handicap),
+    );
+  });
+
+  // 詰将棋（2026-09-12）。**空の盤を訂正タブへ。** 決めるものが無いのでダイアログは出さない。
+  // ⚠️ **こちらは駒台を逆算したまま始める**（「残り全部は玉方の持駒」）。**手合割のチェックは入れない。**
+  root.querySelector<HTMLButtonElement>("#tile-mate")!.addEventListener("click", (e) => {
+    replaceEdit(e.clientX, e.clientY, "訂正タブを空の盤で置き換える", () => opts.editEmpty());
   });
 
   // ---- 棋譜を読み込む（カード）--------------------------------------------
@@ -492,7 +494,6 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
     onAnalyze: (got) => opts.openStudy(got.state),
     onSaved: () => opts.onKifuSaved(),
   });
-  const errText = (err: unknown) => String(err instanceof Error ? err.message : err);
 
   // 貼り付け（2026-11-18）。**クリップボードの中身をカードにするだけ**（URL でも棋譜でもよい）。
   // ⚠️ **クリップボードは Wails ランタイム**（`navigator.clipboard` は当てにできない。`library.ts` と同じ）。
