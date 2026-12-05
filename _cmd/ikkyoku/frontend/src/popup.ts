@@ -12,6 +12,7 @@
 //
 // **例外は成る / 成らずだけ**（2026-11-25）—— 指したあとの駒の字を**横に**並べて聞く（`row` / `piece`）。
 // 文字の項目ではなく駒 2 つなので、縦に揃えた理由（横に長い帯になる）が当てはまらない。
+// 盤で逆さに見える側の駒なら、メニューごと 180 度回して向かいの人の向きで出す（`rotate`。2026-12-06）。
 //
 // ⚠️ **どこで出すものも同じ作りにしてある**（位置決め・Esc・外側クリック・初期フォーカス・
 // 矢印キー）。**次に作るときもここを使うこと** —— コピーすると、外側クリックの
@@ -60,8 +61,13 @@ export interface PopupOptions {
   // ⚠️ **文字の項目には使わないこと**（2026-10-02 に縦に揃えた理由。項目が増えると横に長い帯になる）。
   row?: boolean;
   // pieceWhite は駒の字に**後手の書体の切り替え**（王/玉・馬/左馬）を当てるか。
-  // ⚠️ **向きは回さない**（選ぶための字なので、盤の向きによらず正立で読ませる）。
+  // 向きはこれでは変えない（回すのは `rotate`）。
   pieceWhite?: boolean;
+  // rotate は**メニューごと 180 度回して、向かいに座った人の向きで出す**（2026-12-06。成る / 成らずで、
+  // 盤で逆さに見える側の駒を指したとき）。向かいから見て、回さないときと同じ形になる ——
+  // 押した場所が角（向かいから見て左上。こちらから見て右下）・先頭の項目がその隣・
+  // 矢印キーは見た目の向きに動く。
+  rotate?: boolean;
   // onClose は閉じたときに呼ばれる（選んだかどうかに関わらず）。
   onClose?(): void;
 }
@@ -103,7 +109,7 @@ interface Anchor {
 // preferBelow は**収まらなくても真下に出す**か（`openPopupBelow`）。
 function open(at: Anchor, dx: number, preferBelow: boolean, opts: PopupOptions): PopupHandle {
   const box = document.createElement("div");
-  box.className = "popup-menu" + (opts.row ? " is-row" : "");
+  box.className = "popup-menu" + (opts.row ? " is-row" : "") + (opts.rotate ? " is-rotated" : "");
   box.setAttribute("role", "menu");
   box.setAttribute("aria-label", opts.label);
 
@@ -190,11 +196,14 @@ function open(at: Anchor, dx: number, preferBelow: boolean, opts: PopupOptions):
   // 横に並べたときは行が 1 つ（見出しの高さの見積もりは縦のときだけ要る）。
   const head = opts.row ? 0 : h - row * buttons.length;
   const roomy = preferBelow && below >= Math.min(h, head + row * belowRows);
+  // 回して出すときは上下も左右も逆を先に試す（向かいから見て「下 → 上」「左端を揃える」になる）。
+  // 回すのは中心まわりなので、外枠の矩形は回す前と同じ —— 位置決めは矩形のままでよい。
+  const up = opts.rotate === true;
   let top: number;
-  if (h <= below) {
-    top = at.bottom + d;
-  } else if (!roomy && h <= above) {
-    top = at.top - d - h;
+  if (up ? h <= above : h <= below) {
+    top = up ? at.top - d - h : at.bottom + d;
+  } else if (up ? h <= below : !roomy && h <= above) {
+    top = up ? at.bottom + d : at.top - d - h;
   } else {
     const room = roomy ? below : Math.max(below, above, 0);
     const inner = box.clientWidth;
@@ -207,11 +216,11 @@ function open(at: Anchor, dx: number, preferBelow: boolean, opts: PopupOptions):
     }
     top = roomy || below >= above ? at.bottom + d : at.top - d - room;
   }
-  // 横: 左端を揃え、はみ出すなら右端を揃える（押した場所を右の角にする）。
+  // 横: 左端を揃え、はみ出すなら右端を揃える（押した場所を右の角にする）。回して出すときは逆。
   const w = box.getBoundingClientRect().width;
-  let left = at.left + dx;
-  if (left + w > window.innerWidth - m) {
-    left = at.right - dx - w;
+  let left = up ? at.right - dx - w : at.left + dx;
+  if (up ? left < m : left + w > window.innerWidth - m) {
+    left = up ? at.left + dx : at.right - dx - w;
   }
   left = Math.min(Math.max(left, m), window.innerWidth - w - m);
   box.style.left = `${left}px`;
@@ -228,7 +237,9 @@ function open(at: Anchor, dx: number, preferBelow: boolean, opts: PopupOptions):
     const keys: Record<string, number> = opts.row
       ? { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }
       : { ArrowDown: 1, ArrowUp: -1 };
-    const step: number | undefined = keys[e.key];
+    // 回して出したときは、項目の並びも見た目では逆向き（矢印キーは見た目の向きに動かす）。
+    const raw: number | undefined = keys[e.key];
+    const step = raw === undefined ? undefined : opts.rotate ? -raw : raw;
     if (step === undefined && e.key !== "Home" && e.key !== "End") {
       return;
     }

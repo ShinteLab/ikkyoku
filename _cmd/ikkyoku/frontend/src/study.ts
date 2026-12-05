@@ -478,7 +478,7 @@ export function mountStudyBoard(opts: StudyBoardOptions): StudyBoardHandle {
   // askPromote は押した場所で「成る / 成らず」を聞く。
   // 選ばずに閉じたら onPick は呼ばれない（＝指さない）。
   //
-  // **指したあとの駒の字を横に並べて聞く**（2026-11-25。「銀｜全」の下に小さく「不成｜成」）。
+  // **指したあとの駒の字を横に並べて聞く**（2026-11-25。2026-12-06 から「全｜銀」の下に小さく「成｜不成」）。
   // 「成る」「成らず」の文字は形が似ていて押し違えるが、駒の字なら成った駒は形がはっきり違う。
   // ⚠️ **字は Go が付ける**（`LegalMove.piece`。盤から駒を読んで組み立てないこと）。
   // 字が来ていなければ、前の文字のメニュー（縦）で聞く。
@@ -492,14 +492,21 @@ export function mountStudyBoard(opts: StudyBoardOptions): StudyBoardHandle {
       label: "成るかどうか",
       ...(pieces
         ? {
-            // **左が成らない駒・右が成った駒**（ユーザーの指定）。⚠️ **初期フォーカスは成る側**
-            // （成るほうが圧倒的に多い。Enter で成る）。
+            // **左が成った駒・右が成らない駒**（2026-12-06。ユーザーの指定）。メニューは押した場所を
+            // 角にして開くので、**先頭の「成」がカーソルのすぐ隣に来る** —— 逆の並びだと、
+            // 既定の成るを押すのにカーソルを右へ運ぶことになって分かりにくかった。
+            // ⚠️ **初期フォーカスは成る側**（成るほうが圧倒的に多い。Enter で成る）。
+            //
+            // **盤で逆さに見える側の駒を指したら、メニューごと 180 度回す**（2026-12-06。ユーザーの指定）。
+            // 向かいに座った人から見て同じ形（左上が押した場所・左が成）になり、駒の字も盤の駒と同じ向きになる。
+            // 逆さに見えるのは「後手で、手前が先手」か「先手で、手前が後手」（`showHint` の打ちの駒と同じ）。
             row: true,
             pieceWhite: state?.turn === 2,
-            focus: 1,
+            rotate: (state?.turn === 2) !== flipped,
+            focus: 0,
             items: [
-              { label: "不成", piece: stay.piece, onPick: () => onPick(false) },
               { label: "成", piece: promote.piece, kind: "primary" as const, onPick: () => onPick(true) },
+              { label: "不成", piece: stay.piece, onPick: () => onPick(false) },
             ],
           }
         : {
