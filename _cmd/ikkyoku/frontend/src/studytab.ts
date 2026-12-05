@@ -225,7 +225,7 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
            ⚠️ この中はテンプレートリテラルなので、コメントにも
            バッククォートを書かないこと（文字列がそこで終わる）。 -->
       <div id="study-side" class="study-side" hidden></div>
-      <!-- ⚠️ **局面が無いあいだは「棋譜がありません。入力へ」だけ**（2026-12-06。まっさら。.blank-note は
+      <!-- ⚠️ **局面が無いあいだは「局面がありません。入力へ」だけ**（2026-12-06。まっさら。.blank-note は
            パネルの末尾に重ねて置く）。以前はここに「訂正タブで「この局面を解析する」を押すと…」と案内を出していた。
            盤・駒台・SFEN・側の列・評価値グラフ・視点などは showStudy が局面の有無で出し入れする。 -->
     </div>
@@ -335,10 +335,10 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
         <button id="batch-veil-cancel" class="veil-btn" type="button">解析をキャンセル</button>
       </div>
     </div>
-    <!-- 何も載せていないときの 1 行（2026-12-06。ユーザーの指定の文言「棋譜がありません。入力へ」）。
+    <!-- 何も載せていないときの 1 行（2026-12-06。ユーザーの指定の文言「局面がありません。入力へ」）。
          「入力へ」を押すと入力タブへ移る。⚠️ **ほかの説明を足さない**（まっさらの面に置くのはこれだけ）。 -->
     <div class="blank-note" hidden>
-      <span>棋譜がありません。</span>
+      <span>局面がありません。</span>
       <button class="ghost-btn is-primary blank-note-go" type="button">入力へ</button>
     </div>
   `;
@@ -369,7 +369,7 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
   const studySfenOut = root.querySelector<HTMLElement>("#study-sfen")!;
   const studySfenRow = root.querySelector<HTMLElement>("#study-sfen-row")!;
   const studyFollowBtn = root.querySelector<HTMLButtonElement>("#study-follow")!;
-  // 局面が無いときの 1 行（「棋譜がありません。入力へ」。2026-12-06）。出し入れは showStudy。
+  // 局面が無いときの 1 行（「局面がありません。入力へ」。2026-12-06）。出し入れは showStudy。
   const studyBlankNote = root.querySelector<HTMLElement>(".blank-note")!;
   studyBlankNote
     .querySelector<HTMLButtonElement>(".blank-note-go")!
