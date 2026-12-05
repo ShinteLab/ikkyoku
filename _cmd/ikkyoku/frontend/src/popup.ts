@@ -66,6 +66,11 @@ export interface PopupOptions {
   // ⚠️ **メニューは回さない**（ラベルは正立・出る場所は押した場所の右下のまま。2026-12-06 に
   // メニューごと回して左上に出したら、ユーザーから「混乱する」と戻された）。
   pieceUpsideDown?: boolean;
+  // container はメニューを置く要素（既定は body。2026-12-06）。
+  // ⚠️ **モーダルの <dialog> の中で聞くときはその dialog を渡すこと** —— body に置くと
+  // ダイアログ（最前面の層）の下に隠れる（`asktext.ts` の注記と同じ話）。渡したときは
+  // Esc でメニューだけを閉じる（ダイアログまで閉じない）。
+  container?: Element;
   // onClose は閉じたときに呼ばれる（選んだかどうかに関わらず）。
   onClose?(): void;
 }
@@ -179,7 +184,7 @@ function open(at: Anchor, dx: number, preferBelow: boolean, opts: PopupOptions):
 
   // ⚠️ **`position: fixed` で body に置く**（盤や手順の箱に入れると、はみ出した
   // ぶんが切られるうえ、スクロールで一緒に動く）。
-  document.body.appendChild(box);
+  (opts.container ?? document.body).appendChild(box);
   const m = 8;
   // ⚠️ **押した場所の真上に項目を置かないこと**（角を 2px ずらす）。真上だと、
   // 成る/成らずのように左クリックで開くもので**ダブルクリックの 2 回目が
@@ -225,6 +230,11 @@ function open(at: Anchor, dx: number, preferBelow: boolean, opts: PopupOptions):
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
+      // ダイアログの中に置いたときは、Esc でダイアログまで閉じない（既定の動作を止める）。
+      if (opts.container) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       handle.close();
       return;
     }

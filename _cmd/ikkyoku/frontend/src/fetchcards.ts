@@ -26,6 +26,9 @@
 // **取得元 URL の行で URL を押すとコピーできる**のは別の話（2026-11-19）—— 人が
 // 何を元にしたカードかを確かめる・ブラウザで開くためのもので、外部ツールへ渡す口ではない。
 //
+// **カードはタイル**（2026-12-06）。タイルには主な情報だけを出し、押すと詳細のダイアログで操作する
+// （下の「カード（タイル）と詳細のダイアログ」）。
+//
 // **貼り付けた棋譜もカードになる**（2026-11-18。「貼り付け」・「ファイルを開く…」・ドラッグ＆ドロップ）。
 // 取得したカードとの違いは**取りに行く先が無いこと**だけ —— ⚠️ **「更新」を出さない**・
 // ⚠️ **仮の一覧に載せない**（再起動すると消える。kicho も弾く）。行き先は同じ 2 つ
@@ -421,11 +424,12 @@ export function mountFetchCards(
       }
       // ⚠️ **棚を通さない。** 取得しただけの棋譜も解析できる（二系統を残す方針）。
       // ⚠️ **貼り付けたカードは本文の口**（`LoadKifu`。前に同じ本文を解析していれば続きから開く）。
-      opts.onAnalyze(
-        card.pasted
-          ? await StudyService.LoadKifu(game.kif)
-          : await KifuService.SendToStudyGame(game),
-      );
+      const load = card.pasted
+        ? await StudyService.LoadKifu(game.kif)
+        : await KifuService.SendToStudyGame(game);
+      // ⚠️ **詳細を閉じてから解析タブへ移る**（開いたままだと、移った先のタブの上に残る）。
+      closeDetail();
+      opts.onAnalyze(load);
     } catch (err) {
       patch(card.key, { error: `解析タブへ送れませんでした: ${String(err)}`, notice: "" });
     } finally {
@@ -460,6 +464,8 @@ export function mountFetchCards(
     openPopup(e.clientX, e.clientY, {
       label: "このカードを削除",
       focus: 1,
+      // ⚠️ **詳細のダイアログの中に出す**（body に置くとモーダルの下に隠れる）。
+      container: detail,
       items: [
         {
           label: "削除する",
@@ -476,7 +482,130 @@ export function mountFetchCards(
     });
   };
 
-  const renderCard = (card: FetchCard): HTMLElement => {
+  // ---- カード（タイル）と詳細のダイアログ（2026-12-06）-----------------------------
+  //
+  // **カードはタイルにして横に並べる**（入力タブのタイルとは行を分ける）。タイルに出すのは
+  // **主な情報だけ**（取得元の札・印・棋戦名・対局者・手数・取りに行っているか・失敗したか）で、
+  // **押すと詳細のダイアログ**が開き、そこで操作する（解析する・棋譜に保存・更新・削除・
+  // 取得元 URL のコピー・KIF を表示）。
+  //
+  // ⚠️ **タイルに操作のボタンを置かない**（押すと詳細、の 1 つだけ）。
+  // ⚠️ **詳細はカードの写しを持たない** —— 開いているカードの鍵（`detailKey`）だけを持ち、
+  // `render` のたびに `cards` から描き直す（取り直し・保存・削除がそのまま映る。消えたら閉じる）。
+
+  // sideName は対局者の 1 行（☗ 先手 / ☖ 後手）。名前が無ければ「-」。
+  const sideLine = (mark: string, name: string): HTMLElement => {
+    const p = document.createElement("span");
+    p.className = "fetch-card-side";
+    p.textContent = `${mark} ${name || "-"}`;
+    return p;
+  };
+
+  // tagsOf はカードの札（取得元・貼り付けの出どころ・仮の一覧に無し）。タイルと詳細で同じものを出す。
+  const tagsOf = (card: FetchCard): HTMLElement[] => {
+    const out: HTMLElement[] = [];
+    const tag = document.createElement("span");
+    tag.className = "fetch-card-source";
+    // 貼り付けたカードは出どころ（"貼り付け" / "手入力" / ファイル名）、取得したカードはサイト名。
+    tag.textContent = card.pasted
+      ? card.origin || (SOURCE_LABELS[card.game.source] ?? card.game.source)
+      : SOURCE_LABELS[card.game.source] ?? card.game.source;
+    out.push(tag);
+    // ⚠️ **仮の一覧に載っていないことは画面に出すこと。** 載っていないカードは
+    // 再起動で消えるので、黙っていると「昨日のカードが無い」の理由が分からない。
+    // ⚠️ **貼り付けたカードには出さない**（載せられないのが当たり前で、いつも出ていると見慣れる）。
+    if (!card.watched && !card.pasted) {
+      const warn = document.createElement("span");
+      warn.className = "fetch-card-source is-warn";
+      warn.textContent = "仮の一覧に無し";
+      warn.title = "再起動すると消えます（貼り付け・URL 取り込みは取り直せないので載せられません）";
+      out.push(warn);
+    }
+    return out;
+  };
+
+  const renderTile = (card: FetchCard): HTMLElement => {
+    const { game } = card;
+    const fetching = busyKeys.has(card.key);
+
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "fetch-card";
+    tile.classList.toggle("is-busy", fetching);
+    tile.classList.toggle("is-error", card.error !== "");
+
+    const head = document.createElement("span");
+    head.className = "fetch-card-head";
+    // カードに出す印は盤に当たらない手（⚠ N手目）だけ（2026-11-19。指摘と親子は棋譜タブの行の持ち物）。
+    // 直してあれば横に「修正済」（2026-11-25。⚠ はそのまま —— 原本は書き換えないので）。
+    head.append(...tagsOf(card), ...errorMarks(game), ...fixedMark(card.fixed));
+
+    const title = document.createElement("span");
+    title.className = "fetch-card-title";
+    title.textContent = game.event || "(棋戦名なし)";
+    title.title = title.textContent;
+
+    const sides = document.createElement("span");
+    sides.className = "fetch-card-sides";
+    sides.append(sideLine("☗", game.black), sideLine("☖", game.white));
+
+    const foot = document.createElement("span");
+    foot.className = "fetch-card-foot";
+    const moves = document.createElement("span");
+    moves.textContent = movesText(game);
+    foot.append(moves);
+    // 状態はタイルにも出す（取りに行っている・しくじった）。⚠️ **文は詳細に出す**（タイルは一言だけ）。
+    if (fetching) {
+      const s = document.createElement("span");
+      s.className = "fetch-card-state";
+      s.textContent = "通信中…";
+      foot.append(s);
+    } else if (card.error) {
+      const s = document.createElement("span");
+      s.className = "fetch-card-state is-error";
+      s.textContent = "失敗";
+      s.title = card.error;
+      foot.append(s);
+    }
+
+    tile.append(head, title, sides, foot);
+    tile.addEventListener("click", () => openDetail(card.key));
+    return tile;
+  };
+
+  // 詳細のダイアログ。**入力タブの中に 1 つだけ作って使い回す**（タイル（ドロップ先）の外）。
+  const detail = document.createElement("dialog");
+  detail.className = "library-modal fetch-card-detail";
+  (host.parentElement ?? document.body).appendChild(detail);
+  // detailKey は今開いているカードの鍵（閉じていれば null）。
+  let detailKey: string | null = null;
+  // kifOpen は「KIF を表示」を開いているか（描き直しても開いたままにする）。
+  let kifOpen = false;
+  detail.addEventListener("close", () => {
+    detailKey = null;
+    kifOpen = false;
+  });
+
+  const openDetail = (key: string) => {
+    detailKey = key;
+    kifOpen = false;
+    renderDetail();
+    if (!detail.open) detail.showModal();
+  };
+
+  const closeDetail = () => {
+    if (detail.open) detail.close();
+    detailKey = null;
+  };
+
+  // renderDetail は開いているカードの詳細を描き直す（⚠️ **カードが消えていたら閉じる**）。
+  const renderDetail = () => {
+    if (detailKey === null) return;
+    const card = cards.find((c) => c.key === detailKey);
+    if (!card) {
+      closeDetail();
+      return;
+    }
     const { game, notice, error } = card;
     // 「通信中…」を出すのは今取りに行っているカードだけ。
     const fetching = busyKeys.has(card.key);
@@ -484,58 +613,12 @@ export function mountFetchCards(
     // 復元しただけで、まだサイトから取り直していないカード（本文が無い）。
     const restored = isRestored(card);
 
-    const box = document.createElement("div");
-    box.className = "fetch-card";
-
     const head = document.createElement("div");
-    head.className = "fetch-card-head";
+    head.className = "library-head fetch-card-detail-head";
     const title = document.createElement("span");
-    title.className = "fetch-card-title";
+    title.className = "field-label library-modal-title";
     title.textContent = game.event || "(棋戦名なし)";
-    // カードに出す印は盤に当たらない手（⚠ N手目）だけ（2026-11-19。指摘と親子は棋譜タブの行の持ち物）。
-    // 直してあれば横に「修正済」（2026-11-25。⚠ はそのまま —— 原本は書き換えないので）。
-    head.append(title, ...errorMarks(game), ...fixedMark(card.fixed));
-    // ⚠️ **見出しの札は貼り付けたカードだけ**（2026-11-19。"貼り付け" かファイル名）。
-    // 取得したカードのサイト名は「取得元 URL」の行に URL と並べて出す（`addSource`）。
-    if (card.pasted) {
-      const tag = document.createElement("span");
-      tag.className = "fetch-card-source";
-      tag.textContent = card.origin || (SOURCE_LABELS[game.source] ?? game.source);
-      head.append(tag);
-    }
-
-    // ⚠️ **仮の一覧に載っていないことは画面に出すこと。** 載っていないカードは
-    // 再起動で消えるので、黙っていると「昨日のカードが無い」の理由が分からない。
-    // ⚠️ **貼り付けたカードには出さない**（載せられないのが当たり前で、いつも出ていると見慣れる）。
-    if (!card.watched && !card.pasted) {
-      const warn = document.createElement("span");
-      warn.className = "fetch-card-source";
-      warn.textContent = "仮の一覧に無し";
-      warn.title = "再起動すると消えます（貼り付け・URL 取り込みは取り直せないので載せられません）";
-      head.append(warn);
-    }
-
-    const refreshBtn = document.createElement("button");
-    refreshBtn.type = "button";
-    refreshBtn.className = "ghost-btn";
-    refreshBtn.textContent = fetching ? "通信中…" : "更新";
-    refreshBtn.title = "サイトから取り直してこのカードを最新にします（対局中は棋譜が伸びます）";
-    refreshBtn.disabled = busy || !game.sourceId;
-    refreshBtn.addEventListener("click", () => void refresh(card));
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.type = "button";
-    deleteBtn.className = "danger-btn";
-    deleteBtn.textContent = "削除";
-    deleteBtn.disabled = busy;
-    deleteBtn.addEventListener("click", (e) => askRemove(e, card));
-    // ⚠️ **貼り付けたカードに「更新」を出さない**（取りに行く先が無い）。
-    if (card.pasted) {
-      head.append(deleteBtn);
-    } else {
-      head.append(refreshBtn, deleteBtn);
-    }
-    box.append(head);
+    head.append(title, ...tagsOf(card), ...errorMarks(game), ...fixedMark(card.fixed));
 
     const meta = document.createElement("dl");
     meta.className = "library-meta";
@@ -548,8 +631,8 @@ export function mountFetchCards(
     // 名前は棋譜タブの詳細（`library.ts`）と揃える。⚠️ **貼り付けたカードには出さない**（取りに行く先が無い。
     // 出どころは見出しの札の `origin`）。復元したカードも仮の一覧が覚えている URL が入る。
     if (!card.pasted) addSource(meta, game);
-    box.append(meta);
 
+    const notes: HTMLElement[] = [];
     if (restored) {
       // ⚠️ **「取れている」ように見せないこと。** 覚えているのは
       // どのサイトのどの棋譜かだけで、棋譜本文はまだ手元に無い。
@@ -560,7 +643,7 @@ export function mountFetchCards(
         "（覚えているのは「どのサイトのどの棋譜か」だけです）。" +
         "「解析する」なら取り直してからそのまま進めます。" +
         "棋譜タブに入れるときは先に「更新」を押してください。";
-      box.append(hint);
+      notes.push(hint);
     } else if (!game.finished && !card.pasted) {
       // ⚠️ **未終局の注意は出すこと。** 保存は画面の内容をそのまま書き込むので、
       // 「更新してから保存」の順序を知らないと古い棋譜が棚に入る。
@@ -569,19 +652,18 @@ export function mountFetchCards(
       hint.textContent =
         "まだ終局していません。保存はいま表示している内容をそのまま書き込むので、" +
         "最新を棋譜タブに入れたいときは先に「更新」を押してください（同じ棋譜なら増えません）。";
-      box.append(hint);
+      notes.push(hint);
     }
-
     if (error) {
       const p = document.createElement("p");
       p.className = "status is-error";
       p.textContent = error;
-      box.append(p);
+      notes.push(p);
     } else if (notice) {
       const p = document.createElement("p");
       p.className = "status";
       p.textContent = notice;
-      box.append(p);
+      notes.push(p);
     }
 
     const actions = document.createElement("div");
@@ -621,25 +703,64 @@ export function mountFetchCards(
         : "いま表示している内容を棋譜タブに保存して、カードを削除します";
     saveBtn.disabled = busy || restored;
     saveBtn.addEventListener("click", () => void save(card));
-
     actions.append(analyzeBtn, saveBtn);
-    box.append(actions);
 
-    const details = document.createElement("details");
+    // ⚠️ **貼り付けたカードに「更新」を出さない**（取りに行く先が無い）。
+    if (!card.pasted) {
+      const refreshBtn = document.createElement("button");
+      refreshBtn.type = "button";
+      refreshBtn.className = "ghost-btn";
+      refreshBtn.textContent = fetching ? "通信中…" : "更新";
+      refreshBtn.title = "サイトから取り直してこのカードを最新にします（対局中は棋譜が伸びます）";
+      refreshBtn.disabled = busy || !game.sourceId;
+      refreshBtn.addEventListener("click", () => void refresh(card));
+      actions.append(refreshBtn);
+    }
+
+    const kif = document.createElement("details");
+    kif.className = "fetch-card-kif";
+    kif.open = kifOpen;
+    kif.addEventListener("toggle", () => {
+      kifOpen = kif.open;
+    });
     const summary = document.createElement("summary");
     summary.textContent = "KIF を表示";
     const pre = document.createElement("pre");
     pre.className = "library-kif";
     // ⚠️ **原本をそのまま出す**（整形し直さない）。棚に入るのもこれ。
     pre.textContent = game.kif || "（未取得）";
-    details.append(summary, pre);
-    box.append(details);
+    kif.append(summary, pre);
 
-    return box;
+    // 足。⚠️ **「削除」は左端に離して置く**（押した場所で聞く。間違って押される場所に置かない）。
+    const foot = document.createElement("div");
+    foot.className = "library-modal-foot fetch-card-detail-foot";
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "danger-btn";
+    deleteBtn.textContent = "削除";
+    deleteBtn.disabled = busy;
+    deleteBtn.addEventListener("click", (e) => askRemove(e, card));
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "ghost-btn";
+    closeBtn.textContent = "閉じる";
+    closeBtn.addEventListener("click", closeDetail);
+    foot.append(deleteBtn, closeBtn);
+
+    // ⚠️ **フォーカスを保つ** —— 描き直すと押したボタンが入れ替わってフォーカスが飛ぶので、
+    // 同じ位置のボタンへ戻す（取り直しの途中で Enter を押しても別のものに当たらないように）。
+    const focused = detail.contains(document.activeElement)
+      ? Array.from(detail.querySelectorAll("button, summary")).indexOf(document.activeElement as Element)
+      : -1;
+    detail.replaceChildren(head, meta, ...notes, actions, kif, foot);
+    if (focused >= 0) {
+      (detail.querySelectorAll<HTMLElement>("button, summary")[focused] ?? closeBtn).focus();
+    }
   };
 
   const render = () => {
-    host.replaceChildren(...cards.map(renderCard));
+    host.replaceChildren(...cards.map(renderTile));
+    renderDetail();
   };
 
   // fetchRef は URL・棋譜 ID から取得してカードに積み、仮の一覧へ載せる。
