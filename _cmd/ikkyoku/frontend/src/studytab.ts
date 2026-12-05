@@ -25,6 +25,7 @@ import type {
   StudyState,
 } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
 import type { Stock } from "../bindings/github.com/ShinteLab/ikkyoku/position/models";
+import { CaptureService } from "../bindings/ikkyoku";
 import { iconMarkup } from "./icon";
 import { mountEvalPane } from "./evalgraphpane";
 import { enableVeilDrag } from "./veildrag";
@@ -526,6 +527,8 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
   // 届くので順番が入れ替わりうる（十字キーで手を続けて辿ると、古い局面のイベントが
   // 後から届く）。**既に描いた版より新しいときだけ描く**ための番号。
   let studyRev = 0;
+  // 最初に解析タブを開いたときに Go の今の状態を取ったか（`shown` の末尾）。
+  let syncedOnShown = false;
   // 解析タブに局面があるか。
   //
   // ⚠️ **他の要素の `hidden` から読まないこと**（2026-09-09 に踏んだ）。
@@ -533,6 +536,23 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
   // 片方から読むと**もう片方を戻したときに「局面が無い」と誤読する**
   // （実際、解析の列を切り離しているとグラフがドックへ戻らなかった）。
   let studyLoaded = false;
+  // 解析タブを開いているか（`setTabShown`）。切り離した窓を出すかの片方。
+  let tabShown = false;
+  // 最後に Go へ伝えた「切り離した窓を出すか」（同じ値を何度も送らない）。
+  let panesSent: boolean | null = null;
+  // syncPaneWindows は切り離した窓（評価値グラフ・候補手・手順）を出すかを Go に伝える。
+  //
+  // ⚠️ **局面が無いあいだは出さないこと**（2026-12-06 に踏んだ）。窓の中身は Go から
+  // 自分で引くので、**こちらが「局面がありません」でも前回の評価値を描いてしまう**。
+  // 出すのは「解析タブを開いている」と「局面がある」が揃ったときだけ。
+  const syncPaneWindows = () => {
+    const want = tabShown && studyLoaded;
+    if (want === panesSent) {
+      return;
+    }
+    panesSent = want;
+    void CaptureService.SetStudyTabActive(want);
+  };
 
   // followWaitFrom は本譜の先端から「次に来るはずの手数」を割り出す。
   //
@@ -860,6 +880,7 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
     const loaded = !!st.loaded;
     studyLoaded = loaded;
     studyBlankNote.hidden = loaded;
+    syncPaneWindows();
     studyStage.hidden = !loaded;
     studyBoard.hidden = !loaded;
     // 駒台は局面の一部なので、局面があるあいだは**空でも出す**
@@ -1638,7 +1659,11 @@ ${st.turnLabel}${n}`;
       sidePane.release();
       void AnalyzeService.Release();
     },
-    setTabShown: (on) => sidePane.setTabShown(on),
+    setTabShown: (on) => {
+      tabShown = on;
+      sidePane.setTabShown(on);
+      syncPaneWindows();
+    },
     shown: () => {
       studyBoardUI.relayout();
       // ⚠️ **グラフも測り直す。** 大きさは `clientWidth` で測っており、
@@ -1654,6 +1679,25 @@ ${st.turnLabel}${n}`;
       // ⚠️ **切り離しているあいだは向こうが持っている**（こちらは眠っている）。
       if (!layout.sideDetached()) {
         sidePane.reveal();
+      }
+      // ⚠️ **最初に開いたときに Go の今の状態を取って描くこと**（2026-12-06 に踏んだ）。
+      // 前回の検討は起動時に Go 側で戻す（`StudyStore.Restore`）が、そのときの `study:changed` は
+      // 画面ができる前に出るので届かない。取りに行かないと、**盤は「局面がありません」のまま、
+      // 評価値グラフ（Go から点を引く）だけが前回の値を出す**。切り離した窓は自分で取っている（`studyscreen.ts`）。
+      // ⚠️ **タブを開いてから描く**（`display: none` の中では盤のグリッドも scrollIntoView も効かない）ので、
+      // 起動時ではなくここで取る。⚠️ **新しい版だけ描く**（棋譜を開いて来たときは呼び出し側が先に描いている）。
+      if (!syncedOnShown) {
+        syncedOnShown = true;
+        void (async () => {
+          try {
+            const st = await StudyService.State();
+            if ((st.rev ?? 0) > studyRev || (!!st.loaded && !studyLoaded)) {
+              showStudy(st);
+            }
+          } catch {
+            // 取れなければ「局面がありません」のまま（何かを載せれば描かれる）。
+          }
+        })();
       }
     },
   };

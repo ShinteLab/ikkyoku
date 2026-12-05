@@ -413,9 +413,10 @@ export function mountMainScreen(root: HTMLElement): void {
     // ⚠️ **切り離した窓は解析タブと一緒に出し入れする**（2026-09-12）。
     // 評価値グラフも候補手も手順も**解析タブの中身**なので、他のタブに居るあいだ
     // 出しておいても読む相手が居ない（起動直後の入力タブも同じ）。
+    // **局面が無いあいだも出さない**（2026-12-06）ので、Go に伝えるのは `setTabShown` を受けた
+    // studytab.ts（`syncPaneWindows`）。⚠️ **ここから `SetStudyTabActive` を直に呼ばないこと。**
     // ⚠️ **設定は変わらない** —— Go 側がやるのは `Show`/`Hide` だけで、
     // 「切り離しているか」はそのまま（**タブに戻れば同じ形で出し直す**）。
-    void CaptureService.SetStudyTabActive(target === studyTab);
     // 棋譜の自動更新は解析タブに居るあいだだけ刻む（**切り離していても呼ぶ**）。
     studyUI.setTabShown(target === studyTab);
     for (const { tab, panel } of tabs) {
