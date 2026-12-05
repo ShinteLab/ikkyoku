@@ -12,7 +12,7 @@
 | `LoadSFEN(img image.Image, opts ...Option) (string, error)` | 盤面文字列だけでよいとき。`Recognize` の薄い皮 |
 | `LoadPredictor(dir string) (Predictor, error)` | dir から駒種推論器を読む（下記） |
 | `SetPredictor(p Predictor)` | 以後の認識が使う推論器を差し替える。`nil` で既定探索に戻る（⚠️ ikkyoku は既定探索を使わない。`FromImage` が手前で断る） |
-| `LoadStripData(path string) ([]StripSample, error)` / `NewStripJudge` | 盤の縁の帯の判定器を読む（下記） |
+| `LoadStripJudge(path string) (*StripJudge, error)` | 盤の縁の帯の判定器を読む（下記）。無い・空・壊れているはエラー（`Set.StripErr`） |
 | `SetStripJudge(j *StripJudge)` | 以後の検出が使う帯の判定器。⚠️ **`nil` は「使わない」**。既定探索に戻すのは `ResetStripJudge` |
 
 **`ValidatePieces` / `PieceValidation` は無くなった。** 検証は `Recognize` に統合され、
@@ -27,11 +27,11 @@
 
 | オプション | 使うか |
 |---|---|
-| `ClassifyCellFor` / `Predictor.Predict` / `BoardRegion.ExtractCell` / `BoardColor` / `Rotate180` / `ClassToBaseLabel` | **マス 1 つだけを読む**（`ReadCells`。2026-10-07。追従の速い経路で成・不成や打った駒を決める）。⚠️ **向きは `ClassifyCellFor`（回転照合）で決める** —— 素の `ClassifyCellWith` だと 81 マスを読んだ結果と食い違う。⚠️ **後手（下向き）は `Rotate180` してから推論する**（学習データは手前向きに揃えてある）。⚠️ **確信度が `ReadCellMinConf` 未満なら "?"**（決め打ちさせない）。⚠️ **"?" でも向き（`CellRead.Side`）は返す**（2026-10-07。速い経路が行き先の先後を確かめる。成駒は種類が読めないのが普通） |
+| `ReadCells(img, br, idx, WithPredictor(m))` | **指定したマスだけを読む**（`recognize.ReadCells`。2026-10-07。追従の速い経路で成・不成や打った駒を決める）。2026-12-06（suteme v0.4.0）から**マスの読み方は suteme の 1 か所**で、81 マスを読む `Recognize` の `Debug.Cells` と同じ答えになる。⚠️ **マスを自前で切り出して推論しないこと**（以前はそうしていて、空きの境目が `Recognize` と食い違っていた）。⚠️ **確信度が `ReadCellMinConf` 未満なら "?"**（決め打ちさせない。suteme は返さないのでここで判定する）。⚠️ **画像と盤の矩形に重ならないマスは "?"**（suteme は空きと同じ形で返す）。⚠️ **"?" でも向き（`CellRead.Side`）は返す**（2026-10-07。速い経路が行き先の先後を確かめる。成駒は種類が読めないのが普通） |
 | `WithErrorOn(c sfen.Check)` / `WithStrict()` | **使わない。** 違反をエラーにすると「撮ったのに何も出ない」になる |
 | `WithHandTo(side)` | **使わない。** 先後の割り振りは盤面から決まらない（設計原則5）。人間が決める |
 | `WithTurn` / `WithMoveNumber` | 未使用。手番を持つのは Phase 3 の局面矯正層の仕事 |
-| `WithPredictor(p)` | 未使用。学習データの指定は `SetPredictor` 側で一括して行っている（下記） |
+| `WithPredictor(p)` | `ReadCells` でだけ使う（`Set.Use` で差し替えた推論器をそのまま渡す）。`Recognize` の学習データの指定は `SetPredictor` 側で一括して行っている（下記） |
 | `WithRegion` / `WithRect` | 未使用。ガイド枠で盤だけを切り出している前提。将来ガイド枠の座標を渡す余地はある |
 
 `recognize.FromImage` は `...recognize.Option`（= `suteme.Option` の型エイリアス）を

@@ -6,8 +6,8 @@ github.com/ShinteLab/engine v0.2.1 h1:+A2ngSF3GJjDlGhV205bp/2lT6XJEY7mqa9baDARWt
 github.com/ShinteLab/engine v0.2.1/go.mod h1:d7wpetvwK9RAbvamQr1sIuYq+LXvEd4DXCLYtAFYyUc=
 github.com/ShinteLab/kicho v0.6.2 h1:R76/fjSjAw8OlwoFUnQCvyPT8p2RXdomBExHytNTKeQ=
 github.com/ShinteLab/kicho v0.6.2/go.mod h1:jY7BVG+1AlwD10a6FXve8G5cbavBlJhIDwrtnR2+zfY=
-github.com/ShinteLab/suteme v0.3.0 h1:LpAG8gr+htVu6eJUf4ts8nTZrra9BlubGQZfBUgkfr8=
-github.com/ShinteLab/suteme v0.3.0/go.mod h1:zUIp+2tYGOhEOrVmtpuAfDZBUSKhmRkeRl8AHAEzqes=
+github.com/ShinteLab/suteme v0.4.0 h1:GJ2jYujMYoltnH7asw8KA6w3PGZf+kF7oA3eYd0ivxA=
+github.com/ShinteLab/suteme v0.4.0/go.mod h1:pgKBxarzrRVKy0D2/0xMShG0gCkMS0idYuUuu9V8DF8=
 github.com/adrg/xdg v0.5.3 h1:xRnxJXne7+oWDatRhR1JLnvuccuIeCoBu2rtuLqQB78=
 github.com/adrg/xdg v0.5.3/go.mod h1:nlTsY+NNiCBGCK2tpm09vRqfVzrc2fLmXGpBLF0zlTQ=
 github.com/coder/websocket v1.8.14 h1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=

@@ -133,10 +133,8 @@ func LoadDir(dir string) (*Set, error) {
 	}
 	s := &Set{Source: dir, predictor: p}
 	path := filepath.Join(dir, suteme.DefaultStripFile)
-	if samples, err := suteme.LoadStripData(path); err != nil {
-		s.StripErr = fmt.Errorf("ikkyoku/recognize: %w", err)
-	} else if j := suteme.NewStripJudge(samples); j == nil {
-		s.StripErr = fmt.Errorf("ikkyoku/recognize: 帯の教師データが空です: %s", path)
+	if j, err := suteme.LoadStripJudge(path); err != nil {
+		s.StripErr = fmt.Errorf("ikkyoku/recognize: %w", err) // 無い・空・壊れている
 	} else {
 		s.strip = j
 		s.StripSamples = j.Samples()

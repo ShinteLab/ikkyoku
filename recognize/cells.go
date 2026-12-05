@@ -3,7 +3,6 @@ package recognize
 import (
 	"errors"
 	"image"
-	"strings"
 
 	"github.com/ShinteLab/suteme"
 )
@@ -34,8 +33,9 @@ const (
 // マス割りは呼び出し側が持っている（最後に 81 マスを読んだときの `Debug.Cells` / `Debug.Region`）。
 //
 // 返すのは**撮った画像の向き**での SFEN の駒（手前側は大文字。"P" / "+p" など）。空は ""、
-// 読めない（確信度が足りない・切り出せない）は "?"。⚠️ **向きは suteme の回転照合で決める**
-// （`ClassifyCellFor`。81 マスを読むときと同じ判断）。
+// 読めない（確信度が足りない・切り出せない）は "?"。⚠️ **マスの読み方は suteme の `ReadCells`**
+// （2026-12-06 の suteme v0.4.0 から。81 マスを読む `Recognize` の `Debug.Cells` と同じ読み方で、
+// 空き・向き・駒種を決める）。ここで足すのは "?" の判定（`ReadCellMinConf`）だけ。
 //
 // ⚠️ **駒の種類が読めなくても、向き（`CellRead.Side`）は返すこと**（2026-10-07）。速い経路は
 // 行き先に「指した側の駒が来たか」を先後で確かめる（`app.FollowCells`）。成駒は学習データに入らず
@@ -54,37 +54,37 @@ func ReadCells(img image.Image, region image.Rectangle, rects []image.Rectangle,
 	for i, r := range rects {
 		br.Cells[i/9][i%9] = r
 	}
-	bc := suteme.BoardColor(img, br)
+	cells, err := suteme.ReadCells(img, br, idx, suteme.WithPredictor(m))
+	if err != nil {
+		return nil, err
+	}
+	if len(cells) != len(idx) {
+		return nil, errors.New("読んだマスの数が合いません")
+	}
+	// 切り出せるのは画像と盤の矩形が重なるところだけ。重ならないマスは suteme が「空き」と
+	// 同じ形で返すので、ここで "?" にする（空きと読み違えると、行き先が空いた手として捨てられる）
+	area := img.Bounds().Intersect(region)
 	out := make([]CellRead, len(idx))
-	for k, i := range idx {
+	for k, c := range cells {
 		out[k] = CellRead{Piece: "?"}
-		if i < 0 || i >= 81 {
+		if c.Row < 0 || c.Col < 0 || rects[idx[k]].Intersect(area).Empty() {
 			continue
 		}
-		cell := br.ExtractCell(img, i/9, i%9)
-		if cell == nil {
-			continue
-		}
-		cat, _ := suteme.ClassifyCellFor(cell, bc, m)
-		if cat == suteme.CellEmpty {
+		switch c.Category {
+		case suteme.CellEmpty:
 			out[k] = CellRead{}
 			continue
-		}
-		in := cell
-		out[k].Side = SideUp
-		if cat == suteme.CellPieceDown {
-			in = suteme.Rotate180(cell) // 学習データは手前向きに揃えてある
+		case suteme.CellPieceUp:
+			out[k].Side = SideUp
+		case suteme.CellPieceDown:
 			out[k].Side = SideDown
+		default:
+			continue
 		}
-		class, conf := m.Predict(in)
-		if class == suteme.ClassEmpty || conf < ReadCellMinConf {
+		if c.Class == suteme.ClassEmpty || c.Piece == "" || c.Confidence < ReadCellMinConf {
 			continue // 種類は "?" のまま。向きは残す
 		}
-		label := suteme.ClassToBaseLabel(class)
-		if cat == suteme.CellPieceDown {
-			label = strings.ToLower(label)
-		}
-		out[k].Piece = label
+		out[k].Piece = c.Piece
 	}
 	return out, nil
 }
