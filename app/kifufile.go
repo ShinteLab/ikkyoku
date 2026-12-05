@@ -73,7 +73,7 @@ func (s *KifuService) OpenKifuFile() (KifuFile, error) {
 	return s.adoptKifuFile(path, "開きました")
 }
 
-// KifuDropTarget は棋譜ファイルを落とせる場所（入力タブの「棋譜を読み込む」の群）の要素 ID（2026-11-15）。
+// KifuDropTarget は棋譜ファイルを落とせる場所（入力タブの「棋譜を読み込む」のタイル）の要素 ID（2026-11-15）。
 //
 // ⚠️ **画面の `data-file-drop-target` を付けた要素の id と揃えること**（`inputtab.ts` の `#kifu-drop`）。
 // Wails は落ちた要素の id を一緒に渡してくるので、`_cmd/ikkyoku` はこれと同じときだけ `DropKifuFiles` を呼ぶ。

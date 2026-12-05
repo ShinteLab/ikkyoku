@@ -6173,8 +6173,22 @@ html.is-graph #app {
   margin-right: auto;
 }
 
-/* 手入力のダイアログ（2026-11-18。入力タブの「手入力…」）。枠は棋譜タブの詳細のモーダル
-   （.library-modal）をそのまま使い、棋譜を貼れる幅だけ広げる。 */
+/* タイルの下の棋譜のカード（2026-12-06。それまでは「棋譜を読み込む」の群の中）。 */
+.input-cards {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 棋譜を読み込むダイアログの「貼り付け」「ファイルを開く…」の行（欄の上）。 */
+.kifu-dialog-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 棋譜を読み込むダイアログ（2026-11-18 の手入力のダイアログ。2026-12-06 から入力タブのタイル）。
+   枠は棋譜タブの詳細のモーダル（.library-modal）をそのまま使い、棋譜を貼れる幅だけ広げる。 */
 .kifu-manual {
   width: min(640px, calc(100vw - 48px));
 }

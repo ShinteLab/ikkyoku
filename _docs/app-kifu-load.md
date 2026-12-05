@@ -60,7 +60,7 @@
 - ⚠️ **棚が開けていなくても開ける**（`library()` を呼ばない。設計原則3）
 - 上限 4MiB（URL と同じ）。取り消しはエラーではない（空の本文が返り、画面は何も変えない）
 - **ドラッグ＆ドロップも同じ扱い**（`KifuService.DropKifuFiles` → `kifu:dropped`。合流点は `adoptKifuFile`）。
-  ⚠️ **受けるのは「棋譜を読み込む」の群だけ**（`data-file-drop-target` と id `kifu-drop` =
+  ⚠️ **受けるのは入力タブの「棋譜を読み込む」のタイルだけ**（`data-file-drop-target` と id `kifu-drop` =
   `KifuDropTarget`。メイン画面の `EnableFileDrop`。`_cmd/ikkyoku` の `registerKifuDrop` が id で確かめる）。
   ⚠️ **読むのは最初の 1 つだけ**（欄は 1 つ）。⚠️ **`DropKifuFiles` は `//wails:ignore`** —— 画面から
   任意のパスを読ませない（パスは Wails のドロップからしか来ない）

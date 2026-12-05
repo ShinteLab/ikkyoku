@@ -8,15 +8,15 @@
 //   棋譜を読み込む              … 貼り付け・手入力（URL も棋譜も）・ファイルの**どれもカードに積む**（`fetchcards.ts`）。
 //                                 カードの「解析する」で**解析タブ**、「棋譜に登録」で棋譜タブ
 //
-// **上の 4 つは大きなタイル**（2026-12-06）。押して選び、その先へ移る（詳細が要るのは対局だけで、ダイアログで聞く）。
-// ⚠️ **棋譜を読み込むはタイルにせず、タイルの下に群のまま置く**（押して移る口ではなく、カードを積んで選ぶ口。今は保留）。
+// **5 つとも大きなタイル**（2026-12-06）。押して選び、その先へ移る（選ぶものがある棋譜と対局はダイアログで聞く）。
+// 棋譜を読み込むだけは、出てきたものを**タイルの下のカード**に積む。
 //
 // ⚠️ **受け渡しは `InputTabOptions`（もらうもの）と `InputTabHandle`（返すもの）だけ**
 // （`sidepane.ts` と同じ型）。**訂正タブにも解析タブにも直には触れない** —— 局面を出すのも、
 // 訂正タブを置き換えるのも呼び出し側（撮った画像に紐づくものの片付けは `edittab.ts` の `clearShotContext`）。
 // ⚠️ **局面の写しを持たない**（frontend/src/AGENTS.md の 5）。
 import { Clipboard, Events } from "@wailsio/runtime";
-import { FiCamera, FiGrid, FiImage, FiPlay } from "react-icons/fi";
+import { FiCamera, FiFileText, FiGrid, FiImage, FiPlay } from "react-icons/fi";
 import { CaptureService } from "../bindings/ikkyoku";
 import { KifuService, StudyService } from "../bindings/github.com/ShinteLab/ikkyoku/app";
 import type { StudyState } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
@@ -53,13 +53,13 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
   // ⚠️ **この中の HTML コメントにバッククォートを書かないこと**（`mainscreen.ts` の同じ注記。`check-css.mjs` が見ている）。
   root.innerHTML = `
     <!-- 入口のタイル（2026-12-06）。**大きなタイルで何をするかを選び、その先へ移る。**
-         詳細を決めるものが要るのは「新しく対局を始める」だけで、それはダイアログで聞く。
+         選ぶものが要るタイル（棋譜を読み込む・新しく対局を始める）はダイアログで聞く。
          ほかの 3 つは押せばそのまま進む（撮る = 枠を出す・画像 = ファイルを選ぶ・詰将棋 = 空の盤を訂正タブへ）。
 
-         ⚠️ **並びは 撮る → 画像 → 対局 → 詰将棋**（撮ることが先頭。画像は撮ることの隣 ——
-         どちらも認識を通って訂正タブへ行く同じ経路）。
-         ⚠️ **「棋譜を読み込む」はタイルにしない**（2026-12-06 の時点では保留）。押して移る口ではなく、
-         カードを積んで選ぶ口なので、タイルの下に群のまま置いてある。
+         ⚠️ **並びは 撮る → 画像 → 棋譜 → 対局 → 詰将棋**。前の 3 つは**外から局面を持ってくる**口、
+         後の 2 つは**自分で局面を用意する**口。撮ることが先頭で、画像は撮ることの隣 ——
+         どちらも認識を通って訂正タブへ行く同じ経路。
+         「棋譜を読み込む」だけは**行き先がタイルの下のカード**（そこから解析タブ・棋譜タブへ）。
          ⚠️ **タイルの中に操作の説明を書かない**。説明はホバーの吹き出し（data-hint）。
 
          「画面から撮る」は**枠を出すだけ**（ShowFrame。出ていれば手前に出す）。⚠️ **隠す側には回さない**
@@ -78,6 +78,15 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
               data-file-drop-target data-hint="hint-image">
         <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiImage)}</span>
         <span class="input-tile-title">画像ファイルを読み込む</span>
+      </button>
+      <!-- 棋譜を読み込む（2026-12-06 にタイルにした）。押すと**ダイアログ**（貼り付け・ファイル・手入力）。
+           出てきたものは**タイルの下のカード**に積む（行き先はカードが持つ）。
+           ⚠️ **棋譜ファイルを落とせるのはこのタイルだけ**（2026-11-15。data-file-drop-target）。
+           id は Go 側の KifuDropTarget と揃える（Go は落ちた要素の id で確かめる）。 -->
+      <button id="kifu-drop" class="input-tile file-drop" type="button"
+              data-file-drop-target data-hint="hint-kifu">
+        <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiFileText)}</span>
+        <span class="input-tile-title">棋譜を読み込む</span>
       </button>
       <button id="tile-newgame" class="input-tile" type="button" data-hint="hint-newgame">
         <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiPlay)}</span>
@@ -117,6 +126,37 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
         （盤の向きが変わるだけで、局面は変わりません）。
         表に無いハンデは<strong>「訂正タブで調整」</strong>から
         （初期局面を訂正タブに出すので、駒を足し引きできます）。
+      </span>
+      <span id="hint-kifu" class="setting-note is-hint">
+        <span class="hint-para">
+        コピーした<strong>棋譜の URL</strong> か <strong>KIF / KI2 / CSA の棋譜</strong>を、
+        <strong>貼り付け・ファイル・手入力</strong>のどれかで取り込むと、<strong>下にカードが出ます。</strong>
+        このタイルへ .kif / .ki2 / .csa をドラッグ＆ドロップしても読み込めます。
+        カードの<strong>「解析する」</strong>で、<strong>指し手を全て反映した局面</strong>で
+        <strong>解析タブ</strong>が開きます（<strong>訂正タブは通りません</strong>）。
+        </span>
+        <span class="hint-para">
+        <strong>URL はどのサイトのものでもかまいません。</strong>
+        <strong>読売（竜王戦）の対局ページ</strong>・<strong>日本将棋連盟の棋譜中継</strong>・
+        <strong>将棋DB2</strong>・<strong>ふわりと将棋の棋譜速報</strong>・
+        ほかのサイトの <code>.kif</code>・読売の棋譜 ID を扱います
+        （<strong>URL か棋譜か、どこのものかは自動で見分けます</strong>）。
+        対局中は棋譜が伸びるので、カードの<strong>「更新」</strong>で取り直せます
+        （<strong>同じ棋譜を保存し直しても増えません</strong>）。
+        </span>
+        <span class="hint-para">
+        カードの<strong>「棋譜に保存」</strong>で<strong>棋譜タブに残り、カードは消えます</strong>
+        （解析するだけでは残りません）。解析したあとに保存しても、
+        <strong>その解析は棋譜タブの「解析する」から続きを開けます</strong>。
+        </span>
+        <span class="hint-para">
+        <strong>URL から取ったカードは再起動しても残ります。</strong>2 日制の対局で翌日また URL を
+        貼り直さずに済むよう、「どのサイトのどの棋譜か」を覚えておきます
+        （<strong>棋譜そのものではありません</strong>）。起動したときにサイトから取り直します
+        （取れなかったときは「更新」で取り直せます）。
+        <strong>棋譜を貼ったカードは再起動すると消えます</strong>（残すなら棋譜タブに保存してください）。
+        追うのをやめるときはカードを「削除」します。
+        </span>
       </span>
       <span id="hint-mate" class="setting-note is-hint">
         空の盤を<strong>訂正タブ</strong>に出します。駒を置けば、
@@ -180,75 +220,26 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
       </div>
     </dialog>
 
-    <!-- 棋譜を読み込む（2026-11-18 に「棋譜を貼り付ける」と「棋譜の URL から」を 1 つの群にした）。
+    <!-- 棋譜のカード（2026-11-18。2026-12-06 からタイルの下）。
          **画像を通らない入口**なので、行き先も違う
          （撮影は認識を通るので訂正タブ、棋譜は既に確定しているので解析タブ）。
 
-         **入り方は「貼り付け」と「手入力」の違いだけ**（2026-11-18）。どちらも URL・棋譜 ID・KIF・CSA を
-         受け、**URL・棋譜 ID なら取得したカード、本文なら貼り付けたカード**になる（見分けは Go の
-         IsKifuRef。⚠️ **判別を画面に書かないこと**）。ファイル・ドロップは本文として貼り付けたカード。
+         **入り方は「貼り付け」「ファイル」「手入力」**（どれも「棋譜を読み込む」のダイアログ）と、タイルへのドロップ。
+         どれも URL・棋譜 ID・KIF・CSA を受け、**URL・棋譜 ID なら取得したカード、本文なら貼り付けたカード**になる
+         （見分けは Go の IsKifuRef。⚠️ **判別を画面に書かないこと**）。ファイル・ドロップは本文として貼り付けたカード。
            取得したカード   … 更新で取り直す・再起動後も残る
            貼り付けたカード … 取りに行く先が無いので更新は無い・再起動すると消える
          どちらのカードからも「解析する」で解析タブ、「棋譜に保存」で棋譜タブ（保存したカードは削除する）。
          ⚠️ **二系統を残してある**（2026-09-04。棚は解析の前提条件ではない）。
 
-         ⚠️ **群の中に入力欄を置かないこと**（2026-11-18 に URL の欄も本文の欄も外した）。打つなら
-         「手入力」のダイアログ。⚠️ **入れる場所を 2 つにしないこと** —— URL と本文で欄を分けると、
-         どちらに入れたかで通る道が変わる（2026-09-12 に URL の欄を 1 つにしたのと同じ理由）。 -->
-    <!-- ⚠️ **ファイルを落とせるのはこの群だけ**（2026-11-15。data-file-drop-target）。
-         id は Go 側の KifuDropTarget と揃える（Go は落ちた要素の id で確かめる）。 -->
-    <div class="setting-group file-drop" id="kifu-drop" data-file-drop-target>
-      <span class="setting-title" data-hint="hint-kifu">棋譜を読み込む</span>
-      <span id="hint-kifu" class="setting-note is-hint">
-        <span class="hint-para">
-        コピーした<strong>棋譜の URL</strong> か <strong>KIF / KI2 / CSA の棋譜</strong>を
-        <strong>「貼り付け」</strong>で取り込むと、<strong>下にカードが出ます。</strong>
-        <strong>「手入力」</strong>なら同じものを打ち込めます。
-        <strong>「ファイルを開く…」</strong>かここへのドラッグ＆ドロップで .kif / .ki2 / .csa も読み込めます。
-        カードの<strong>「解析する」</strong>で、<strong>指し手を全て反映した局面</strong>で
-        <strong>解析タブ</strong>が開きます（<strong>訂正タブは通りません</strong>）。
-        </span>
-        <span class="hint-para">
-        <strong>URL はどのサイトのものでもかまいません。</strong>
-        <strong>読売（竜王戦）の対局ページ</strong>・<strong>日本将棋連盟の棋譜中継</strong>・
-        <strong>将棋DB2</strong>・<strong>ふわりと将棋の棋譜速報</strong>・
-        ほかのサイトの <code>.kif</code>・読売の棋譜 ID を扱います
-        （<strong>URL か棋譜か、どこのものかは自動で見分けます</strong>）。
-        対局中は棋譜が伸びるので、カードの<strong>「更新」</strong>で取り直せます
-        （<strong>同じ棋譜を保存し直しても増えません</strong>）。
-        </span>
-        <span class="hint-para">
-        カードの<strong>「棋譜に保存」</strong>で<strong>棋譜タブに残り、カードは消えます</strong>
-        （解析するだけでは残りません）。解析したあとに保存しても、
-        <strong>その解析は棋譜タブの「解析する」から続きを開けます</strong>。
-        </span>
-        <span class="hint-para">
-        <strong>URL から取ったカードは再起動しても残ります。</strong>2 日制の対局で翌日また URL を
-        貼り直さずに済むよう、「どのサイトのどの棋譜か」を覚えておきます
-        （<strong>棋譜そのものではありません</strong>）。起動したときにサイトから取り直します
-        （取れなかったときは「更新」で取り直せます）。
-        <strong>棋譜を貼ったカードは再起動すると消えます</strong>（残すなら棋譜タブに保存してください）。
-        追うのをやめるときはカードを「削除」します。
-        </span>
-      </span>
-      <!-- 入り方（2026-11-18）。**どれもカードを 1 枚出すだけ**で、行き先はカードが持つ。
-           ⚠️ **ここに「解析する」「登録する」を置かないこと**（行き先の口が 2 か所になる）。
-           ⚠️ **クリップボードは Wails ランタイムで読む**（navigator.clipboard はカスタムスキーム配信の
-           webview では当てにできない）。
-           ⚠️ **取得も文字コードの判別も Go 側**（kicho）。webview の fetch では CORS で弾かれるうえ、
-           **中継の .kif は Shift_JIS** なので、いずれにせよこちらでは扱えない。 -->
-      <div class="setting-fields">
-        <button id="kifu-paste" class="ghost-btn is-primary" type="button"
-                title="クリップボードの URL・棋譜 ID・棋譜（KIF / KI2 / CSA）をカードにします">貼り付け</button>
-        <button id="kifu-file" class="ghost-btn" type="button"
-                title=".kif / .ki2 / .csa を開いてカードにします">ファイルを開く…</button>
-        <button id="kifu-manual" class="ghost-btn" type="button"
-                title="URL・棋譜 ID・棋譜（KIF / KI2 / CSA）を打ち込んでカードにします">手入力…</button>
-      </div>
-      <!-- ⚠️ **この群の状態表示は 1 つ**（#fetch-status）。貼り付け・ファイルの
-           どれもここへ出す（持ち主は fetchcards.ts。入力タブは setStatus を借りる）。
-           **群が 1 つなら状態の行も 1 つ** —— 2 つ置くと、どのボタンの返事なのかが
-           読めなくなる。カード自身の返事はカードの中。手入力の返事はダイアログの中。 -->
+         ⚠️ **ここに入力欄を置かないこと**（2026-11-18 に URL の欄も本文の欄も外した）。打つなら
+         ダイアログ。⚠️ **入れる場所を 2 つにしないこと** —— URL と本文で欄を分けると、
+         どちらに入れたかで通る道が変わる（2026-09-12 に URL の欄を 1 つにしたのと同じ理由）。
+         ⚠️ **ここに「解析する」「登録する」を置かないこと**（行き先の口が 2 か所になる）。 -->
+    <div class="input-cards">
+      <!-- ⚠️ **カードの状態表示は 1 つ**（#fetch-status。持ち主は fetchcards.ts。入力タブは setStatus を借りる）。
+           ドロップ・保存・起動時の復元の返事はここ。**ダイアログから入れたものの返事はダイアログの中**、
+           カード自身の返事はカードの中。 -->
       <p id="fetch-status" class="status" role="status" aria-live="polite" hidden></p>
       <!-- カード。**新しいものが先頭。** 同じ棋譜を取り直した・貼り直したときは
            カードを増やさない（取得は key = 取得元:棋譜 ID、貼り付けは本文のハッシュ）。
@@ -256,20 +247,32 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
       <div id="fetch-cards" class="fetch-cards"></div>
     </div>
 
-    <!-- 手入力（2026-11-18）。**貼り付けと同じものを打ち込むだけ**（URL・棋譜 ID・KIF・CSA）で、
-         通る道も貼り付けと同じ（addText）。⚠️ **失敗はダイアログの中に出して閉じない**（直して出し直せる）。
-         ⚠️ **やめても書きかけは残す**（取り込めたら空にする）。
-         ⚠️ **群の外に置く**（中に置くと、ダイアログに落としたファイルが群へのドロップになる）。 -->
-    <dialog id="kifu-manual-dialog" class="library-modal kifu-manual">
+    <!-- 棋譜を読み込むダイアログ（2026-12-06。2026-11-18 の「手入力」のダイアログに貼り付けとファイルを足した）。
+         **どれもカードを 1 枚出すだけ**で、出せたらダイアログを閉じる。通る道は貼り付けも手入力も addText。
+         ⚠️ **失敗はダイアログの中に出して閉じない**（直して出し直せる）。
+         ⚠️ **やめても書きかけは残す**（手入力で取り込めたら空にする）。
+         ⚠️ **初期フォーカスは「貼り付け」**（中継の URL をコピーしてきて押す、が一番多い道）。
+         ⚠️ **クリップボードは Wails ランタイムで読む**（navigator.clipboard はカスタムスキーム配信の
+         webview では当てにできない）。
+         ⚠️ **取得も文字コードの判別も Go 側**（kicho）。webview の fetch では CORS で弾かれるうえ、
+         **中継の .kif は Shift_JIS** なので、いずれにせよこちらでは扱えない。
+         ⚠️ **タイル（ドロップ先）の外に置く**。 -->
+    <dialog id="kifu-dialog" class="library-modal kifu-manual">
       <div class="library-head">
-        <span class="field-label library-modal-title">手入力</span>
+        <span class="field-label library-modal-title">棋譜を読み込む</span>
+      </div>
+      <div class="kifu-dialog-actions">
+        <button id="kifu-paste" class="ghost-btn is-primary" type="button"
+                title="クリップボードの URL・棋譜 ID・棋譜（KIF / KI2 / CSA）をカードにします">貼り付け</button>
+        <button id="kifu-file" class="ghost-btn" type="button"
+                title=".kif / .ki2 / .csa を開いてカードにします">ファイルを開く…</button>
       </div>
       <textarea id="kifu-manual-text" class="kifu-text" spellcheck="false"
                 placeholder="URL / 棋譜 ID / KIF / KI2 / CSA"></textarea>
       <p id="kifu-manual-status" class="status" role="status" aria-live="polite" hidden></p>
       <div class="library-modal-foot">
         <button id="kifu-manual-cancel" class="ghost-btn" type="button">やめる</button>
-        <button id="kifu-manual-ok" class="ghost-btn is-primary" type="button">取り込む</button>
+        <button id="kifu-manual-ok" class="ghost-btn" type="button">取り込む</button>
       </div>
     </dialog>
   `;
@@ -495,78 +498,79 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
     onSaved: () => opts.onKifuSaved(),
   });
 
-  // 貼り付け（2026-11-18）。**クリップボードの中身をカードにするだけ**（URL でも棋譜でもよい）。
-  // ⚠️ **クリップボードは Wails ランタイム**（`navigator.clipboard` は当てにできない。`library.ts` と同じ）。
-  const kifuPaste = root.querySelector<HTMLButtonElement>("#kifu-paste")!;
-  kifuPaste.addEventListener("click", () => {
-    void (async () => {
-      kifuPaste.disabled = true;
-      try {
-        let text: string;
-        try {
-          text = (await Clipboard.Text()).trim();
-        } catch (err) {
-          cards.setStatus(`クリップボードを読めませんでした: ${errText(err)}`, "error");
-          return;
-        }
-        if (!text) {
-          cards.setStatus("クリップボードに文字がありません。", "error");
-          return;
-        }
-        cards.setStatus("読み込んでいます…");
-        await cards.addText(text, "貼り付け");
-        cards.setStatus("");
-      } catch (err) {
-        cards.setStatus(errText(err), "error");
-      } finally {
-        kifuPaste.disabled = false;
-      }
-    })();
-  });
-
-  // 手入力（2026-11-18）。**貼り付けと同じものを打ち込むダイアログ**で、通る道も同じ（`addText`）。
-  // ⚠️ **失敗はダイアログの中に出して閉じない**（直して出し直せるように）。
-  // ⚠️ **やめても書きかけは残す**（取り込めたときだけ空にする）。
-  const manualDialog = root.querySelector<HTMLDialogElement>("#kifu-manual-dialog")!;
-  const manualText = root.querySelector<HTMLTextAreaElement>("#kifu-manual-text")!;
-  const manualStatus = root.querySelector<HTMLParagraphElement>("#kifu-manual-status")!;
-  const manualOk = root.querySelector<HTMLButtonElement>("#kifu-manual-ok")!;
-  const manualCancel = root.querySelector<HTMLButtonElement>("#kifu-manual-cancel")!;
+  // 棋譜を読み込むダイアログ（2026-12-06。タイルから開く）。**貼り付け・ファイル・手入力のどれもカードを 1 枚出すだけ**で、
+  // 出せたら閉じる。⚠️ **失敗はダイアログの中に出して閉じない**（直して出し直せるように）。
+  // ⚠️ **やめても書きかけは残す**（手入力で取り込めたときだけ空にする）。
+  const kifuDialog = root.querySelector<HTMLDialogElement>("#kifu-dialog")!;
+  const manualText = kifuDialog.querySelector<HTMLTextAreaElement>("#kifu-manual-text")!;
+  const manualStatus = kifuDialog.querySelector<HTMLParagraphElement>("#kifu-manual-status")!;
+  const manualOk = kifuDialog.querySelector<HTMLButtonElement>("#kifu-manual-ok")!;
+  const manualCancel = kifuDialog.querySelector<HTMLButtonElement>("#kifu-manual-cancel")!;
+  const kifuPaste = kifuDialog.querySelector<HTMLButtonElement>("#kifu-paste")!;
+  const kifuFile = kifuDialog.querySelector<HTMLButtonElement>("#kifu-file")!;
+  const kifuButtons = [kifuPaste, kifuFile, manualOk, manualCancel];
   const showManualStatus = (msg: string, kind?: "error") => {
     manualStatus.textContent = msg;
     manualStatus.hidden = msg === "";
     manualStatus.classList.toggle("is-error", kind === "error");
   };
-  let manualBusy = false;
-  root.querySelector<HTMLButtonElement>("#kifu-manual")!.addEventListener("click", () => {
+  root.querySelector<HTMLButtonElement>("#kifu-drop")!.addEventListener("click", () => {
     showManualStatus("");
-    manualDialog.showModal();
-    manualText.focus();
+    kifuDialog.showModal();
+    kifuPaste.focus();
   });
-  manualCancel.addEventListener("click", () => manualDialog.close());
+  manualCancel.addEventListener("click", () => kifuDialog.close());
   // ⚠️ **取り込んでいるあいだは Esc で閉じさせない**（閉じた後に結果が届くと、どこにも出せない）。
-  manualDialog.addEventListener("cancel", (e) => {
-    if (manualBusy) e.preventDefault();
+  let kifuBusy = false;
+  kifuDialog.addEventListener("cancel", (e) => {
+    if (kifuBusy) e.preventDefault();
   });
-  const submitManual = async () => {
-    if (manualBusy) return;
-    manualBusy = true;
-    manualOk.disabled = true;
-    manualCancel.disabled = true;
-    showManualStatus("読み込んでいます…");
+  // run はダイアログの 3 つの入り方の共通の段取り。got が false なら取り消し（ダイアログは閉じない・何も出さない）。
+  const runKifu = async (run: () => Promise<boolean>) => {
+    if (kifuBusy) return;
+    kifuBusy = true;
+    for (const b of kifuButtons) b.disabled = true;
     try {
-      await cards.addText(manualText.value, "手入力");
-      manualText.value = "";
-      showManualStatus("");
-      manualDialog.close();
+      if (await run()) {
+        showManualStatus("");
+        cards.setStatus("");
+        kifuDialog.close();
+      }
     } catch (err) {
       showManualStatus(errText(err), "error");
     } finally {
-      manualBusy = false;
-      manualOk.disabled = false;
-      manualCancel.disabled = false;
+      kifuBusy = false;
+      for (const b of kifuButtons) b.disabled = false;
     }
   };
+
+  // 貼り付け（2026-11-18）。**クリップボードの中身をカードにするだけ**（URL でも棋譜でもよい）。
+  // ⚠️ **クリップボードは Wails ランタイム**（`navigator.clipboard` は当てにできない。`library.ts` と同じ）。
+  kifuPaste.addEventListener("click", () => {
+    void runKifu(async () => {
+      let text: string;
+      try {
+        text = (await Clipboard.Text()).trim();
+      } catch (err) {
+        throw new Error(`クリップボードを読めませんでした: ${errText(err)}`);
+      }
+      if (!text) {
+        throw new Error("クリップボードに文字がありません。");
+      }
+      showManualStatus("読み込んでいます…");
+      await cards.addText(text, "貼り付け");
+      return true;
+    });
+  });
+
+  // 手入力（2026-11-18）。**貼り付けと同じものを打ち込む**だけで、通る道も同じ（`addText`）。
+  const submitManual = () =>
+    runKifu(async () => {
+      showManualStatus("読み込んでいます…");
+      await cards.addText(manualText.value, "手入力");
+      manualText.value = "";
+      return true;
+    });
   manualOk.addEventListener("click", () => void submitManual());
   // Ctrl+Enter でも取り込む（Enter は改行。⚠️ **変換中は確定であって取り込みではない**）。
   manualText.addEventListener("keydown", (e) => {
@@ -575,28 +579,35 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
       void submitManual();
     }
   });
+  // 打ち始めたら「取り込む」を主役にする（空のあいだは「貼り付け」が主役）。
+  const applyManualPrimary = () => {
+    const typed = manualText.value.trim() !== "";
+    manualOk.classList.toggle("is-primary", typed);
+    kifuPaste.classList.toggle("is-primary", !typed);
+  };
+  manualText.addEventListener("input", applyManualPrimary);
+  kifuDialog.addEventListener("close", applyManualPrimary);
+  applyManualPrimary();
 
   // ファイルを開く（2026-11-15。2026-11-18 から**カードにする**）。⚠️ **文字コードをここで持たないこと** ——
   // 開いた本文のまま登録されたら元の文字コードを残すのは Go 側（`KifuService.ImportKIF`）。
-  // ⚠️ **取り消しは失敗ではない**（空の本文が返る。カードも状態も変えない）。
+  // ⚠️ **取り消しは失敗ではない**（空の本文が返る。ダイアログを閉じず、何も出さない）。
   // ⚠️ **ファイルの中身は本文として扱う**（`addPasted`。URL かどうかを見ない）。
-  const kifuFile = root.querySelector<HTMLButtonElement>("#kifu-file")!;
   kifuFile.addEventListener("click", () => {
-    void (async () => {
-      kifuFile.disabled = true;
+    void runKifu(async () => {
+      let got;
       try {
-        const got = await KifuService.OpenKifuFile();
-        if (!got?.text) {
-          return; // 取り消し
-        }
-        await cards.addPasted(got.text, got.name);
-        cards.setStatus("");
+        got = await KifuService.OpenKifuFile();
       } catch (err) {
-        cards.setStatus(`ファイルを読み込めませんでした: ${errText(err)}`, "error");
-      } finally {
-        kifuFile.disabled = false;
+        throw new Error(`ファイルを読み込めませんでした: ${errText(err)}`);
       }
-    })();
+      if (!got?.text) {
+        return false; // 取り消し
+      }
+      showManualStatus("読み込んでいます…");
+      await cards.addPasted(got.text, got.name);
+      return true;
+    });
   });
   // `kifu:dropped` の中身（Go の `app.KifuDrop`）。⚠️ **bindings には出ない**（`DropKifuFiles` は
   // `//wails:ignore` なので型が生成されない）ので、ここで形を書く。**Go の json タグと揃えること。**
