@@ -497,12 +497,12 @@ export function mountStudyBoard(opts: StudyBoardOptions): StudyBoardHandle {
             // 既定の成るを押すのにカーソルを右へ運ぶことになって分かりにくかった。
             // ⚠️ **初期フォーカスは成る側**（成るほうが圧倒的に多い。Enter で成る）。
             //
-            // **盤で逆さに見える側の駒を指したら、メニューごと 180 度回す**（2026-12-06。ユーザーの指定）。
-            // 向かいに座った人から見て同じ形（左上が押した場所・左が成）になり、駒の字も盤の駒と同じ向きになる。
+            // **盤で逆さに見える側の駒を指したら、駒の字だけ逆さにする**（2026-12-06。ユーザーの指定）。
+            // ⚠️ **メニューは回さない**（ラベルは正立・出る場所も先手と同じ右下。`popup.ts` の `pieceUpsideDown`）。
             // 逆さに見えるのは「後手で、手前が先手」か「先手で、手前が後手」（`showHint` の打ちの駒と同じ）。
             row: true,
             pieceWhite: state?.turn === 2,
-            rotate: (state?.turn === 2) !== flipped,
+            pieceUpsideDown: (state?.turn === 2) !== flipped,
             focus: 0,
             items: [
               { label: "成", piece: promote.piece, kind: "primary" as const, onPick: () => onPick(true) },

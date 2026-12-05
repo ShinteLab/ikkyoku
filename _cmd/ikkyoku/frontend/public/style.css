@@ -4799,13 +4799,6 @@ html.is-graph #app {
   gap: 4px;
 }
 
-/* 盤で逆さに見える側の駒を成るときは、メニューごと向かいの人の向きにする（2026-12-06。`popup.ts` の
-   `rotate`）。⚠️ **回すのは中心まわり**（外枠の矩形が変わらないので、`popup.ts` の位置決めがそのまま効く）。 */
-.popup-menu.is-rotated {
-  transform: rotate(180deg);
-  transform-origin: center;
-}
-
 .popup-btn.is-piece {
   flex-direction: column;
   gap: 3px;
@@ -4814,7 +4807,7 @@ html.is-graph #app {
 
 /* 駒の字。⚠️ **盤の駒と同じ書体・色**（`--shogi-font` / `--shogi-piece-color`。駒台の
    `.stock-chip` と同じ木地）—— 書体が違うと盤で見ている駒と結び付かない。
-   字そのものは回さない —— 逆さに見える側の駒なら、メニューごと `.popup-menu.is-rotated` で回る。 */
+   盤で逆さに見える側の駒なら、字だけ逆さにする（`.is-upside-down`）。 */
 .popup-piece {
   width: 40px;
   height: 40px;
@@ -4834,6 +4827,12 @@ html.is-graph #app {
 
 .popup-piece.is-white {
   font-feature-settings: var(--piece-features-white, normal);
+}
+
+/* 盤で逆さに見える側の駒（2026-12-06。`popup.ts` の `pieceUpsideDown`）。盤の駒と同じ向きにする。
+   ⚠️ **回すのは字の箱だけ**（ラベルとメニューは正立のまま。メニューごと回したら「混乱する」と戻された）。 */
+.popup-piece.is-upside-down {
+  transform: rotate(180deg);
 }
 
 /* 駒の下の「成 / 不成」。⚠️ **塗った項目の上では地の色に合わせる**（`.popup-note` と同じ）。 */
