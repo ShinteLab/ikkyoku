@@ -150,6 +150,12 @@ export interface EditTabHandle {
 export function mountEditTab(root: HTMLElement, opts: EditTabOptions): EditTabHandle {
   // ⚠️ **この中の HTML コメントにバッククォートを書かないこと**（`mainscreen.ts` の同じ注記。`check-css.mjs` が見ている）。
   root.innerHTML = `
+    <!-- 何も載せていないときの 1 行（2026-12-06。ユーザーの指定の文言「棋譜がありません。入力へ」）。
+         「入力へ」を押すと入力タブへ移る。⚠️ **ほかの説明を足さない**（まっさらの面に置くのはこれだけ）。 -->
+    <div class="blank-note" hidden>
+      <span>棋譜がありません。</span>
+      <button class="ghost-btn is-primary blank-note-go" type="button">入力へ</button>
+    </div>
     <!-- 上段。左に警告、右に「認識結果に戻す」。
          局面として成立していない点は**盤より上に出す**(訂正しながら見るものなので、
          盤の下だと見落とすし、件数で下の行が動く)。中身は**今の局面**(EditState)の
@@ -363,8 +369,14 @@ export function mountEditTab(root: HTMLElement, opts: EditTabOptions): EditTabHa
   // 理由と認識詳細情報を見せるので、まっさらには戻さない）。
   // ⚠️ **外すのは盤を測る前**（隠したままだと盤に重ねるグリッドが測れない。測り直しはタブを開いたとき）。
   // ⚠️ **盤の部品を読めなかったときも外す**（理由はこのタブの中にしか出ない）。
+  // 何も載せていないときの 1 行（「棋譜がありません。入力へ」）。押すと入力タブへ。
+  const blankNote = root.querySelector<HTMLElement>(".blank-note")!;
+  blankNote
+    .querySelector<HTMLButtonElement>(".blank-note-go")!
+    .addEventListener("click", () => opts.openTab("input"));
   const setBlank = (on: boolean) => {
     root.classList.toggle("is-blank", on);
+    blankNote.hidden = !on;
   };
   setBlank(true);
   const sfenOut = root.querySelector<HTMLElement>("#sfen")!;

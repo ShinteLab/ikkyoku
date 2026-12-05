@@ -45,6 +45,8 @@ export interface StudyTabOptions {
   frameVisible(): boolean;
   // onSettings は側の列で設定を書き換えたとき（設定タブを描き直す）。
   onSettings(settings: AppSettings): void;
+  // openInput は入力タブへ移る（局面が無いときの「入力へ」。2026-12-06）。
+  openInput(): void;
 }
 
 export interface StudyTabHandle {
@@ -223,8 +225,8 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
            ⚠️ この中はテンプレートリテラルなので、コメントにも
            バッククォートを書かないこと（文字列がそこで終わる）。 -->
       <div id="study-side" class="study-side" hidden></div>
-      <!-- ⚠️ **局面が無いあいだは何も出さない**（2026-12-06。まっさら）。以前はここに
-           「訂正タブで「この局面を解析する」を押すと…」と案内を出していた。
+      <!-- ⚠️ **局面が無いあいだは「棋譜がありません。入力へ」だけ**（2026-12-06。まっさら。.blank-note は
+           パネルの末尾に重ねて置く）。以前はここに「訂正タブで「この局面を解析する」を押すと…」と案内を出していた。
            盤・駒台・SFEN・側の列・評価値グラフ・視点などは showStudy が局面の有無で出し入れする。 -->
     </div>
     <!-- 評価値グラフ（2026-08-12）。**手順の 1 手ごとの最善手の評価値**を
@@ -333,6 +335,12 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
         <button id="batch-veil-cancel" class="veil-btn" type="button">解析をキャンセル</button>
       </div>
     </div>
+    <!-- 何も載せていないときの 1 行（2026-12-06。ユーザーの指定の文言「棋譜がありません。入力へ」）。
+         「入力へ」を押すと入力タブへ移る。⚠️ **ほかの説明を足さない**（まっさらの面に置くのはこれだけ）。 -->
+    <div class="blank-note" hidden>
+      <span>棋譜がありません。</span>
+      <button class="ghost-btn is-primary blank-note-go" type="button">入力へ</button>
+    </div>
   `;
 
   const { screen } = opts;
@@ -361,6 +369,11 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
   const studySfenOut = root.querySelector<HTMLElement>("#study-sfen")!;
   const studySfenRow = root.querySelector<HTMLElement>("#study-sfen-row")!;
   const studyFollowBtn = root.querySelector<HTMLButtonElement>("#study-follow")!;
+  // 局面が無いときの 1 行（「棋譜がありません。入力へ」。2026-12-06）。出し入れは showStudy。
+  const studyBlankNote = root.querySelector<HTMLElement>(".blank-note")!;
+  studyBlankNote
+    .querySelector<HTMLButtonElement>(".blank-note-go")!
+    .addEventListener("click", () => opts.openInput());
   // 盤の脇の駒台（読み取り専用）。**訂正タブの駒台とは別物**で、
   // ドラッグの入口も「足りない駒」も持たない。
   const studyHandSlots = {
@@ -843,6 +856,7 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
     studyRev = Math.max(studyRev, st.rev ?? 0);
     const loaded = !!st.loaded;
     studyLoaded = loaded;
+    studyBlankNote.hidden = loaded;
     studyStage.hidden = !loaded;
     studyBoard.hidden = !loaded;
     // 駒台は局面の一部なので、局面があるあいだは**空でも出す**

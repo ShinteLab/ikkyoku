@@ -1274,6 +1274,32 @@ html.is-main #app {
   display: none;
 }
 
+/* 何も載せていないときの 1 行（「棋譜がありません。入力へ」。2026-12-06）。面の真ん中に出す。
+   訂正タブはほかの中身が全部隠れているので伸ばして真ん中へ、解析タブは要素ごとに隠しているので
+   パネルに重ねる（#panel-study は position: relative）。 */
+.blank-note {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.panel.is-blank > .blank-note:not([hidden]) {
+  display: flex;
+}
+
+.blank-note[hidden] {
+  display: none;
+}
+
+#panel-study > .blank-note {
+  position: absolute;
+  inset: 0;
+}
+
 /* 入力タブは口が縦に並ぶのでスクロールさせる。 */
 #panel-input {
   overflow: auto;
