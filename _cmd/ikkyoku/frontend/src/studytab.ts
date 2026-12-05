@@ -371,6 +371,9 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
   const studyFollowBtn = root.querySelector<HTMLButtonElement>("#study-follow")!;
   // 局面が無いときの 1 行（「局面がありません。入力へ」。2026-12-06）。出し入れは showStudy。
   const studyBlankNote = root.querySelector<HTMLElement>(".blank-note")!;
+  // ⚠️ **起動直後は出しておくこと** —— 起動では showStudy が走らない（局面を読み込んで初めて呼ばれる）ので、
+  // 出し入れを showStudy だけに任せると、最初の「局面が無い」ときに何も出ない（2026-12-06 に踏んだ）。
+  studyBlankNote.hidden = false;
   studyBlankNote
     .querySelector<HTMLButtonElement>(".blank-note-go")!
     .addEventListener("click", () => opts.openInput());
