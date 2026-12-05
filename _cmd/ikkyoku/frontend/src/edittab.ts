@@ -356,6 +356,17 @@ export function mountEditTab(root: HTMLElement, opts: EditTabOptions): EditTabHa
   const recognizer = root.querySelector<HTMLParagraphElement>("#recognizer")!;
   const board = root.querySelector<HTMLElement>("#board")!;
   const placeholder = root.querySelector<HTMLParagraphElement>("#board-placeholder")!;
+
+  // まっさら（2026-12-06）。**まだ何も載せていないあいだは、訂正タブに何も出さない**
+  // （盤の枠・目線・手番・SFEN・認識詳細情報の見出しが空のまま並んでいると、何かが壊れて見える）。
+  // ⚠️ **一度何かを載せたら戻さない**（撮った・画像を読み込んだ・手合割・詰将棋。認識に失敗した 1 枚も
+  // 理由と認識詳細情報を見せるので、まっさらには戻さない）。
+  // ⚠️ **外すのは盤を測る前**（隠したままだと盤に重ねるグリッドが測れない。測り直しはタブを開いたとき）。
+  // ⚠️ **盤の部品を読めなかったときも外す**（理由はこのタブの中にしか出ない）。
+  const setBlank = (on: boolean) => {
+    root.classList.toggle("is-blank", on);
+  };
+  setBlank(true);
   const sfenOut = root.querySelector<HTMLElement>("#sfen")!;
   // 「解析へは反転して送信」。**後手目線のときだけ出す**（SFEN の後ろに添える）。
   const sfenNote = root.querySelector<HTMLElement>("#sfen-note")!;
@@ -429,6 +440,7 @@ export function mountEditTab(root: HTMLElement, opts: EditTabOptions): EditTabHa
     } catch (err) {
       placeholder.textContent = `盤面コンポーネントを読み込めませんでした: ${String(err)}`;
       placeholder.classList.add("is-error");
+      setBlank(false);
     }
   })();
 
@@ -660,6 +672,8 @@ export function mountEditTab(root: HTMLElement, opts: EditTabOptions): EditTabHa
         fillWarnings(boardWarnings, []);
         return;
       }
+      // 局面が載ったらまっさらは外す（撮る・手合割・詰将棋の口で先に外しているが、載った事実で揃える）。
+      setBlank(false);
       showBoard(st.boardSfen, "shot");
       sfenOut.textContent = st.sfen || st.boardSfen || "-";
       // 後手目線のときだけ「解析へは反転して送信」と添える（先手目線なら同じ文字列）。
@@ -925,6 +939,7 @@ export function mountEditTab(root: HTMLElement, opts: EditTabOptions): EditTabHa
     // （ファイル名 + 押すとフルパスをコピー）。**2 か所に出さないこと。**
     status.textContent = `${tookVerb(taken.source)}（${taken.width}x${taken.height}）。盤面を認識しています…`;
     status.classList.remove("is-error", "is-warn");
+    setBlank(false);
     showPath(taken.path);
 
     // ⚠️ **撮っても解析タブは消さない**（2026-08-22 に `StudyService.Clear` を
@@ -1173,10 +1188,12 @@ export function mountEditTab(root: HTMLElement, opts: EditTabOptions): EditTabHa
     board,
     editLoaded: () => editLoaded,
     loadHandicap: async (handicap) => {
+      setBlank(false);
       await editor.loadHandicap(handicap);
       clearShotContext();
     },
     loadEmpty: async () => {
+      setBlank(false);
       await editor.loadEmpty();
       clearShotContext();
     },

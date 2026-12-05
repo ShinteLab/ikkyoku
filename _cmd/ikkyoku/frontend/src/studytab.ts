@@ -223,9 +223,9 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
            ⚠️ この中はテンプレートリテラルなので、コメントにも
            バッククォートを書かないこと（文字列がそこで終わる）。 -->
       <div id="study-side" class="study-side" hidden></div>
-      <p id="study-placeholder" class="board-placeholder">
-        訂正タブで「この局面を解析する」を押すと、ここに局面が出ます。
-      </p>
+      <!-- ⚠️ **局面が無いあいだは何も出さない**（2026-12-06。まっさら）。以前はここに
+           「訂正タブで「この局面を解析する」を押すと…」と案内を出していた。
+           盤・駒台・SFEN・側の列・評価値グラフ・視点などは showStudy が局面の有無で出し入れする。 -->
     </div>
     <!-- 評価値グラフ（2026-08-12）。**手順の 1 手ごとの最善手の評価値**を
          折れ線にする。**「次善手を選んだらどう転ぶか」を辿った結果が
@@ -358,7 +358,6 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
   // ここのグリッド（`study.ts`）は**合法手だけ**を扱い、クリック 2 回で指す。
   const studyStage = root.querySelector<HTMLElement>("#study-stage")!;
   const studyBoard = root.querySelector<HTMLElement>("#study-board")!;
-  const studyPlaceholder = root.querySelector<HTMLParagraphElement>("#study-placeholder")!;
   const studySfenOut = root.querySelector<HTMLElement>("#study-sfen")!;
   const studySfenRow = root.querySelector<HTMLElement>("#study-sfen-row")!;
   const studyFollowBtn = root.querySelector<HTMLButtonElement>("#study-follow")!;
@@ -846,7 +845,6 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
     studyLoaded = loaded;
     studyStage.hidden = !loaded;
     studyBoard.hidden = !loaded;
-    studyPlaceholder.hidden = loaded;
     // 駒台は局面の一部なので、局面があるあいだは**空でも出す**
     // （持ち駒が 0 枚であることも局面の情報）。
     studyHandSlots.black.hidden = !loaded;
