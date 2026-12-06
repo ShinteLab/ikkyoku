@@ -1,6 +1,6 @@
 # app: 撮った盤面を本譜の先へ繋ぐ・中継を追う
 
-**`followstudy.go`（`followProbe` / `followApply` / `FollowAuto`） を触るときに読む。** `app/AGENTS.md` から分けた**制約**（「⚠️ …しないこと」）で、
+**`followstudy.go`（`followApply` / `FollowAuto`）・`followprobe.go`（`followProbe`）・`followcells.go`（`FollowCells`）・`followpending.go`・`followpromo.go` を触るときに読む**（4 つは 2026-12-06 に `followstudy.go` から分けた）。 `app/AGENTS.md` から分けた**制約**（「⚠️ …しないこと」）で、
 ⚠️ **自動では読まれないので、触る前に必ずここを開くこと**（索引は `app/AGENTS.md`）。
 ⚠️ **追従の「崩さないこと」の細目は `_docs/design-follow.md` の冒頭**（2026-12-06 にルートの `AGENTS.md` から移した）。
 
@@ -473,7 +473,8 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
 
 ⚠️ **ここに書いてあるのは「何の歯止めか」。消すときはその歯止めが要らなくなったのかを先に確かめること。**
 
-- `followstudy_test.go` — **撮った盤面を本譜の先へ繋ぐ**（2026-09-14。Phase 6）。
+- `followstudy_test.go` / `followprobe_test.go` / `followcells_test.go` / `followpromo_test.go` — **撮った盤面を本譜の先へ繋ぐ**（2026-09-14。Phase 6。
+  2026-12-06 に 4 つに分けた: `FollowAuto` / 下見と据える・何手も写った 1 枚 / 速い経路 / 成・不成の見た目。手助けの `following` / `probe` / `shot` は `followstudy_test.go`）。
   ⚠️ **下見は訂正タブを通さず、撮った 1 枚を `followFrame` → `followProbe` に直に渡して見る**
   （テストの `probe` / `shot`）。
   ⚠️ **一番の要点は「順番が決められないときに 1 本選ばないこと」** ——

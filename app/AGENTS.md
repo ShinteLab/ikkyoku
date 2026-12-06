@@ -24,7 +24,7 @@
 | `kifuservice.go`（棚・カード・仮の一覧） | `_docs/app-shelf.md` |
 | `PositionService.SetViewpoint` / `adoptPosition`（目線） | `_docs/app-viewpoint.md` |
 | `settings.go`（エンジンの登録・option）・`analyzeservice.go` | `_docs/app-engines.md` |
-| `follower.go`（追従の型 `follower` と手の木への口 `followHost`・公開メソッドの取り次ぎ）・`followstudy.go`（`followProbe` / `followApply` / `FollowAuto`）・`followsession.go`（中継セッション）・`followbase.go`・`followjudge.go` | `_docs/app-follow.md`（調整とデバッグはスキル `ikkyoku-follow`）。⚠️ **「崩さないこと」の細目は `_docs/design-follow.md` の冒頭** |
+| `follower.go`（追従の型 `follower` と手の木への口 `followHost`・公開メソッドの取り次ぎ）・`followstudy.go`（`followApply` / `FollowAuto`）・`followprobe.go`（`followProbe`）・`followcells.go`（速い経路 `FollowCells`）・`followpending.go`（2 枚続けての控え・`followFrom`）・`followpromo.go`（成・不成と打った駒の見た目。4 つは 2026-12-06 に `followstudy.go` から分けた）・`followsession.go`（中継セッション）・`followbase.go`・`followjudge.go` | `_docs/app-follow.md`（調整とデバッグはスキル `ikkyoku-follow`）。⚠️ **「崩さないこと」の細目は `_docs/design-follow.md` の冒頭** |
 | `StudyService.PlayLine`・`studyplay.go`（エンジンと対局）・`evalgraph.go` | `_docs/app-study.md` |
 | `studystore.go` / `studyrecord.go` / `studykey.go` / `studyexport.go` | `_docs/app-studystore.md`（検討の控え・棚と結ぶ・出どころの鍵） |
 | `kifufix.go` / `kifufixshelf.go` / `kifufixcard.go`（棋譜の誤記を直す・指摘する・訂正版の登録・⚠ の修正済）と、それを通る `loadKifuFrom` / `reloadKifu` / `graftKifu` | `_docs/app-kifu-fix.md` |
@@ -145,7 +145,7 @@
 | `viewpoint_test.go` | `_docs/app-viewpoint.md` |
 | `settings_test.go` / `analyzeservice_test.go` | `_docs/app-engines.md` |
 | `handsfixed_test.go` / `mateengine_test.go` | `_docs/app-handicap-mate.md` |
-| `followstudy_test.go` | `_docs/app-follow.md` |
+| `followstudy_test.go` / `followprobe_test.go` / `followcells_test.go` / `followpromo_test.go` | `_docs/app-follow.md` |
 | `studyservice_test.go`（`PlayLine`）・`studyplay_test.go`・`evalgraph_test.go` / `evalgraph_end_test.go`・`players_test.go` | `_docs/app-study.md` |
 | `studystore_test.go` / `studyexport_test.go` / `studykey_test.go` / `resign_test.go` | `_docs/app-studystore.md` |
 | `kifunote_test.go`（棋譜の消費時間とコメント） | `_docs/position-study.md` |

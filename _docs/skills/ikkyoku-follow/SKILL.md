@@ -182,7 +182,7 @@ description: ikkyoku（一局）の「中継を追う」（Phase 6 の追従）�
 | `DiffSamples` / `DiffLevel` | 160 点 / 差 10 | `diff.go` | 見る点の数・明るさの差 |
 | `followTick` / `followSoon` | 250ms / 50ms | `app/followsession.go` | 撮る間隔 / 追いついていないときの間 |
 | `followLostLimit` | 5 周 | 同 | 「見失っています」と言い出すまで |
-| `followDeepDepth` | 8 手 | `app/followstudy.go` | ぴったり合う手順と、修復より安く合う手順を探す深さ（修復の最初の答えは 4 手まで。2026-10-10）。重さは `BenchmarkConnectDeep` |
+| `followDeepDepth` | 8 手 | `app/followpending.go` | ぴったり合う手順と、修復より安く合う手順を探す深さ（修復の最初の答えは 4 手まで。2026-10-10）。重さは `BenchmarkConnectDeep` |
 
 - **詰める材料**: 「追跡を止めました」の**省いた割合**（低すぎればふるいが素通し）と、
   保険で読んだときの**いちばん大きかった差**（しきい値にどれだけ届かなかったか）
@@ -194,7 +194,7 @@ description: ikkyoku（一局）の「中継を追う」（Phase 6 の追従）�
 
 ### 成・不成のしきい値を計り直す（2026-10-07）
 
-`app/followstudy.go` の `promoChangedBelow`（0.65）/ `promoSameFrom`（0.80）は、録画の**動く前と後のマスの見た目の近さ**
+`app/followpromo.go` の `promoChangedBelow`（0.65）/ `promoSameFrom`（0.80）は、録画の**動く前と後のマスの見た目の近さ**
 から決めた仮の値。成る手の録画が溜まったら `references/promo_similarity.py` で計り直す（numpy と Pillow が要る）:
 
 ```bash
