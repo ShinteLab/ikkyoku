@@ -242,6 +242,22 @@ export function mountSettingsTab(root: HTMLElement, opts: SettingsTabOptions): S
         <span class="setting-title">解析</span>
         <span id="fold-analyze-sum" class="setting-fold-sum"></span>
       </summary>
+      <!-- 起動したら前回の検討を開く（2026-12-06）。設定の値は裏返し（skipStudyResume）。
+           ⚠️ 止めるのは起動時に開くことだけ。控えは書き続け、棋譜タブの「解析する」や
+           同じ棋譜の読み込み直しでは続きが開く（控えごと止めると積み上げた評価値が消える）。 -->
+      <div class="setting-group">
+        <label class="setting">
+          <input id="study-resume" type="checkbox" />
+          <span class="setting-body">
+            <span class="setting-title" data-hint="hint-studyresume">起動したら前回の検討を開く</span>
+            <span id="hint-studyresume" class="setting-note is-hint">
+              起動したときに、前回解析していた局面と評価値を解析タブに出します。
+              外すと入力タブから始まります。同じ棋譜を開き直したときは、外していても続きから開きます。
+              次の起動から効きます。
+            </span>
+          </span>
+        </label>
+      </div>
       <!-- 勝率バーの変換に使う定数（解析タブ。2026-08-12）。
            **評価値の尺度はエンジンによって違う**ので、ここで合わせられるように
            してある（⚠️ 自作エンジンの評価値の絶対値は当てにならない）。
@@ -602,6 +618,8 @@ export function mountSettingsTab(root: HTMLElement, opts: SettingsTabOptions): S
   // 分かりにくいため。保存に失敗したら画面の値を元に戻す(画面の状態と設定ファイルを
   // 食い違わせない)。テキスト欄は change(確定時)で拾うので、1 文字ごとには書かない。
   const fitOnStartup = root.querySelector<HTMLInputElement>("#fit-on-startup")!;
+  // 起動したら前回の検討を開く（2026-12-06）。⚠️ **チェックと設定の値は裏返し**（`skipStudyResume`）。
+  const studyResume = root.querySelector<HTMLInputElement>("#study-resume")!;
   const clickThrough = root.querySelector<HTMLInputElement>("#click-through")!;
   // 中継を追うあいだは盤の読みを優先する（2026-10-07）。**切り替えたその場で効く**（追っている最中なら）。
   const followFirst = root.querySelector<HTMLInputElement>("#follow-first")!;
@@ -1201,6 +1219,7 @@ export function mountSettingsTab(root: HTMLElement, opts: SettingsTabOptions): S
 
   const showSettings = (s: AppSettings) => {
     fitOnStartup.checked = s.fitOnStartup;
+    studyResume.checked = !s.skipStudyResume;
     clickThrough.checked = s.clickThrough;
     followFirst.checked = s.followFirst;
     followDebug.checked = s.followDebug;
@@ -1827,6 +1846,24 @@ export function mountSettingsTab(root: HTMLElement, opts: SettingsTabOptions): S
         trainCheckStatus.classList.add("is-error");
       } finally {
         trainCheck.disabled = false;
+      }
+    })();
+  });
+
+  studyResume.addEventListener("change", () => {
+    void (async () => {
+      const want = studyResume.checked;
+      studyResume.disabled = true;
+      settingsStatus.textContent = "";
+      settingsStatus.classList.remove("is-error");
+      try {
+        showSettings(await SettingsService.SetSkipStudyResume(!want));
+      } catch (err) {
+        studyResume.checked = !want;
+        settingsStatus.textContent = `設定を保存できませんでした: ${String(err)}`;
+        settingsStatus.classList.add("is-error");
+      } finally {
+        studyResume.disabled = false;
       }
     })();
   });

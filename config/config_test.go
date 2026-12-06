@@ -982,6 +982,29 @@ func TestConfigFollowFirst(t *testing.T) {
 	}
 }
 
+// ⚠️ **「起動したら前回の検討を開く」は、キーが無ければ開く（`SkipStudyResume` が偽）・保存したら残ること**（2026-12-06）。
+// 開くのが既定なのは、それまでずっと前回の続きから始まっていたから（古い設定ファイルで振る舞いを変えない）。
+func TestConfigSkipStudyResume(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadConfig(path)
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	if c.SkipStudyResume {
+		t.Fatal("キーが無いのに前回の検討を開かない設定になっています（既定は開く）")
+	}
+	c.SkipStudyResume = true
+	if err := SaveConfig(path, c); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+	if c, err = LoadConfig(path); err != nil || !c.SkipStudyResume {
+		t.Fatalf("保存した設定が残っていません: %+v（%v）", c.SkipStudyResume, err)
+	}
+}
+
 // ⚠️ **「中継の録画とログを残す（デバッグ）」は、キーが無ければ偽（残さない）・保存したら残ること**（2026-10-11）。
 // 偽が既定なのは、録画と追従のログは調べるための記録で、ふだん使うときに溜める理由が無いから（1 局で 200MB を超えた）。
 func TestConfigFollowDebug(t *testing.T) {

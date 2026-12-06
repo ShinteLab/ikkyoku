@@ -408,7 +408,12 @@ func openStudyStore(sv services, issues *ikkyokuapp.IssueService) *ikkyokuapp.St
 		})
 	} else {
 		studyStore = ikkyokuapp.NewStudyStore(dir, studySvc)
-		if ok, err := studyStore.Restore(); err != nil {
+		// ⚠️ **設定「起動したら前回の検討を開く」を外していれば戻さない**（2026-12-06。`SkipStudyResume`）。
+		// 止めるのは起動時に開くことだけで、控えを書くこと（`Start`）と、棋譜タブや同じ棋譜の
+		// 読み込み直しで続きを開く口は今までどおり。
+		if cfg.SkipStudyResume {
+			log.Debug("設定により前回の検討を開きません", "dir", dir)
+		} else if ok, err := studyStore.Restore(); err != nil {
 			log.Warn("前回の検討を戻せませんでした", "dir", dir, "error", err)
 			issues.Set(ikkyokuapp.Issue{
 				Key: issueStudyStore, Level: ikkyokuapp.IssueWarn,

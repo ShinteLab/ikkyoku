@@ -80,6 +80,9 @@ type AppSettings struct {
 	// 立っていれば**左が先手・右が後手**。⚠️ **盤の視点とは別の設定**
 	// （`config.Config.FlipWinRateBar`）。
 	FlipWinRateBar bool `json:"flipWinRateBar"`
+	// SkipStudyResume は**起動したときに前回の検討を開かないか**（2026-12-06。`config.Config.SkipStudyResume`）。
+	// 設定タブの「起動したら前回の検討を開く」の裏返し。⚠️ **効くのは次の起動から**。
+	SkipStudyResume bool `json:"skipStudyResume"`
 	// ShowMoveComment は解析タブの**手順の下にコメント欄を出しているか**（2026-10-04。
 	// 手順の左下のボタン）。⚠️ **既定は出さない**（`config.Config.ShowMoveComment`）。
 	ShowMoveComment bool `json:"showMoveComment"`
@@ -504,6 +507,7 @@ func (s *SettingsService) settings() AppSettings {
 		HideWinRateBar:    s.cfg.HideWinRateBar,
 		HidePlayerNames:   s.cfg.HidePlayerNames,
 		FlipWinRateBar:    s.cfg.FlipWinRateBar,
+		SkipStudyResume:   s.cfg.SkipStudyResume,
 		ShowMoveComment:   s.cfg.ShowMoveComment,
 		Theme:             config.NormalizeTheme(s.cfg.Theme),
 		Themes:            config.ThemeOptions,
@@ -1279,6 +1283,15 @@ func (s *SettingsService) SetFitOnStartup(v bool) (AppSettings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.save(func(cfg *config.Config) { cfg.FitOnStartup = v })
+}
+
+// SetSkipStudyResume は「起動したら前回の検討を開く」を切り替えて保存する（2026-12-06。立てると開かない）。
+//
+// ⚠️ **効くのは次の起動から**（今の検討はそのまま。控えも今までどおり書く）。
+func (s *SettingsService) SetSkipStudyResume(v bool) (AppSettings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.save(func(cfg *config.Config) { cfg.SkipStudyResume = v })
 }
 
 // SetClickThrough は「枠の内側で後ろの画面を操作する」を切り替えて保存し、**その場で効かせる。**

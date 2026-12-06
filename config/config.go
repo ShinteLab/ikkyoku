@@ -258,6 +258,17 @@ type Config struct {
 	// （`HideWinRateBar` と同じ扱い）。
 	ShowMoveComment bool `json:"showMoveComment"`
 
+	// SkipStudyResume は**起動したときに前回の検討を開かないか**（2026-12-06）。
+	// 設定タブの「起動したら前回の検討を開く」の裏返し（チェックが外れていれば立つ）。
+	//
+	// ⚠️ **ゼロ値が既定になる向きで持つこと**（立っていない＝今までどおり開く）。
+	// この項目を知らない古い設定ファイルでも、前回の続きから始まる。
+	// ⚠️ **止めるのは起動時に開くことだけ**（`StudyStore.Restore` を呼ばない）。控えは今までどおり書き、
+	// 棋譜タブの「解析する」や同じ棋譜の読み込み直しで続きを開く口（`RestoreGame` / `RestoreKey`）は止めない
+	// —— 控えごと止めると、積み上げた枝と評価値が次に開いたときに消える。
+	// omitempty を付けないのは FitOnStartup と同じ理由（切ってあること自体を残す）。
+	SkipStudyResume bool `json:"skipStudyResume"`
+
 	// Training は訂正した局面を suteme の学習用サーバへ送る設定。
 	Training TrainingConfig `json:"training"`
 
