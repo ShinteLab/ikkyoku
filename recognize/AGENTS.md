@@ -323,6 +323,8 @@ wails3 task build:embed MODEL_DIR=<フォルダ>     # 置いてある配布モ�
 
 ## マスごとの読みの確かさ（`CellConfidence`。2026-10-11）
 
+⚠️ **追従の「崩さないこと」の細目は `_docs/design-follow.md` の冒頭**（2026-12-06 にルートの `AGENTS.md` から移した）。
+
 **suteme の `Debug.Cells` から、81 マスの読みの確かさ（0〜1）を作る。** 中継を追うときの費用表（どのマスなら認識を
 覆してよいか）の元で、撮る側（`_cmd/ikkyoku` の `readQuiet`）が `CaptureResult.cellConfidence` に載せる。
 駒のマスは推論の確信度、**空きのマスは `1 − 被覆率 ÷ 空きの線`**（`CellDebug.Cover` / `Debug.EmptyCover`）。

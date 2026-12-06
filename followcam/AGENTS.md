@@ -3,6 +3,7 @@
 **中継を追う 1 回の「撮る側」**（2026-11-13 に `_cmd/ikkyoku` の `CaptureService` から移した。理由は
 `_docs/design-follow.md` の「第 3 段」）。撮る・ふるい・速い経路の変わったマス・81 マスの読み・録画と、
 追う 1 回の持ち物（`captureFollow`）。`app` の中継セッションが `app.FollowCamera` として使う。
+⚠️ **追従の「崩さないこと」の細目は `_docs/design-follow.md` の冒頭**（2026-12-06 にルートの `AGENTS.md` から移した）。
 
 - ⚠️ **局面を知らない層**。「先端と合っているか」「駒が動いたか」をここで判断しない（決めるのは `app`。
   `SetCellBase` / `CellsUnmoved` / `CellsUnclear` / `ForgetUnmoved` は言われたとおり覚えるだけ）。
