@@ -284,7 +284,7 @@
 ## ウィンドウ状態の永続化
 
 枠とメイン画面**両方**の位置・サイズを `os.UserConfigDir()/ikkyoku/app-window.json` に
-保存・復元する(`window.go` / `window.go`)。**ルートパッケージの `Config`(`config.json`)とは
+保存・復元する(`guide/windowstate.go`。追跡は `_cmd/ikkyoku/window.go`)。**ルートパッケージの `Config`(`config.json`)とは
 あえて別ファイルにしてある**。ルートパッケージに Wails 依存(`application` パッケージの
 `ScreenNearestDipPoint` 等)を持ち込まないための分離。
 
@@ -306,7 +306,7 @@
 - 枠の `WindowClosing` hook は `e.Cancel()` + `Hide()`。ツールバーの自前✕は
   `WindowClosing` を通らない(wails3 skill `pitfalls.md`)ので、そちらは JS から
   `CaptureService.HideFrame()` を呼んで同じ入口に合流させている
-- マルチモニタのクランプ(`clampToScreen`)は `events.Common.WindowRuntimeReady` で行う
+- マルチモニタのクランプ(`clampToScreen`。計算は `guide.ClampToArea`)は `events.Common.WindowRuntimeReady` で行う
   (`ScreenNearestDipPoint` は `app.Run()` 前は `nil` を返すため)
 - **旧フォーマット(枠 1 枚ぶんのフラットな JSON)との互換は取っていない。**
   ツールバーが増えて同じウィンドウサイズでも撮れる領域が変わったので、

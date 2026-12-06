@@ -33,6 +33,7 @@ import (
 	// ⚠️ **別名にしてあるのは、この関数の中の `app`（application.App）と
 	// パッケージ名がぶつかるから。**
 	ikkyokuapp "github.com/ShinteLab/ikkyoku/app"
+	"github.com/ShinteLab/ikkyoku/guide"
 	"github.com/ShinteLab/ikkyoku/log"
 	"github.com/ShinteLab/ikkyoku/recognize"
 )
@@ -65,7 +66,7 @@ func main() {
 
 	sv := newServices(issues)
 	app := newApp(sv, issues)
-	state := loadAppState()
+	state := guide.LoadWindowState()
 	wins := newAppWindows(app, state)
 	wireWails(app, wins, sv, issues)
 	sv.OpenKifuDB()

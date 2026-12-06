@@ -49,7 +49,7 @@ type appWindows struct {
 }
 
 // newAppWindows はウィンドウ 5 枚を作り、位置と大きさの追跡を付ける。
-func newAppWindows(app *application.App, state appState) *appWindows {
+func newAppWindows(app *application.App, state guide.WindowState) *appWindows {
 	frame := newFrameWindow(app, state.Frame)
 	main, mainHasSavedPos := newMainWindow(app, state.Main)
 	graph := newGraphWindow(app, state.Graph)
@@ -90,15 +90,15 @@ func newAppWindows(app *application.App, state appState) *appWindows {
 // 「今どこを撮るのか」が画面に出ていないまま撮れるのは事故のもとなので、
 // **枠が見えていることを撮れる条件にしてある。**
 func newFrameWindow(app *application.App, st guide.Window) *application.WebviewWindow {
-	w, h := safeFallback(st, defaultFrameWidth, defaultFrameHeight)
+	w, h := guide.SafeFallback(st, guide.DefaultFrameWidth, guide.DefaultFrameHeight)
 
 	opts := application.WebviewWindowOptions{
 		Hidden:    true,
 		Title:     "ikkyoku",
 		Width:     w,
 		Height:    h,
-		MinWidth:  minFrameWidth,
-		MinHeight: minFrameHeight,
+		MinWidth:  guide.MinFrameWidth,
+		MinHeight: guide.MinFrameHeight,
 		// Frameless。OS のタイトルバーの代わりに、フロント側(frame.ts)が上部に
 		// 自前のツールバーを描く。撮る操作をここに置くことで、メイン画面を見なくても
 		// 枠だけで撮り続けられる。ツールバーはキャプチャ領域の外(上)にあるので
@@ -155,14 +155,14 @@ func newFrameWindow(app *application.App, st guide.Window) *application.WebviewW
 //
 // 2 つ目の戻り値は「保存された位置を持っているか」で、初回だけ枠の外へ逃がす判断に使う。
 func newMainWindow(app *application.App, st guide.Window) (*application.WebviewWindow, bool) {
-	w, h := safeFallback(st, defaultMainWidth, defaultMainHeight)
+	w, h := guide.SafeFallback(st, guide.DefaultMainWidth, guide.DefaultMainHeight)
 
 	opts := application.WebviewWindowOptions{
 		Title:     "ikkyoku",
 		Width:     w,
 		Height:    h,
-		MinWidth:  minMainWidth,
-		MinHeight: minMainHeight,
+		MinWidth:  guide.MinMainWidth,
+		MinHeight: guide.MinMainHeight,
 		URL:       "/?window=main",
 		// 上の ⚠️ を読むこと。タイトルバーのぶんを画面に返すための Frameless。
 		Frameless: true,
@@ -195,15 +195,15 @@ func newMainWindow(app *application.App, st guide.Window) (*application.WebviewW
 // ⚠️ **常に隠した状態で作る。** 出すのは `CaptureService.applyEvalGraphDetached`
 // だけで、**設定が「切り離している」ときに限る**。
 func newGraphWindow(app *application.App, st guide.Window) *application.WebviewWindow {
-	w, h := safeFallback(st, defaultGraphWidth, defaultGraphHeight)
+	w, h := guide.SafeFallback(st, guide.DefaultGraphWidth, guide.DefaultGraphHeight)
 
 	opts := application.WebviewWindowOptions{
 		Hidden:    true,
 		Title:     "評価値グラフ - ikkyoku",
 		Width:     w,
 		Height:    h,
-		MinWidth:  minGraphWidth,
-		MinHeight: minGraphHeight,
+		MinWidth:  guide.MinGraphWidth,
+		MinHeight: guide.MinGraphHeight,
 		URL:       "/?window=evalgraph",
 	}
 	applyPosition(&opts, st)
@@ -220,15 +220,15 @@ func newGraphWindow(app *application.App, st guide.Window) *application.WebviewW
 // 常に隠して作る）。**揃えておくこと** —— 2 つの窓で作法が違うと、
 // どちらがどうだったかを覚えることになる。
 func newSideWindow(app *application.App, st guide.Window) *application.WebviewWindow {
-	w, h := safeFallback(st, defaultSideWidth, defaultSideHeight)
+	w, h := guide.SafeFallback(st, guide.DefaultSideWidth, guide.DefaultSideHeight)
 
 	opts := application.WebviewWindowOptions{
 		Hidden:    true,
 		Title:     "候補手 - ikkyoku",
 		Width:     w,
 		Height:    h,
-		MinWidth:  minSideWidth,
-		MinHeight: minSideHeight,
+		MinWidth:  guide.MinSideWidth,
+		MinHeight: guide.MinSideHeight,
 		URL:       "/?window=study",
 	}
 	applyPosition(&opts, st)
@@ -241,15 +241,15 @@ func newSideWindow(app *application.App, st guide.Window) *application.WebviewWi
 // 変わる）。⚠️ **作りは候補手の窓と同じ**（Frameless にしない・AlwaysOnTop も
 // 付けない・常に隠して作る）。**揃えておくこと。**
 func newMovesWindow(app *application.App, st guide.Window) *application.WebviewWindow {
-	w, h := safeFallback(st, defaultMovesWidth, defaultMovesHeight)
+	w, h := guide.SafeFallback(st, guide.DefaultMovesWidth, guide.DefaultMovesHeight)
 
 	opts := application.WebviewWindowOptions{
 		Hidden:    true,
 		Title:     "手順 - ikkyoku",
 		Width:     w,
 		Height:    h,
-		MinWidth:  minMovesWidth,
-		MinHeight: minMovesHeight,
+		MinWidth:  guide.MinMovesWidth,
+		MinHeight: guide.MinMovesHeight,
 		URL:       "/?window=moves",
 	}
 	applyPosition(&opts, st)
@@ -259,7 +259,7 @@ func newMovesWindow(app *application.App, st guide.Window) *application.WebviewW
 // applyPosition は保存位置があればそれを、無ければ中央表示を設定する。
 // 戻り値は保存位置を適用したかどうか。
 func applyPosition(opts *application.WebviewWindowOptions, st guide.Window) bool {
-	if st.X == unsetPosition && st.Y == unsetPosition {
+	if st.X == guide.UnsetPosition && st.Y == guide.UnsetPosition {
 		// 初回起動(保存された位置が無い)は中央表示にフォールバックする。
 		// センチネル値をそのまま X/Y に渡すと画面外に出てしまうため。
 		opts.InitialPosition = application.WindowCentered

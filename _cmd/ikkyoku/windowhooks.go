@@ -17,7 +17,7 @@ import (
 )
 
 // registerHooks はウィンドウのフック・ホットキー・計測を登録する。
-func registerHooks(app *application.App, wins *appWindows, state appState, sv services, quit func()) {
+func registerHooks(app *application.App, wins *appWindows, state guide.WindowState, sv services, quit func()) {
 	cfg, settingsSvc, captureSvc, diagSvc := sv.Cfg, sv.Settings, sv.capture, sv.Diag
 	registerFrameHooks(app, wins, state.Frame, captureSvc, cfg.FitOnStartup)
 	registerMainHooks(app, wins, state.Main, quit)
@@ -35,8 +35,8 @@ func registerHooks(app *application.App, wins *appWindows, state appState, sv se
 func registerMovesHooks(wins *appWindows, st guide.Window, settings *ikkyokuapp.SettingsService) {
 	moves := wins.moves
 	moves.RegisterHook(events.Common.WindowRuntimeReady, func(e *application.WindowEvent) {
-		if st.X != unsetPosition || st.Y != unsetPosition {
-			x, y, w, h := clampToScreen(st, defaultMovesWidth, defaultMovesHeight)
+		if st.X != guide.UnsetPosition || st.Y != guide.UnsetPosition {
+			x, y, w, h := clampToScreen(st, guide.DefaultMovesWidth, guide.DefaultMovesHeight)
 			moves.SetSize(w, h)
 			moves.SetPosition(x, y)
 		}
@@ -59,8 +59,8 @@ func registerMovesHooks(wins *appWindows, st guide.Window, settings *ikkyokuapp.
 func registerSideHooks(wins *appWindows, st guide.Window, settings *ikkyokuapp.SettingsService) {
 	side := wins.side
 	side.RegisterHook(events.Common.WindowRuntimeReady, func(e *application.WindowEvent) {
-		if st.X != unsetPosition || st.Y != unsetPosition {
-			x, y, w, h := clampToScreen(st, defaultSideWidth, defaultSideHeight)
+		if st.X != guide.UnsetPosition || st.Y != guide.UnsetPosition {
+			x, y, w, h := clampToScreen(st, guide.DefaultSideWidth, guide.DefaultSideHeight)
 			side.SetSize(w, h)
 			side.SetPosition(x, y)
 		}
@@ -89,8 +89,8 @@ func registerSideHooks(wins *appWindows, st guide.Window, settings *ikkyokuapp.S
 func registerGraphHooks(wins *appWindows, st guide.Window, settings *ikkyokuapp.SettingsService) {
 	graph := wins.graph
 	graph.RegisterHook(events.Common.WindowRuntimeReady, func(e *application.WindowEvent) {
-		if st.X != unsetPosition || st.Y != unsetPosition {
-			x, y, w, h := clampToScreen(st, defaultGraphWidth, defaultGraphHeight)
+		if st.X != guide.UnsetPosition || st.Y != guide.UnsetPosition {
+			x, y, w, h := clampToScreen(st, guide.DefaultGraphWidth, guide.DefaultGraphHeight)
 			graph.SetSize(w, h)
 			graph.SetPosition(x, y)
 		}
@@ -125,8 +125,8 @@ func registerFrameHooks(app *application.App, wins *appWindows, st guide.Window,
 	frame.RegisterHook(events.Common.WindowRuntimeReady, func(e *application.WindowEvent) {
 		// ⚠️ **頭で記録すること**（revealIfStuck が「合図が来たか」を見る）。
 		svc.markFrameReady()
-		if st.X != unsetPosition || st.Y != unsetPosition {
-			x, y, w, h := clampToScreen(st, defaultFrameWidth, defaultFrameHeight)
+		if st.X != guide.UnsetPosition || st.Y != guide.UnsetPosition {
+			x, y, w, h := clampToScreen(st, guide.DefaultFrameWidth, guide.DefaultFrameHeight)
 			frame.SetSize(w, h)
 			frame.SetPosition(x, y)
 		}
@@ -214,9 +214,9 @@ func startupFit(app *application.App, wins *appWindows, svc *CaptureService) {
 
 func registerMainHooks(app *application.App, wins *appWindows, st guide.Window, quit func()) {
 	main := wins.main
-	if st.X != unsetPosition || st.Y != unsetPosition {
+	if st.X != guide.UnsetPosition || st.Y != guide.UnsetPosition {
 		main.RegisterHook(events.Common.WindowRuntimeReady, func(e *application.WindowEvent) {
-			x, y, w, h := clampToScreen(st, defaultMainWidth, defaultMainHeight)
+			x, y, w, h := clampToScreen(st, guide.DefaultMainWidth, guide.DefaultMainHeight)
 			main.SetSize(w, h)
 			main.SetPosition(x, y)
 		})
@@ -325,14 +325,14 @@ func saveWindowState(wins *appWindows) {
 		frame.Height -= footer
 	}
 	wins.frameFooterMu.Unlock()
-	st := appState{
+	st := guide.WindowState{
 		Frame: frame,
 		Main:  wins.mainGeom.snapshot(),
 		Graph: wins.graphGeom.snapshot(),
 		Side:  wins.sideGeom.snapshot(),
 		Moves: wins.movesGeom.snapshot(),
 	}
-	if err := saveAppState(st); err != nil {
+	if err := guide.SaveWindowState(st); err != nil {
 		log.Error("ウィンドウ状態の保存に失敗しました", "error", err)
 		return
 	}
