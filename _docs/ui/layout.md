@@ -1,7 +1,7 @@
 # 盤の寸法とスプリットバー（`css/main.css` / `studylayout.ts` / `studytab.ts`）
 
 ⚠️ **スプリットバー・折り畳み・切り離しの JS は `studylayout.ts`**（2026-11-13 に `mainscreen.ts` から切り出した）。
-盤の上の 1 行（`applyStudyTopRow`）・投了のボタン・黒地の右クリック・盤と駒台は `studytab.ts`（同じ日に切り出した解析タブ）。
+盤と駒台は `studytab.ts`（同じ日に切り出した解析タブ）。盤の上の 1 行（`applyStudyTopRow`）と黒地の右クリックは `studytoprow.ts`、投了のボタンと駒台の中身は `studyhands.ts`（2026-12-06 に `studytab.ts` から分けた）。
 
 **盤の大きさは式で決まる。DOM から自動では決まらない。**
 行を増やしたら `--board-size` の引き算からも引くこと —— さもないと盤がはみ出す。
@@ -397,7 +397,7 @@ auto マージンは `justify-content` より**先に**余りを取るので、�
 
 **解析タブの黒地（盤・駒台・帯・右の列のどれでもないところ）を右クリックすると
 「評価値バー」「対局者名」の 2 つのチェックが出て、外したほうが消える**
-（`studytab.ts` の `isStudyBackdrop` → `openBoardMenu` → `applyStudyTopRow`）。
+（`studytoprow.ts` の `isStudyBackdrop` → `openBoardMenu` → `applyStudyTopRow`）。
 **中継を観ながら使うので「評価値を見たくない」場面がある**のに、盤の真上の帯は
 目に入るのを避けようが無い、というのが理由。
 
@@ -603,7 +603,7 @@ auto マージンは `justify-content` より**先に**余りを取るので、�
 ⚠️ **「押すと指す」を戻すなら、先に本譜と枝の区別を決めること。**
 MultiPV を増やす目的は**候補を並べて読むこと**であって、その場で指せることではない。
 
-#### 投了のボタン（**2026-10-09**。`studytab.ts` の `studyResignBtns`）
+#### 投了のボタン（**2026-10-09**。`studyhands.ts` の `studyResignBtns`）
 
 **駒台の外側の縁、手番のマークの横の角に「投了」**（奥の駒台なら上の縁、手前の駒台なら下の縁。
 盤から遠い側の角）。投了は**手番の側の操作**なので、その側の駒台に付ける。

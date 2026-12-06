@@ -279,7 +279,7 @@
 
 #### エンジンと対局 — **入っている**（2026-12-03）
 
-**入口は盤の脇のセル（`studytab.ts`）、繰り返しはここ**（`playTick` / `playEngineMove`）。状態は Go（`StudyState.play`）。
+**入口は盤の脇のセル（`studyplay.ts`）、繰り返しはここ**（`sidepaneplay.ts` の `playTick` / `playEngineMove`）。状態は Go（`StudyState.play`）。
 理由は `_docs/design-engine.md` の「エンジンと対局する」、Go 側の制約は `_docs/app-study.md`。
 
 - **エンジンの手番**: 対局の秒数で解析を起こし、**全部のエンジンが終わったら**、指すエンジンの `bestmove` を `PlayEngine` に渡す。

@@ -80,14 +80,19 @@ if (problems.length > 0) {
 // ⚠️ **見るのは `root.innerHTML = \`` から始まって、行頭 2 つ空けの \`; で
 // 終わるところまで**（その 2 行自体は当然バッククォートを含むので飛ばす）。
 // 中に `${...}` は普通に出てくるが、**あれはバッククォートを含まない**。
-const files = ["./src/mainscreen.ts", "./src/inputtab.ts", "./src/edittab.ts", "./src/studytab.ts", "./src/settingstab.ts", "./src/frame.ts"];
+//
+// ⚠️ **見るファイルを名前で並べないこと**（2026-12-06。大きいファイルを分けたら markup が
+// `*markup.ts` へ移り、名前の一覧から漏れて黙って見なくなった）。src の .ts を全部見て、
+// `xxx.innerHTML = \`` か `return \`` で行が終わるところを markup の始まりとする。
+const srcDir = new URL("./src/", import.meta.url);
+const files = readdirSync(srcDir).filter((f) => f.endsWith(".ts")).sort();
 const badTicks = [];
 for (const file of files) {
-  const lines = readFileSync(new URL(file, import.meta.url), "utf8").split("\n");
+  const lines = readFileSync(new URL(file, srcDir), "utf8").split("\n");
   let inMarkup = false;
   lines.forEach((text, i) => {
     if (!inMarkup) {
-      inMarkup = /root\.innerHTML = `\s*$/.test(text);
+      inMarkup = /(\.innerHTML = |return )`\s*$/.test(text);
       return;
     }
     if (/^\s*`;\s*$/.test(text)) {
