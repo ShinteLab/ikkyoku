@@ -1,0 +1,622 @@
+/* 訂正タブ（編集の帯・手番・足りない駒・駒台・撮った画像）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+.editor {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 訂正タブの出口（「この局面を解析する」＋操作の説明）。**一番下**（2026-08-18）。
+   ⚠️ **手番より上に戻さないこと** —— 手番を決めないと解析できないので、
+   その手番より上にボタンがあるのは順序として逆。 */
+.edit-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.edit-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.ghost-btn.is-active {
+  color: var(--active-ink);
+  border-color: var(--accent);
+  background: var(--active-bg);
+}
+
+/* 訂正タブの唯一の出口(「この局面を解析する」)。訂正中は他にもボタンが並ぶので、
+   次に進む先だけは見分けが付くようにしておく。赤は「捨てる/危険」に使っているので
+   青系。 */
+.ghost-btn.is-primary {
+  color: var(--active-ink);
+  border-color: var(--primary-line);
+  background: var(--primary-bg);
+}
+
+.ghost-btn.is-primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--primary-bg-hover);
+}
+
+.edit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.edit-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.turn-group {
+  display: flex;
+  gap: 2px;
+}
+
+/* 手番は盤面からは決まらない(設計原則5)。**既定は「不明」**で、
+   人が押すまでどれも選ばれていない状態にしておく。 */
+.turn-btn {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.turn-btn:first-child {
+  border-radius: 5px 0 0 5px;
+}
+
+.turn-btn:last-child {
+  border-radius: 0 5px 5px 0;
+}
+
+.turn-btn.is-active {
+  color: var(--active-ink);
+  border-color: var(--accent);
+  background: var(--active-bg);
+}
+
+.movenum {
+  width: 72px;
+  padding: 3px 6px;
+  font-size: 12px;
+  color: var(--text-2b);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+/* 足りない駒。**存在するはずなのに盤にも駒台にも無い駒**(先後未決)を並べる。
+   先手の駒台の上に置く。盤からのドロップ先(先後を決めずに外す)でもある。 */
+.missing-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 104px;
+  /* ⚠️ **`height: 100%` にしないこと**（2026-09-12）。下に「手合割」のチェックが
+     並んだので、枠が親の高さいっぱいを取ると**チェックのぶんだけはみ出す**。
+     余りを取る指定にして、駒の列（`.missing-chips`）のほうを縮める。 */
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px;
+  border: 1px dashed var(--line-missing);
+  border-radius: 6px;
+}
+
+/* 「手合割」「詰将棋」のチェック（2026-09-12）。**「足りない駒」の枠と手前の
+   駒台の間**（`#missing-slot` の中、枠の下に 2 つ縦に並ぶ）。
+   ⚠️ **どちらも「盤にも駒台にも無い駒」の解釈**（存在しない / 玉方が持っている）で、
+   **排他**（Go 側が外す）。
+   ⚠️ **この枠の意味そのものを変える**（足りない駒 ⇄ 使わない駒）ので、
+   変わるものの隣に置くこと。盤の下の目線の行に出すと、何が変わるのか分からない。
+   ⚠️ **枠の中には入れない** —— 歩のチップと隣り合うので、駒を掴むつもりで
+   押し間違える。枠と駒台の隙間なら、どちらの操作対象とも重ならない。
+   ⚠️ **幅は 104px しかない**ので、文字は「手合割」の 4 文字まで。説明は title。 */
+.handicap-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 2px 0;
+  font-size: 11px;
+  color: var(--text-check);
+  cursor: pointer;
+  user-select: none;
+}
+
+.handicap-check input {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.missing-zone.is-over {
+  border-color: var(--accent);
+  border-style: solid;
+  background: rgb(var(--accent-rgb) / 0.1);
+}
+
+/* **縦 1 列に並べる。** 駒種は常に全部出ているので、位置が固定されて探さずに掴める。 */
+.missing-chips {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.missing-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+/* 足りない枚数。**訂正で次に何をすればよいか**を示す数なので目立たせる。
+   赤は「捨てる/危険」(.danger-btn・過剰の警告)で使っているので、
+   ここは操作を促す青にする。 */
+.missing-count {
+  min-width: 1.2em;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+  text-align: left;
+}
+
+/* 持ち主が決まっていないことが見て分かるように、駒台の駒とは色を変える。
+   **駒種は常に全部並べる**ので、位置が毎回同じになる。
+
+   ⚠️ **王/玉はここに出る**（駒台と違って、この箱には王が並ぶ）。持ち主が
+   未決なので `.stock-chip` から**先手の値を受け継ぐ**——盤へ落とすと
+   先手の駒として置かれる、という既にある規約に合わせてある。
+   **後手の値を当て直さないこと**（先後の既定が 2 通りになる）。 */
+.stock-chip.is-missing {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  font-size: 26px;
+  background: #e8c07a;
+  border-style: dashed;
+}
+
+/* 足りている駒。**掴めなくはしない**(在庫が尽きていても置ける)。見た目だけ落とす。 */
+.stock-chip.is-missing.is-spare {
+  opacity: 0.3;
+}
+
+/* 掴んだまま連続で置く状態(2026-08-18)。**クリックで掴んだ駒。**
+   ⚠️ **掴んでいることが画面に出ていること** —— カーソルにも駒の絵が付いてくるが、
+   どの駒種を掴んだのかはここでしか分からない。色は青(掴む・指せるの合図。
+   赤は「捨てる/危険」に使っている)。
+   ⚠️ **is-spare より後に書くこと** —— 足りている駒を掴んだときに、
+   薄いままだと掴んだのか分からない。 */
+.stock-chip.is-missing.is-armed {
+  opacity: 1;
+  border-style: solid;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.55);
+}
+
+.stock-chip {
+  /* 枚数バッジ（.stock-count）を角に置くための基準。 */
+  position: relative;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--shogi-font, "ShogiSFEN"), serif;
+  /* 王/玉・馬/左馬（2026-08-16）。**駒台には王も馬も出てこない**
+     （王は取られないし、成駒は取ると元の駒に戻る）ので、ここで効くのは
+     ⚠️ **「足りない駒」の王だけ**（下記）。それでも当てておくのは、
+     **駒を描くところで規則を分けないため**（増やしたときに拾い忘れる）。 */
+  font-feature-settings: var(--piece-features-black, normal);
+  font-size: 22px;
+  color: var(--shogi-piece-color, #1a1a1a);
+  background: #f3c877;
+  border: 1px solid #5a3b1a;
+  border-radius: 3px;
+  cursor: grab;
+}
+
+.stock-chip.is-white {
+  font-feature-settings: var(--piece-features-white, normal);
+  transform: rotate(180deg);
+}
+
+/* 駒台。盤から外した駒の行き先であり、盤へ打つドラッグ元でもある。
+   **外すのと持ち主を決めるのが 1 操作**になるのがこのゾーンの意味。
+   盤の脇(後手=左上 / 先手=右下)に置くので縦積み。 */
+.hand-zone {
+  /* 手番のマーク(.turn-mark)を外側の角に置くための基準。 */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  /* ⚠️ **108px は「駒 3 枚が 1 行に入る最小幅」**（2026-08-13 に 104px から広げた）。
+     駒 30px・隙間 3px・左右の padding 4px・枠線 1px なので
+     30*3 + 3*2 + 4*2 + 1*2 = 106px が下限で、**104px では 2px 足りずに 1 行 2 枚**
+     しか入っていなかった（＝入る枚数が 3 分の 2 で、そのぶん早くスクロールした）。
+     ⚠️ **駒の大きさか padding を変えたら計算し直すこと。** */
+  width: 108px;
+  height: 100%;
+  min-height: 120px;
+  padding: 6px 4px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+}
+
+/* 解析タブの駒台。**見るだけ**なので、訂正タブの駒台とは寸法の考え方が違う。
+   あちらはドラッグの落とし先なので当たり判定として縦に大きく取るが、こちらは
+   **実際の駒台に近い正方形**にして、駒も盤の駒に近い大きさで出す。
+   見出し(.hand-zone-label)は付けない —— 盤との位置関係が説明になっている。 */
+.hand-zone.is-readonly {
+  /* ⚠️ **盤の大きさに比例させる**（2026-08-12）。盤はウィンドウに合わせて伸びるので、
+     固定幅だと盤の脇で駒台だけが取り残されて見える。
+     ⚠️ **この係数は `#panel-study` の `--board-size` の横の見積もり（1.4 倍）と
+     セット。** 片方だけ変えると、広げたときに盤が横にはみ出す。 */
+  width: calc(var(--board-size) * 0.2);
+  /* ⚠️ **横が足りないぶんは縦に伸びる**（2026-08-13。以前は `aspect-ratio: 4/5` で
+     高さを幅から固定していた）。駒種は最大 8 つあるのに、盤 560px では
+     1 行 2 枚 × 2 行 = 4 枚しか入らず、**それ以上はスクロールバー**だった。
+
+     - 正方形より少し縦長という見え方は **min-height** で残す（4:5 と同じ値）。
+       駒が少ないときの見た目は今までと変わらない
+     - ⚠️ **max-height は「盤の半分 − 盤の余白」**。駒台は盤を挟んだ上下の行に
+       1 つずつ入っており、その行の取り分がちょうど盤の半分なので、
+       **ここまでなら伸びてもグリッドは 1px も広がらない**（＝盤が小さくならない）。
+       ⚠️ **0.5 にしないこと** —— 駒台は `--board-margin`（盤の 5%）ぶん
+       内側へ寄せてあるので、その 5% を引かないと行がはみ出す
+     - 伸びるのは**内側（盤の中央）へ**。外側の縁は動かないので、
+       角の手番マーク（.turn-mark）もずれない
+
+     盤 560px なら 4 枚 → 10 枚に増えるので、駒種 8 つでも溢れない。
+     ⚠️ **`overflow-y: auto` は最後の手段として残す**（窓が極端に低いとき）。 */
+  /* 駒の大きさ。**盤 560px までは今までどおり 40px** で、それより小さいときだけ
+     盤に比例して縮む（`560 / 14 = 40` なのでちょうど境目で一致する）。
+     ⚠️ **窓が低いと駒台の幅も縮む**ので、駒を固定サイズのままにすると
+     **1 行 1 枚**になって縦に伸ばしても追いつかない（実測で盤 400px のとき）。 */
+  --stock-chip: min(40px, calc(var(--board-size) / 14));
+  height: auto;
+  min-height: calc(var(--board-size) * 0.25);
+  /* ⚠️ **6px はグリッドの行間**（.board-with-hands の gap）。盤は 2 行にまたがって
+     いるので 1 行の取り分は「(盤 − gap) ÷ 2」で、盤のちょうど半分ではない。
+     引き忘れると 3px ぶん行がはみ出して、盤が縦に押し出される。 */
+  max-height: calc(var(--board-size) * 0.45 - 6px);
+  padding: 10px 4px;
+  /* 駒台は木製なので茶色。駒(#f3c877)より暗くして、載っている駒が浮くようにする。
+     ⚠️ **色は設定（見た目 → 盤と駒台）で変わる**（2026-10-02）。`--stand-color` と
+     `--shogi-line-color` は mainscreen.ts の applyPieceStyle が Go の解決済みの値を
+     入れる。ここの既定は**入る前の一瞬だけ**のもの。 */
+  background: var(--stand-color, #7a5530);
+  /* 破線は「ここへ落とせる」の合図なので、掴めないこちらは実線にする。 */
+  border-style: solid;
+  border-color: var(--shogi-line-color, #5a3b1a);
+}
+
+/* 掴めるように見せないこと（**ドラッグで動かせるのは訂正タブだけ**）。
+   大きさは盤の駒(CELL=56px)に寄せる。
+
+   ⚠️ **クリックは別**（2026-08-11）。解析タブでは駒台の駒を押すと打てる位置が
+   光る（study.ts）。ドラッグの入口が無いことと、押せないことは違う。 */
+.hand-zone.is-readonly .stock-chip {
+  /* ⚠️ **--stock-chip は .hand-zone.is-readonly が持っている**（盤 560px までは
+     40px のまま）。0.85 倍は元の 40px / 34px と同じ比。 */
+  width: var(--stock-chip);
+  height: var(--stock-chip);
+  font-size: calc(var(--stock-chip) * 0.85);
+  cursor: default;
+}
+
+/* 打てる駒（＝今の手番側の持ち駒で、打ち先がある）。押せることを見せる。 */
+.hand-zone.is-readonly .stock-chip.is-pickable {
+  cursor: pointer;
+}
+
+/* ⚠️ **手番側なのに打てない駒**（二歩になる歩・行き所のない香桂・打ち歩詰め）。
+   押しても何も光らないので、**見た目が同じだと壊れているのか駄目な手なのか
+   区別が付かない**（実際に分からなかった。2026-08-12）。
+
+   ⚠️ **相手の駒には付けない。** 押せないのは手番から明らかで、そこまで薄くすると
+   「今どちらの番か」の手掛かりまで薄れる。理由は押したときにも文字で出す
+   （ツールチップはホバーしないと読めない）。 */
+.hand-zone.is-readonly .stock-chip.is-unpickable {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 枚数（2 枚以上のときだけ出る。2026-08-12）。
+   解析タブの駒台は**駒種 1 つにつき駒 1 枚**で、枚数はこの数字で表す。
+   枚数ぶん並べると歩が溜まったときに溢れ、**スクロールバーが幅を食って
+   1 行に入る駒が減り、更に溢れる**という悪循環になっていた。
+
+   ⚠️ **駒の中に置くこと**（外に出すと、押したときに study.ts の
+   `closest(".stock-chip")` が外れて打てなくなる）。
+   ⚠️ **後手の駒は 180 度回っている**ので、数字は逆回転させて読める向きに戻す。 */
+.stock-count {
+  /* ⚠️ **駒の内側に収めること。** はみ出させると `.hand-chips` の
+     `overflow-y: auto` がそれを見てスクロールバーを出す（直そうとした当の症状）。 */
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 15px;
+  padding: 0 2px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid #5a3b1a;
+  border-radius: 8px;
+}
+
+.stock-chip.is-white .stock-count {
+  transform: rotate(180deg);
+}
+
+/* 掴んでいる駒。盤の選択（.study-cell.is-source）と同じ見え方に揃える。 */
+.hand-zone.is-readonly .stock-chip.is-source {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.7);
+}
+
+.hand-zone.is-over {
+  border-color: var(--accent);
+  border-style: solid;
+  background: rgb(var(--accent-rgb) / 0.1);
+}
+
+.hand-zone-label {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* **訂正タブの駒台は駒を枚数ぶん並べる**(数字で「歩5」と書かない)。1 枚ずつ掴んで
+   動かす面なので、駒の数と操作の対象が一致しているほうがよい。溢れたらスクロールさせる。
+
+   ⚠️ **解析タブは別**(2026-08-12)。あちらは見るだけなので**駒種 1 つにつき 1 枚 +
+   枚数バッジ**(`.stock-count`)にしてある。枚数ぶん並べると歩が溜まったときに溢れ、
+   スクロールバーが幅を食って 1 行に入る駒が減り、更に溢れるという悪循環になった。 */
+.hand-chips {
+  flex: 1 1 auto;
+  align-content: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 駒台の駒は盤の駒に近い大きさにする(見本より少し大きい)。 */
+.hand-chips .stock-chip {
+  width: 30px;
+  height: 30px;
+  font-size: 26px;
+}
+
+/* 未決が残っているあいだは局面が確定しない(SFEN が組み上がらない)ので、
+   盤面タブの駒台行でも色を変えて知らせる。 */
+.hand.is-unassigned {
+  color: var(--warn);
+}
+
+/* 盤面タブの上段。左に警告、右に「認識結果に戻す」。 */
+/* 盤の上段（警告 + 右上のボタン）。
+   ⚠️ **高さを固定すること**(警告 4 行ぶん)。件数で伸び縮みすると、警告が出たり
+   消えたりするたびに**下の盤ごと画面が動く**(訂正のたびに警告は増減するので、
+   駒を掴んでいる最中に盤が跳ねる)。溢れたぶんは中でスクロールさせる。
+   行の高さは .warnings の font-size 12px × line-height 1.6。 */
+.board-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  height: calc(12px * 1.6 * 4);
+}
+
+.board-head .warnings {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+
+/* 視点のボタン（訂正タブ）。**警告の件数で位置が動かないよう右へ寄せる**
+   （警告は出たり消えたりするので、左に置くと押す場所が毎回変わる）。
+   ⚠️ **`margin-left: auto` は「認識結果に戻す」と 2 つ並ぶ**が、余白を先に
+   取るのはこちらなので、結果として 2 つが右端に並ぶ。 */
+.board-head > #edit-flip {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* 訂正した内容を捨てるボタン。**押し間違えると作業が消える**ので、盤の近くの
+   ツールバーではなく右上に離し、色で危険を示す。 */
+.danger-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--danger-ink);
+  background: var(--danger-bg);
+  border: 1px solid var(--line-danger);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.danger-btn:hover {
+  color: var(--danger-ink-hover);
+  background: var(--danger-bg-hover);
+  border-color: var(--line-danger-hover);
+}
+
+.danger-btn[hidden] {
+  display: none;
+}
+
+/* 盤面タブ側の警告。件数が増えても盤を押し潰さないよう高さを頭打ちにして送る
+   (全文はデバッグタブに同じものが出ている)。 */
+/* 盤の上段に置く警告リスト。高さは .board-head が固定しているので、ここは
+   はみ出さないことだけ担保する（**独自の max-height を持たせないこと**。
+   .board-head の高さと食い違うと、また件数で下が動く）。 */
+.warnings.is-compact {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.debug-shot-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* 収まらないぶんは折り返す（はみ出すと横スクロールバーが出る）。 */
+  flex-wrap: wrap;
+}
+
+/* 撮った画像のファイル名。押すとフルパスをクリップボードへ(mainscreen.ts)。
+   ボタンだと分かる程度の見た目にとどめる(主役は下の画像なので目立たせない)。
+   `display: flex` は UA の `[hidden] { display: none }` より強いので打ち消す。 */
+.path-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 8px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.path-btn[hidden] {
+  display: none;
+}
+
+.path-btn:hover {
+  color: var(--text);
+  border-color: var(--line-hover);
+}
+
+/* コピーできたことの合図。表示は変えずに色だけ変える(mainscreen.ts の ⚠️ 参照)。 */
+.path-btn.is-copied {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+/* 画像そのものをコピーするボタン。文字は持たない(ラベルは aria-label / title)。 */
+.path-btn.is-icon-only {
+  padding: 3px 6px;
+  font-size: 13px;
+}
+
+.path-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.path-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.overlay-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #9aa6c0;
+  cursor: pointer;
+}
+
+/* 撮った画像そのものは盤を読むのに要らない。認識結果と突き合わせるためのもの。 */
+.thumbnail {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* 認識の重ね表示。画像に「盤面と判定した矩形」と「マス割り」を重ねる枠。
+   ⚠️ .thumbnail に width/height を与えないこと。max-* だけなら要素の箱が
+   画像の描画領域と一致するので、inset:0 の SVG がそのまま重なる。 */
+.shot {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+.shot[hidden] {
+  display: none;
+}
+
+/* 「認識詳細情報」の中では画像を**中央に**置く（見出しの行は左寄せのまま）。
+   画像は縦横比も大きさもキャプチャごとに違うので、左端に貼り付けると
+   折りたたみの中で位置が毎回変わって見える。
+   ⚠️ 重ね表示は .shot の中の絶対配置なので、寄せ方を変えてもずれない。 */
+.debug-shot > .shot {
+  align-self: center;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.shot.no-overlay .overlay {
+  display: none;
+}
+
+/* 盤面と判定した外枠。ここがずれていれば座標の問題、合っていて駒が違えば
+   認識器の問題、と切り分けられる。 */
+.overlay .region {
+  fill: none;
+  stroke: #6ad3ff;
+  stroke-width: 2;
+}
+
+/* マス割り。1マスぶんのずれは外枠だけでは見えないので格子まで描く。 */
+.overlay .cell {
+  fill: none;
+  stroke: rgba(106, 211, 255, 0.35);
+  stroke-width: 1;
+}
+
+.overlay .cell.is-empty {
+  stroke: rgba(154, 166, 192, 0.18);
+}
+
+/* 確信度が低いマス。候補が競っている＝訂正の候補。 */
+.overlay .cell.is-low {
+  fill: rgba(255, 196, 107, 0.28);
+  stroke: #ffc46b;
+}

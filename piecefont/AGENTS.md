@@ -148,7 +148,7 @@ Config.PieceColor + PieceOpacity ──PieceInk──> rgba(…) ──> --shogi
 
 ```
 盤（<shogi-board>）        gyoku / hidari-uma 属性       core/web が駒 1 つずつに当てる
-ikkyoku が自分で描く駒     --piece-features-black/white  style.css が当てる
+ikkyoku が自分で描く駒     --piece-features-black/white  css/*.css が当てる
 ```
 
 - ⚠️ **どちらか片方だけ直すと「盤は玉なのに掴むと王」になる。** しかも

@@ -600,7 +600,7 @@ export function mountFrame(root: HTMLElement): void {
       style.setProperty("--toolbar-height", `${layout.toolbarPx}px`);
     } catch (err) {
       // 寸法が無いとツールバーの高さも 0 のままでエラーが読めないため、
-      // CSS 側で高さを与えるクラスを付ける(style.css の is-layout-error)。
+      // CSS 側で高さを与えるクラスを付ける(css/frame.css の is-layout-error)。
       document.documentElement.classList.add("is-layout-error");
       title.textContent = `枠の寸法を取得できません: ${String(err)}`;
       title.classList.add("is-error");

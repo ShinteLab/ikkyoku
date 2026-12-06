@@ -4,7 +4,7 @@
 // 列の折り畳みとアニメーション・評価値グラフと右の列の別ウィンドウへの切り離し。
 // **先に `_docs/ui/layout.md` を読むこと**（ここの ⚠️ はどれも実際に踏んだもの）。
 //
-// ⚠️ **盤の大きさは式で決まる**（`style.css` の `--board-size`）。ここが書き換えるのは
+// ⚠️ **盤の大きさは式で決まる**（`css/main.css` の `--board-size`）。ここが書き換えるのは
 // CSS 変数（`--eval-graph-h` / `--eval-graph-pad` / `--study-side-min` / `--study-side-max`）と
 // `#panel-study` の class（`is-side-collapsed` / `is-side-detached` / `is-animating`）だけで、
 // 大きさはその式から付いてくる。⚠️ **`is-toprow-empty` は `studytab.ts` の `applyStudyTopRow`** が持つ。
@@ -82,13 +82,13 @@ export function mountStudyLayout(opts: StudyLayoutOptions): StudyLayoutHandle {
   // **その場かぎりの値**（config.json には持たない。視点と同じ扱い）。
   const evalGraphSplit = root.querySelector<HTMLDivElement>("#eval-graph-split")!;
   const evalGraphToggle = root.querySelector<HTMLButtonElement>("#eval-graph-toggle")!;
-  // 既定値は style.css の `--eval-graph-h` と同じにすること（起動直後に
+  // 既定値は css/base.css の `--eval-graph-h` と同じにすること（起動直後に
   // JS が書き込むまでは CSS 側の値が出ているので、食い違うと初回だけ跳ねる）。
   // ⚠️ **この値はグラフの箱の高さそのものではない**（2026-08-14）。
   // `.eval-graph` は**ここから 38px 詰めた高さ**で描くので、見えるグラフは
   // 116px（＝今までと同じ）になる。
   const EVAL_GRAPH_DEFAULT = 154;
-  // 詰めるぶん（38px）。**style.css の `.eval-graph` の calc と同じ値にすること。**
+  // 詰めるぶん（38px）。**css/study-graph.css の `.eval-graph` の calc と同じ値にすること。**
   const EVAL_GRAPH_CHROME = 38;
   // これより低いと折れ線が読めないので、ここが「畳んでいない」ときの下限。
   // ⚠️ **見えるグラフのほうで 48px を確保する**（詰めるぶんを足しておく）。
@@ -396,7 +396,7 @@ export function mountStudyLayout(opts: StudyLayoutOptions): StudyLayoutHandle {
   // ⚠️ **0 は「畳んでいる」。** 評価値グラフの高さと同じで、**真偽値を別に
   // 持たない**（畳んでいるのに幅がある、という食い違いを作らないため）。
   // ドラッグの下限は STUDY_SIDE_MIN なので、**0 になるのは畳んだときだけ**。
-  let studySideW = STUDY_SIDE_MIN; // style.css の --study-side-min と同じ既定
+  let studySideW = STUDY_SIDE_MIN; // css/main.css の --study-side-min と同じ既定
   // 開き直すときの幅。**畳む前の幅に戻す**（既定に戻すと、広げたのが失われる）。
   let studySideOpenW = STUDY_SIDE_MIN;
 

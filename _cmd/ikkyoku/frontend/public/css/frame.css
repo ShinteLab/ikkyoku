@@ -1,0 +1,493 @@
+/* ガイド枠の窓（?window=frame）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* ---- ガイド枠ウィンドウ(?window=frame) -----------------------------------
+   Frameless。上部にツールバー、その下が透過するキャプチャ領域。
+   ツールバーとガイド枠の間・ガイド枠の内側には一切要素を置かない(置いた要素はそのまま写り込む)。
+   ガイド枠の下には、知らせがあるときだけ帯(.frame-footer)が付く(撮る範囲の外。2026-10-07)。
+
+   --guide-border / --toolbar-height はここでは定義しない。Go 側
+   (captureservice.go)が唯一のソースで、frame.ts が起動時に受け取って
+   :root へ流し込む。既定値をここに書くと二重管理が復活し、値がずれたときに
+   「見えている枠」と「実際に撮れる領域」が食い違う。 */
+html.is-frame,
+html.is-frame body,
+html.is-frame #app {
+  background: transparent;
+  /* スクロールバーを出さない。枠の中身は常にウィンドウぴったりに収まる想定で、
+     はみ出すのは何かがおかしいとき。出てしまうとキャプチャ領域の内側に
+     スクロールバーが描かれて写り込む。 */
+  overflow: hidden;
+}
+
+html.is-frame #app {
+  display: flex;
+  flex-direction: column;
+  /* ツールバーから垂れるメニュー(.frame-menu)の位置の基準。 */
+  position: relative;
+}
+
+.frame-toolbar {
+  flex: 0 0 auto;
+  /* Go 側 toolbarHeightPx と一致する高さ。captureRegion がこの高さぶん
+     上端を下げてキャプチャするので、内容で高さが変わらないよう固定する。 */
+  height: var(--toolbar-height, 0px);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+  /* OS のタイトルバーが無いので、ここがウィンドウの移動ハンドルになる。
+     カスタムプロパティは継承するため、ボタン側で no-drag に戻す。 */
+  --wails-draggable: drag;
+}
+
+/* 状態メッセージ欄。普段は空で、ボタン群(左)と ✕(右)の間を埋める役目も兼ねる。
+   ここが伸びることで ✕ が右端に寄る(--wails-draggable は継承したままなので、
+   空いている部分はそのままウィンドウの移動ハンドルになる)。 */
+.frame-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+
+.frame-title.is-error {
+  color: var(--danger);
+}
+
+.frame-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  --wails-draggable: no-drag;
+}
+
+/* ▼ のメニュー。ツールバーの下に垂れる。
+   `.frame-toolbar` の**外**(#app 直下)に置くこと。ツールバーは高さ固定・
+   overflow: hidden なので、中に入れると垂れた部分が切れる。
+
+   ⚠️ 開いているあいだはガイド枠の内側 = キャプチャ領域に重なる。開いたまま撮ると
+   写り込むので、frame.ts 側で「項目を押したら閉じる / Esc・外のクリックで閉じる /
+   撮れたら閉じる」を入れてある。**開けっぱなしを前提にした置き方をしないこと。** */
+.frame-menu {
+  position: absolute;
+  top: var(--toolbar-height, 0px);
+  left: 4px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+  border-top: none;
+  box-shadow: 0 6px 16px var(--shadow-45);
+  /* ツールバーから継承する移動ハンドルの指定は届かないが、念のため明示しておく
+     (メニューをドラッグして枠が動くと、キャプチャ領域が動いたことになる)。 */
+  --wails-draggable: no-drag;
+}
+
+.frame-menu[hidden] {
+  display: none;
+}
+
+/* 区切り線。押すとアプリが消える「終了」を、上の項目と地続きにしないための間。 */
+.frame-menu-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--line);
+}
+
+/* メニューの項目。横幅いっぱい・左寄せで、ボタンらしさは hover まで出さない。 */
+.frame-btn.is-menu {
+  width: 100%;
+  padding: 5px 10px;
+  text-align: left;
+  background: transparent;
+  border-radius: 4px;
+}
+
+.frame-btn {
+  padding: 3px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--surface-2);
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.frame-btn:hover {
+  background: var(--line);
+}
+
+/* アイコンだけのボタン(react-icons)。SVG は width/height="1em"・色は currentColor の
+   まま埋めてあるので、一辺は font-size、色は color にそのまま追従する(icon.ts)。
+   ラベルは aria-label / title が持つ。
+
+   padding は上下左右とも同じ値にする(アイコンが正方形なのでボタンも正方形になる)。
+   左右だけ広げると横長になり、3 つ並んだときに不揃いに見える。 */
+.frame-btn.is-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  font-size: 15px;
+}
+
+/* 追跡中のボタン（2026-09-15）。⚠️ **押せる状態が色で読めること** ——
+   アイコンだけなので、入っているかどうかはこれでしか分からない。 */
+.frame-btn.is-active {
+  color: var(--follow-ink);
+  background: var(--follow-bg);
+}
+
+.frame-btn.is-active:hover {
+  background: var(--follow-bg-hover);
+}
+
+/* 追跡が 1 周するたびに打つ（2026-09-15）。⚠️ **`infinite` にしないこと** ——
+   時計で回る点滅は**ループが死んでも光り続ける**ので、動いている証明にならない
+   （枠の時刻表示を外したのと同じ理由）。打ち直しているのは `frame.ts` で、
+   **来なくなれば光らない**。⚠️ **長さ（1.2s）を変えたら `frame.ts` の `followBeatMs` も
+   揃えること**（光が消えきる前に打ち直さないための下限。短いと 4Hz でチカチカする）。 */
+.frame-btn.is-beat {
+  animation: frame-follow-beat 1.2s ease-in-out 1;
+}
+
+/* フェードイン → フェードアウトの山型（2026-10-05）。始まりと終わりを元の色にしてあるので、
+   続けて打っても色が飛ばず、なめらかに波打つ（赤から始めると「消えたら次が点く」に見えた）。 */
+@keyframes frame-follow-beat {
+  0%,
+  100% {
+    color: var(--follow-ink);
+    background: var(--follow-bg);
+  }
+  50% {
+    color: #fff;
+    background: #ff4d4d;
+  }
+}
+
+/* ⚠️ **動きを嫌う設定を尊重すること**（点滅は目に障る人がいる）。
+   追跡中かどうかは `.is-active` の色が持っているので、光らなくても読める。 */
+@media (prefers-reduced-motion: reduce) {
+  .frame-btn.is-beat {
+    animation: none;
+  }
+}
+
+.frame-btn.is-primary {
+  font-weight: 600;
+  background: #ff4d4d;
+}
+
+.frame-btn.is-primary:hover {
+  background: #ff2d2d;
+}
+
+/* 押すとアプリが終わる項目。押し間違いが取り返しにくいので色で区別する
+   (メニューを開かないと押せない位置にあるのと合わせて二重の歯止め)。 */
+.frame-btn.is-danger {
+  color: var(--frame-danger-ink);
+}
+
+.frame-btn.is-danger:hover {
+  color: #ffffff;
+  background: var(--frame-danger-hover-bg);
+}
+
+.frame-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.capture-guide {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* border-box なので、枠線は要素の内側にちょうど収まる。
+     この枠線の内側が、そのままキャプチャされる領域になる。 */
+  border: var(--guide-border, 0px) solid rgba(255, 64, 64, 0.9);
+  pointer-events: none; /* 透過部分は DOM のヒットテスト対象にしない */
+  /* 撮った画像(.capture-flyout)を内側に重ねるための基準。 */
+  position: relative;
+}
+
+/* 枠の下の帯（2026-10-07。中継の追従の知らせ）。
+   ⚠️ **高さは frame.ts が `style.height` で付ける**（普段は 0）。ここで高さを持たせないこと ——
+   ウィンドウを伸ばすのは Go（SetFrameFooter）で、伸びていないのに帯が高さを持つと
+   ガイド枠が上へ押し上げられ、帯が撮る範囲に入る。
+   ⚠️ **overflow: hidden を外さないこと**（中身が伸びても帯の外へ出さない。測るのは中身の高さ）。 */
+.frame-footer {
+  flex: 0 0 auto;
+  height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.frame-footer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 4px 4px 8px;
+}
+
+/* 状態の行（2026-10-10。追っているあいだずっと出る）。
+   ⚠️ **1 行で切ること** —— 折り返すと文の長さで帯の高さが変わり、周ごとに枠が伸び縮みする。 */
+.frame-footer-status {
+  padding: 2px 0;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.frame-footer-status.is-warn {
+  color: var(--warn);
+}
+
+.frame-footer-status.is-error {
+  color: var(--danger);
+}
+
+.frame-footer-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* display: flex は hidden に勝つ（frontend/src/AGENTS.md の 11）。 */
+.frame-footer-status[hidden],
+.frame-footer-notice[hidden] {
+  display: none;
+}
+
+/* 長い文は 3 行で切る（帯の高さの上限は Go の guide.FooterMaxPx。全文はホバーで出る）。 */
+.frame-footer-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 2px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.frame-footer-notice.is-warn .frame-footer-text {
+  color: var(--warn);
+}
+
+.frame-footer-notice.is-error .frame-footer-text {
+  color: var(--danger);
+}
+
+/* 人に選んでもらう候補（2026-10-09。打った駒が決まらないとき）。文の右、✕ の左に並べる。 */
+.frame-footer-choices {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.frame-footer-choices:empty {
+  display: none;
+}
+
+.frame-footer .frame-btn.is-icon {
+  flex: 0 0 auto;
+  padding: 3px;
+  font-size: 13px;
+  background: transparent;
+}
+
+.frame-footer .frame-btn.is-icon:hover {
+  background: var(--line);
+}
+
+/* 撮れた画像を、撮った位置にそのまま重ねて出し、右下へ縮めながら消す(frame.ts)。
+   border-box なので inset:0 は border の内側 = キャプチャ領域そのもの。撮った画像と
+   1:1 で重なるため、一瞬だけ盤が静止して見える。
+
+   ⚠️ **キャプチャ領域の内側に描く唯一の要素。** 画面の合成結果を撮る以上、再生中に
+   次のキャプチャが走れば縮小画像が写り込む。長さを伸ばすほどその窓が広がるので、
+   0.6s より長くしないこと(frame.ts の flyoutMs と一致させる)。 */
+.capture-flyout {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+}
+
+.capture-flyout.is-playing {
+  display: block;
+  /* 右下隅を固定して縮めるので、そのまま右下へ吸い込まれて見える。 */
+  transform-origin: 100% 100%;
+  animation: capture-flyout 0.6s ease-in forwards;
+}
+
+@keyframes capture-flyout {
+  /* 最初は静止(撮れた瞬間が読み取れる長さ)、そこから縮めて消す。 */
+  0%,
+  25% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.14);
+    opacity: 0;
+  }
+}
+
+/* 動きを抑える設定では縮小をやめ、その場でフェードだけさせる。 */
+@media (prefers-reduced-motion: reduce) {
+  .capture-flyout.is-playing {
+    animation-name: capture-flyout-fade;
+  }
+
+  @keyframes capture-flyout-fade {
+    0%,
+    25% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}
+
+/* 撮ったことを枠の側で知らせるエフェクト(frame.ts の flash)。
+   メイン画面が背面や別モニタにあると「押したのに何も起きていない」ように見えるため。
+
+   ⚠️ 光らせてよいのはツールバーと**ガイド枠の線そのもの**だけ。ガイド枠の内側は
+   キャプチャ領域なので、そこに何か描くと撮った画像に写り込む。border-width は
+   Go 側(guideBorderPx)と一致していないと領域がずれるため、色だけを変える。 */
+@keyframes frame-flash-guide {
+  0% {
+    border-color: #ffffff;
+  }
+  100% {
+    border-color: rgba(255, 64, 64, 0.9);
+  }
+}
+
+.capture-guide.is-flash {
+  animation: frame-flash-guide 0.55s ease-out;
+}
+
+@keyframes frame-flash-toolbar {
+  0% {
+    background: var(--flash-bg);
+    color: var(--flash-ink);
+  }
+  100% {
+    background: var(--bg);
+    color: var(--text);
+  }
+}
+
+.frame-toolbar.is-flash {
+  animation: frame-flash-toolbar 0.55s ease-out;
+}
+
+/* エフェクト中は文字色をツールバーの反転に任せる(灰色のままだと白地で読めない)。 */
+.frame-toolbar.is-flash .frame-title {
+  color: inherit;
+}
+
+/* 撮影の合図が「動き」に依存しないようにする。 */
+@media (prefers-reduced-motion: reduce) {
+  .capture-guide.is-flash,
+  .frame-toolbar.is-flash {
+    animation-duration: 0.01s;
+  }
+}
+
+/* 透明部分をクリックしたときの合図(frame.ts の warnClickBlocked)。
+   後ろの中継を触ったつもりで枠を叩いても、クリックは後ろへ渡らない。無反応だと
+   「効かない画面」に見えるので、枠が受け取ったことを返す。
+
+   ⚠️ **何も動かさない。色だけで知らせる。** 理由が 2 つある:
+
+   - ウィンドウを揺らすと、枠の位置がそのままキャプチャ領域の定義なので、揺れている
+     最中に Alt+S が来ると撮る場所がずれる
+   - 中の要素(ツールバー)を揺らすのも駄目。はみ出したぶんで水平スクロールバーが出て、
+     見た目もばたつく(実際に試して却下した)
+
+   色を変えるだけならレイアウトが 1px も動かず、どちらも起きない。撮影の合図(白)とは
+   警告色(琥珀)で区別する。 */
+@keyframes guide-warn {
+  0%,
+  100% {
+    border-color: rgba(255, 64, 64, 0.9);
+  }
+  50% {
+    border-color: #ffc46b;
+  }
+}
+
+.capture-guide.is-warn {
+  animation: guide-warn 0.22s ease-in-out 2;
+}
+
+@keyframes toolbar-warn {
+  0%,
+  100% {
+    background: var(--bg);
+  }
+  50% {
+    background: var(--warn-flash-bg);
+  }
+}
+
+.frame-toolbar.is-warn {
+  animation: toolbar-warn 0.22s ease-in-out 2;
+}
+
+.frame-toolbar.is-warn .frame-title {
+  color: var(--warn);
+}
+
+/* 寸法の取得に失敗したときだけ、ツールバーにエラーを表示するための高さを与える。
+   この状態ではキャプチャ自体も成立しないので、領域の正しさは問題にならない。 */
+html.is-frame.is-layout-error .frame-toolbar {
+  height: 32px;
+}
+
+/* ---- メイン画面(?window=main) --------------------------------------------
+   アプリ本体。撮った画像・保存先・(将来は)認識結果と設定を置く。
+
+   ⚠️ **この画面も Frameless**(2026-08-12)。OS のタイトルバーを外し、その場所に
+   タブの行(.main-toolbar)を上げてある。**2 段だったものが 1 段になったぶん、
+   解析タブの盤が縦に大きくなる**(--board-size は 100vh から引いて決まる)。 */
+html.is-main,
+html.is-main body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Frameless なのでウィンドウ全体がクライアント領域。**ページごとスクロールさせない**
+   (タイトルバーが無いので、ずれると掴む場所ごと画面外へ出る)。中身のスクロールは
+   パネルの側が受ける。 */
+html.is-main,
+html.is-main body,
+html.is-main #app {
+  overflow: hidden;
+}

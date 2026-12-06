@@ -410,7 +410,7 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
     return zone;
   });
   // 投了（2026-10-09）。**駒台の外側の縁、手番のマークの横の角**（奥の駒台なら上、
-  // 手前の駒台なら下。置き場所は style.css の `.resign-btn` と `_docs/ui/layout.md` の「投了のボタン」）。
+  // 手前の駒台なら下。置き場所は css/board.css の `.resign-btn` と `_docs/ui/layout.md` の「投了のボタン」）。
   //
   // **投了すると終局になり、投了の行の右クリックから棋譜タブに登録できる。** 対局の
   // 途中で誤って登録する事故を防ぐため、登録の口は投了の行にしか無い（`movelist.ts`）。

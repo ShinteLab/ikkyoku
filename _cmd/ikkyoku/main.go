@@ -636,7 +636,7 @@ func newFrameWindow(app *application.App, st guide.Window) *application.WebviewW
 // ⚠️ **メイン画面も Frameless**(2026-08-12)。OS のタイトルバーを外し、**その場所に
 // タブの行を上げてある**(mainscreen.ts の `.main-toolbar`)。狙いは**縦の領域**で、
 // 「タイトルバー + タブの行」で 2 段使っていたところが 1 段になる。解析タブの盤は
-// `100vh` から引いて決まる(style.css の `--board-size`)ので、**そのぶん盤が大きくなる**。
+// `100vh` から引いて決まる(css/main.css の `--board-size`)ので、**そのぶん盤が大きくなる**。
 //
 // 引き換えに OS が面倒を見ていたものを自前で持つ:
 //

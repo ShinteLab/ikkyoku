@@ -1,0 +1,180 @@
+/* 入力タブ（タイル・新しく対局・棋譜を読み込むのダイアログ）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* ファイル（棋譜・画像）を運んでいるあいだの「ここに落とせる」（2026-11-15）。
+   `file-drop-target-active` は Wails のランタイムが `data-file-drop-target` の要素に付け外しする。
+   ⚠️ **枠線ではなく outline で出す**（border を変えると群の寸法が動き、下の欄が押し下げられる）。 */
+.file-drop.file-drop-target-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  background: rgb(var(--accent-rgb) / 0.08);
+}
+
+/* ---- 入力タブの入口のタイル（2026-12-06）-------------------------------------
+   **大きなタイルで何をするかを選び、その先へ移る**（撮る・画像・対局・詰将棋）。
+   「棋譜を読み込む」はタイルにせず、この下に群のまま置いてある（カードを積んで選ぶ口なので）。
+   ⚠️ **タイルの中に操作の説明を書かない**（説明はホバーの吹き出し。印の「?」は右上の角）。
+
+   **窓の大きさに合わせて伸びる**（2026-12-06。FHD に広げると 168px のタイルが左に寄って右が空いていた）。
+   ⚠️ **列は auto-fit**（auto-fill だと空の列が残って右が空く。auto-fit は空の列を畳んでタイルを伸ばす）。
+   高さ・アイコン・題は clamp で窓に合わせる（小さい窓では今までの大きさ、広げると大きく）。 */
+.input-tiles {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: clamp(12px, 1.2vw, 20px);
+}
+
+.input-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 1.6vh, 20px);
+  min-height: clamp(132px, 26vh, 300px);
+  padding: 18px 12px 16px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+/* ⚠️ **押せるものなので指のカーソル**（[data-hint] の help を上書きする）。 */
+.input-tile[data-hint] {
+  cursor: pointer;
+}
+
+.input-tile:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.input-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.input-tile:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.input-tile-icon {
+  display: flex;
+  font-size: clamp(36px, 4.2vw, 84px);
+  color: var(--text-dim);
+}
+
+.input-tile:hover:not(:disabled) .input-tile-icon {
+  color: var(--accent);
+}
+
+.input-tile-title {
+  font-size: clamp(14px, 1.15vw, 21px);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* 説明の印は右上の角へ（縦に並べると題の下にもう 1 段できる）。 */
+.input-tile > .hint-mark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  margin: 0;
+}
+
+/* タイルの結果の 1 行。⚠️ **初めは空で、空のあいだは畳む**（操作の案内をここに書かない）。 */
+#status:empty {
+  display: none;
+}
+
+/* 新しく対局を始めるダイアログ（2026-12-06。入力タブのタイル）。枠は .library-modal をそのまま使う。 */
+.newgame-modal {
+  width: min(420px, calc(100vw - 48px));
+}
+
+/* ダイアログの中の選択（2026-12-06。手合割・対局の相手のエンジン・考える秒数）。
+   **設定タブ・解析の秒数と同じ見た目に揃える** —— 素のままだと白い箱と白い一覧が
+   暗い地に浮く（一覧の色は select の字と地を引き継ぐ）。 */
+.library-modal select {
+  padding: 5px 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.library-modal select:focus {
+  outline: none;
+  border-color: var(--info);
+}
+
+.newgame-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.newgame-modal .library-modal-foot {
+  gap: 8px;
+}
+
+/* 「訂正タブで調整」は行き先が違う（訂正タブ）ので、右の 2 つから離して左端に置く。 */
+.newgame-edit {
+  margin-right: auto;
+}
+
+/* タイルの下の棋譜のカード（2026-12-06。それまでは「棋譜を読み込む」の群の中）。 */
+.input-cards {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 棋譜を読み込むダイアログの「貼り付け」「ファイルを開く…」の行（欄の上）。 */
+.kifu-dialog-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 棋譜を読み込むダイアログ（2026-11-18 の手入力のダイアログ。2026-12-06 から入力タブのタイル）。
+   枠は棋譜タブの詳細のモーダル（.library-modal）をそのまま使い、棋譜を貼れる幅だけ広げる。 */
+.kifu-manual {
+  width: min(640px, calc(100vw - 48px));
+}
+
+.kifu-manual .library-modal-foot {
+  gap: 8px;
+}
+
+/* 打ち込む欄（URL・棋譜 ID・KIF・CSA）。
+   高さに上限を付けて、長い棋譜を貼っても下のボタンがダイアログの外へ押し出されないようにする
+   （溢れたぶんは中でスクロールさせる）。 */
+.kifu-text {
+  flex: 0 1 auto;
+  min-height: 160px;
+  max-height: 360px;
+  padding: 6px 8px;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  resize: vertical;
+  overflow: auto;
+  white-space: pre;
+}
+
+.kifu-text:focus {
+  outline: none;
+  border-color: var(--info);
+}

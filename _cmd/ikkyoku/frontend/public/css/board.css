@@ -1,0 +1,1042 @@
+/* 盤と駒台（訂正・解析で共通の部品・認識詳細情報・SFEN・盤に重ねるグリッド・ドラッグ）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* 訂正データの送信。**確定してから出る行**なので、訂正中は場所を取らない。 */
+.train-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.train-row[hidden] {
+  display: none;
+}
+
+.note.is-error {
+  color: var(--danger);
+}
+
+/* 送る前に知らせる妥協点。エラーではないので赤にはしない。 */
+.note.is-caution {
+  color: var(--warn);
+}
+
+/* ⚠️ **両方付いたら赤を勝たせる**（詳細度が同じなので順番で決まる）。
+   手順の行（.note.is-caution）は再読み込みの失敗も出すので、
+   これが無いと**エラーが橙色**になり、注意書きと見分けが付かない。 */
+.note.is-caution.is-error {
+  color: var(--danger);
+}
+
+/* 目線の行（2026-08-18）。**盤のすぐ下に 1 つだけ。**
+   ⚠️ **手番の行（.edit-meta）に戻さないこと** —— 別の事実なのに、同じ見た目の
+   ボタンが隣り合うと同じものの選択肢に見える。中身は editor.ts が入れる。
+   ⚠️ **「手合割か」のチェックもここに並べない**（2026-09-12 に一度置いて外した。
+   あれは「足りない駒」の枠の意味を変えるので `.missing-zone` の中）。 */
+.edit-view-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* 認識詳細情報(旧デバッグタブ)。**訂正タブの盤の下・「この局面を解析する」の上**に
+   **既定で閉じて**置く（2026-08-18 に盤の上から移した）。
+   ⚠️ **盤より上へ戻さないこと** —— 開くと盤が下へ押されて、見たいときに盤が
+   視界から消える。下なら盤は動かず、下に伸びるだけ。
+   ⚠️ **幅は「撮った画像 + 盤」の全体**（盤の左の列に押し込まない）。中身は
+   横に長い行と等倍のサムネイルなので、半分の幅では折り返しだらけになる。
+   ⚠️ 中は「撮った画像 → 認識の情報」の順（最初に見るのは撮れているかどうか）。 */
+.debug-details {
+  flex: 0 0 auto;
+  min-width: 0;
+  border: 1px solid var(--surface-2);
+  border-radius: 6px;
+}
+
+.debug-details > summary {
+  position: relative;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.debug-details > summary:hover {
+  color: var(--text);
+}
+
+.debug-details[open] > summary {
+  border-bottom: 1px solid var(--surface-2);
+}
+
+/* 警告・エラーは畳んでいるあいだ見えないので、見出しに点を出して
+   「開くべきものがある」ことだけ伝える(開けば消える)。**勝手には開かない。** */
+.debug-details > summary.has-warn::after,
+.debug-details > summary.has-error::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.debug-details > summary.has-error::after {
+  background: var(--danger);
+}
+
+.debug-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+
+.debug-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.debug-shot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  border-top: 1px solid var(--surface-2);
+  padding-top: 8px;
+}
+
+.ghost-btn {
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ghost-btn:hover {
+  background: var(--line);
+}
+
+.ghost-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 行の中に混ぜる小さいボタン（見出しの隣に置く切り替えなど）。
+   **主役ではない**ので、普通の ghost-btn より一回り小さくする。 */
+.ghost-btn.is-tiny {
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+
+/* 認識器(suteme の学習データ)の読み込み状況。データを育てながら使うので、
+   「今どれを読んでいるか」が常に見えているほうがよい。 */
+.recognizer {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.recognizer.is-error {
+  color: var(--danger);
+}
+
+/* 盤の縁の判定データが無い状態。認識は動くので赤にはしないが、
+   盤の位置が 1マス滑っても信頼度 100% で通るので黙って落とさない。 */
+.recognizer.is-warn {
+  color: var(--warn);
+}
+
+.status {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2b);
+  word-break: break-all;
+}
+
+.status.is-error {
+  color: var(--danger);
+}
+
+.status.is-warn {
+  color: var(--warn);
+}
+
+/* 盤面。この画面の主役。SFEN から <shogi-board>(core/web)が SVG で描く。 */
+/* 盤とその左の撮った画像を横に並べる行。
+   ⚠️ **縮ませないこと**(`flex: 1 0 auto`)。盤(.board-with-hands)は `flex: 0 0 auto` で
+   縮まないので、この箱だけが縮むと `align-items: center` のせいで**上下へはみ出し、
+   上の行(「認識詳細情報」の折りたたみ)に盤が重なる**。実際に踏んだ:
+   折りたたみを開くと訂正盤面がその上に乗った。はみ出すぶんは #panel-edit が
+   スクロールして受ける。 */
+.board-area {
+  flex: 1 0 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* 訂正中に盤の左へ出す「撮った画像」。訂正は原本を見ながら 1 マスずつ直す作業なので、
+   原本がデバッグタブの向こう側にあると成立しない。**盤は 560px より大きくならない**
+   ので、ここに置いても盤は狭くならない(左の余白はもともと遊んでいる)。
+
+   ⚠️ **幅は画像の大きさに依存させないこと**(幅を明示する)。画像は data URL の
+   非同期読み込みなので、中身で幅が決まると**読み込み完了の瞬間に盤が横へ動き**、
+   訂正グリッドだけが元の位置に取り残される(layoutGrid はそのとき呼ばれない)。
+   縮むのはこちらだけ(盤は flex: 0 0 auto)なので、狭いウィンドウでも盤は欠けない。 */
+.capture-ref {
+  flex: 0 1 auto;
+  width: min(46%, 480px);
+  min-width: 0;
+  align-self: stretch;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.capture-ref[hidden] {
+  display: none;
+}
+
+/* 見出しと「画像全体 / 盤だけ」の切り替え。**高さを食わないこと**（盤の左の列は
+   もともと遊んでいる幅であって、高さは盤と同じしか無い）。 */
+.capture-ref-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+/* 撮った画像・盤だと判定した矩形・マス割りを 1 枚にまとめた SVG（mainscreen.ts の
+   renderCaptureRef）。
+
+   ⚠️ **画像の大きさで箱を決めさせないこと**（幅は .capture-ref が持つ）。
+   中身で幅が決まると、**読み込み完了の瞬間に盤が横へ動き**、訂正グリッドだけが
+   元の位置に取り残される（layoutGrid はそのとき呼ばれない）。
+
+   preserveAspectRatio="xMidYMid meet" なので、箱より縦横比が違っても歪まず
+   中央に収まる。余った余地は透明のままで、枠線も背景も付けない
+   （付けると画像の無い余白に枠が付いて、どこまでが画像か分からなくなる）。 */
+.capture-ref-svg {
+  display: block;
+  /* ⚠️ **伸ばさないこと**（`flex: 0 1 auto`）。viewBox から縦横比が決まるので、
+     height: auto に任せれば画像の形のまま。溢れるぶんだけ max-height が縮める
+     （preserveAspectRatio="xMidYMid meet" なので歪まず中央に収まる）。 */
+  flex: 0 1 auto;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  min-height: 0;
+}
+
+/* 参照画像に重ねる矩形とマス割り。**「認識詳細情報」の .overlay と同じものを
+   描いている**（mainscreen.ts の paintRecognition）が、こちらは**訂正しながら
+   ずっと見るもの**なので薄くする。⚠️ 外枠だけは薄くしないこと —— これが
+   「盤をどこだと思ったか」そのもので、確かめるために出している。 */
+.capture-ref-marks .region {
+  fill: none;
+  stroke: #6ad3ff;
+  stroke-width: 2;
+}
+
+.capture-ref-marks .cell {
+  fill: none;
+  stroke: rgba(106, 211, 255, 0.22);
+  stroke-width: 1;
+}
+
+.capture-ref-marks .cell.is-empty {
+  stroke: rgba(154, 166, 192, 0.12);
+}
+
+/* 確信度が低いマス。**駒を直す手がかりなので、ここでは残す**（訂正中に
+   「どこを疑えばいいか」が分かる）。塗りは原本が読める濃さまで落とす。 */
+.capture-ref-marks .cell.is-low {
+  fill: rgba(255, 196, 107, 0.18);
+  stroke: #ffc46b;
+}
+
+/* 訂正タブ・解析タブとも盤の脇に駒台を置くので .board-with-hands が
+   .board-area の子になる。**縮ませないこと** —— .board-stage の幅は
+   盤の SVG とぴったり同じ前提で、縮むと盤の絵が箱の中で中央寄せになり余白ができる。 */
+.board-area > .board-with-hands,
+.board-area > .board-stage {
+  flex: 0 0 auto;
+}
+
+/* ⚠️ 盤の大きさは**幅でしか決まらない**。<shogi-board> の SVG は
+   `max-width: 100%; height: auto` なので、host に高さを与えても SVG は追従しない。
+   SVG 自体は正方形(viewBox が `0 0 size size`)なので、幅を「ウィンドウ高さから
+   ツールバーと SFEN 行を引いたぶん」で頭打ちにすれば、縦にはみ出さずに最大化できる。
+
+   ⚠️ **560px より大きくはならない。** SVG の width 属性が固有サイズ(core/web の
+   `CELL*9 + MARGIN*2` = 560)で、指定されているのは `max-width` だけなので、
+   host を広げても縮まないだけで伸びはしない。これ以上大きくするには core/web 側の
+   svg に `width: 100%` が要る(= 他の利用側にも効く変更)なので、ここではやらない。 */
+/* 盤と駒台の配置。**後手の駒台は盤の左上、先手の駒台は右下**(実際の将棋盤と同じ)。
+   盤を 2 行ぶんまたがせ、左列の上段に後手・右列の下段に先手を置くだけで、
+   高さの計算をせずにこの並びになる。駒台は訂正中だけ出る(スロットごと hidden)。 */
+.board-with-hands {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  grid-template-rows: auto auto;
+  gap: 6px;
+  align-items: start;
+  justify-content: center;
+  /* ⚠️ **盤の絵は箱いっぱいではない。** <shogi-board> の SVG には筋・段を書く余白
+     （core/web の MARGIN=28 / size=560 なので上下左右 5% ずつ）が含まれるので、
+     **箱の上端と、目に見える盤の上端は 5% ずれている**。駒台をこのぶん内側へ
+     寄せて、**後手の駒台の上端＝盤の上端・先手の駒台の下端＝盤の下端**にする。
+     ⚠️ **勝率バーが同じ理由で左右を 5% 詰めている**（.winrate-row）。
+     **core/web の MARGIN が変わったら両方直すこと。** */
+  --board-margin: calc(var(--board-size) * 0.05);
+  /* ⚠️ **文字の選択を止めること**（2026-08-29）。訂正は**同じところを何度も
+     クリックする**面（「足りない駒」を掴んで盤へ連続で置く・右クリックでマスを
+     回す）なので、そのままだと**盤や駒台の周りが選択状態になって青く反転し**、
+     どこを触っているのか読めなくなる。マスにも駒にも読ませたい文字は無い。
+     ⚠️ **選ばせたい文字（SFEN）だけ user-select: text で戻してある。** */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-with-hands > .board-stage {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+/* 駒台は**盤の高さの半分ぶん**を使う(1 行が盤の半分になる)。
+   駒を枚数ぶん並べるので、狭いとすぐ溢れる。
+
+   ⚠️ **上端は盤の絵の上端に合わせる**（--board-margin。上の ⚠️）。
+   箱の上端に合わせると、盤の絵より 5% 高いところから始まる。 */
+#hand-white-slot,
+#study-hand-white-slot {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  align-self: stretch;
+  margin-top: var(--board-margin);
+}
+
+/* 解析タブの駒台は正方形で高さを使い切らないので、**盤の外側の角に寄せる**
+   (後手は盤の上端、先手は盤の下端)。伸ばすと正方形でなくなる。
+   ⚠️ **行が 1 つずれているのは、解析タブだけ盤の上に勝率バーが載るから**
+   (1 行目がバー、2〜3 行目が盤)。 */
+#study-hand-white-slot {
+  grid-row: 2;
+  align-self: start;
+}
+
+/* 解析タブは**盤の真上に勝率バー**が入るので 3 行になる（1 行目がバー）。
+   ⚠️ **バーを盤と同じ列に入れるのが要点** —— 盤の外に置くと、右の手順リストの
+   ぶん盤が左に寄っているので**盤と左右がずれる**。
+   ⚠️ **4 行目は SFEN**（2026-08-14。盤の下）。**盤は小さくしていない** ——
+   評価値グラフの箱を詰めたぶんの空きに収まる高さ（1 行）に抑えてある。 */
+#study-board-with-hands {
+  grid-template-rows: auto auto auto auto;
+  /* ⚠️ **解析タブはパネルの余白を外してある**（#panel-study の padding: 0）ので、
+     盤だけがここで窓の左端から離れる。**この 8px は --board-size の横の定数
+     （86px）に入っている。** */
+  margin-left: 8px;
+}
+
+#study-board-with-hands > .board-stage {
+  grid-row: 2 / span 2;
+}
+
+/* 足りない駒は先手の駒台の**上**（後手の駒台と左右対称）。縦 1 列に 8 種を
+   並べるので、こちらも盤の半分の高さを使う。
+   ⚠️ **後手の駒台と同じく、上端は盤の絵の上端に合わせる**（左右対称なので、
+   片方だけ寄せると揃わない）。 */
+#missing-slot {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: stretch;
+  margin-top: var(--board-margin);
+}
+
+/* ⚠️ **下端は盤の絵の下端に合わせる**（--board-margin）。 */
+#hand-black-slot {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: stretch;
+  margin-bottom: var(--board-margin);
+}
+
+/* 解析タブには「足りない駒」が無い(未決が残った局面はこのタブに来ない)ので、
+   先手の駒台は右列の下段だけを使い、**盤の下端に寄せる**。
+   ⚠️ **合わせる先は箱の下端ではなく盤の絵の下端**（--board-margin。上の ⚠️）。 */
+#study-hand-black-slot {
+  grid-column: 3;
+  grid-row: 3;
+  align-self: end;
+  margin-bottom: var(--board-margin);
+}
+
+/* ---- 視点（手前が後手）--------------------------------------------------
+   **表示だけの反転**（2026-08-13）。局面には一切効かない —— 盤の絵は
+   <shogi-board> の `flip` 属性が、重ねるグリッドの読み替えは editor.ts /
+   study.ts の applyFlip が持ち、ここが持つのは**駒台の置き場所と駒の向き**だけ。
+
+   ⚠️ **入れ替わるのは「先手/後手」ではなく「奥/手前」。** 駒台は
+   「遠い側が左上・近い側が右下」という置き方（＝実際の将棋盤）を保ったまま、
+   **中身の先後だけが入れ替わる**。「足りない駒」(#missing-slot) は近い側の上に
+   居るという関係が変わらないので、そのまま動かさない。
+
+   ⚠️ **`--board-margin` の付け替えを落とさないこと。** 盤の絵は箱いっぱいでは
+   ないので、寄せる向き（上端/下端）も一緒に入れ替わる。 */
+#board-with-hands.is-flipped > #hand-white-slot {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: auto;
+  margin-top: 0;
+  margin-bottom: var(--board-margin);
+}
+
+#board-with-hands.is-flipped > #hand-black-slot {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  margin-top: var(--board-margin);
+  margin-bottom: 0;
+}
+
+#study-board-with-hands.is-flipped > #study-hand-white-slot {
+  grid-column: 3;
+  grid-row: 3;
+  justify-self: auto;
+  align-self: end;
+  margin-top: 0;
+  margin-bottom: var(--board-margin);
+}
+
+#study-board-with-hands.is-flipped > #study-hand-black-slot {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: end;
+  align-self: start;
+  margin-top: var(--board-margin);
+  margin-bottom: 0;
+}
+
+/* 駒台の駒の向き。**回っているのは「後手」ではなく「奥の側」**なので、
+   反転すると回る側も入れ替わる（盤の駒も core/web が同じように打ち消している）。
+   ⚠️ **枚数バッジは常に読める向きに戻すこと**（駒と逆に回す）。 */
+.board-with-hands.is-flipped .stock-chip {
+  transform: rotate(180deg);
+}
+
+.board-with-hands.is-flipped .stock-chip.is-white {
+  transform: none;
+}
+
+.board-with-hands.is-flipped .stock-chip .stock-count {
+  transform: rotate(180deg);
+}
+
+.board-with-hands.is-flipped .stock-chip.is-white .stock-count {
+  transform: none;
+}
+
+/* ⚠️ **勝率バーは反転しない**（左が後手・右が先手のまま）。あれは盤ではなく
+   横棒なので、上下の視点とは対応が無い。反転させると「エンジンが間違えている」
+   としか読めない壊れ方になる（画面からは区別が付かない）。 */
+
+/* ---- 手番のマーク（2026-08-13）------------------------------------------
+   ▲=先手 / △=後手。**駒台の外側の縁に絶対配置**する。
+
+   ⚠️ **絶対配置なのが要点。** 流れの中に置くと、解析タブでは駒台
+   （盤の 0.2 倍・4:5）の駒が見える行が減り、訂正タブでは盤の高さに効く。
+   **高さを 1px も食わない**ので、盤の大きさの式（--board-size）にも無関係。
+
+   ⚠️ **常に両側にあり、手番側だけが光る。** 手番側にだけ出すと、1 手ごとに
+   出たり消えたりして駒台の中身が動く（連続モードでは毎手そうなる）。
+
+   ⚠️ **どちらも光っていない＝手番が未決**（訂正タブだけで起きる。設計原則5）。
+   先手に倒さないこと。理由はツールチップに出す。
+
+   ⚠️ **回さないこと。** 駒（.stock-chip）は視点で 180 度回るが、これは
+   記号なので回すと読めなくなる。 */
+.turn-mark {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 13px;
+  line-height: 17px;
+  text-align: center;
+  color: var(--text-turn);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+/* 今の手番。**盤の駒と同じ系統の色**にして、光っている側が手前か奥かに
+   関わらず「そちらが指す番」と読めるようにする。 */
+.turn-mark.is-active {
+  /* ⚠️ **`--shogi-piece-color` を当てないこと**（2026-08-16）。色を揃えたく
+     なるが、**これは駒ではなく手番の印**なので、駒の字を薄くする設定に
+     つられて薄くなると**今どちらの番かが読めなくなる。** */
+  color: #1a1a1a;
+  background: #ffd479;
+  border-color: #b8862b;
+  box-shadow: 0 0 8px rgba(255, 212, 121, 0.55);
+}
+
+/* 置く縁は**駒台が盤のどちら側にあるか**で決まる（先後ではない）。
+   奥の駒台なら上、手前の駒台なら下 —— どちらも盤の外側なので、
+   盤にも駒にも重ならない（--board-margin ぶんの空きに収まる）。
+   ⚠️ **視点を反転すると奥/手前が入れ替わるので、縁も入れ替える。** */
+#hand-white-slot .turn-mark,
+#study-hand-white-slot .turn-mark {
+  top: -20px;
+}
+
+#hand-black-slot .turn-mark,
+#study-hand-black-slot .turn-mark {
+  bottom: -20px;
+}
+
+.is-flipped #hand-white-slot .turn-mark,
+.is-flipped #study-hand-white-slot .turn-mark {
+  top: auto;
+  bottom: -20px;
+}
+
+.is-flipped #hand-black-slot .turn-mark,
+.is-flipped #study-hand-black-slot .turn-mark {
+  bottom: auto;
+  top: -20px;
+}
+
+/* 投了（解析タブ。2026-10-09）。**駒台の外側の縁、手番のマークの横の角**
+   （奥の駒台なら上、手前の駒台なら下。盤から遠い側の角）。
+   ⚠️ **駒台の中にも、盤の真ん中寄りにも戻さないこと**（2 度置いて外した）。駒台の中は
+   駒を取ろうとして押し、盤の真ん中寄りは視点のボタンと間違えて押す。外側の縁は誰も押さない。
+   ⚠️ **手番のマークと同じく絶対配置**（高さを食わない＝盤が小さくならない。視点を反転すると
+   駒台ごと動くので、縁と角も入れ替える）。高さと縁からの距離もマークに揃える。
+   ⚠️ **押せるのは手番の側だけ**（`disabled`。出したり消したりしない —— 手番のマークと同じ）。 */
+.resign-btn {
+  position: absolute;
+  z-index: 1;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-2c);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.resign-btn:hover:not(:disabled) {
+  color: var(--danger-ink);
+  border-color: var(--danger-line);
+}
+
+.resign-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+#study-hand-white-slot .resign-btn {
+  top: -20px;
+  left: 0;
+}
+
+#study-hand-black-slot .resign-btn {
+  bottom: -20px;
+  right: 0;
+}
+
+.is-flipped #study-hand-white-slot .resign-btn {
+  top: auto;
+  bottom: -20px;
+  left: auto;
+  right: 0;
+}
+
+.is-flipped #study-hand-black-slot .resign-btn {
+  bottom: auto;
+  top: -20px;
+  right: auto;
+  left: 0;
+}
+
+/* 先手側のスロットには「足りない駒」と駒台が縦に積まれる(足りない駒が上)。
+   駒台が残りの高さを取る。 */
+.hand-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hand-slot > .hand-zone {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.hand-slot[hidden] {
+  display: none;
+}
+
+
+/* .board-stage は盤とぴったり同じ大きさの箱。訂正 UI の 9x9 グリッドをここに重ねる。
+   **盤の固有サイズ(--board-max)で頭打ちにすること。** SVG はそれ以上大きくならないので、
+   箱だけが広がるとグリッドが盤からずれ、1 マス違うところを編集してしまう。
+
+   ⚠️ 幅に % を使わないこと。grid の auto トラックの中では % が中身の大きさに
+   依存して決まらなくなり、箱が潰れる。
+
+   高さは指定しない(中の SVG がそのまま押し広げる)。**箱の大きさを当てにしない**
+   のが要点で、訂正 UI のグリッドは SVG の実寸を測って重ねている(editor.ts)。
+   以前は箱に対する割合(inset: 5%)で重ねていたため、ウィンドウの高さを変えると
+   駒の見た目とクリック領域がずれた。 */
+.board-stage {
+  position: relative;
+  width: var(--board-size);
+  max-width: 100%;
+  line-height: 0;
+}
+
+.board-stage[hidden] {
+  display: none;
+}
+
+.board-area shogi-board {
+  width: 100%;
+}
+
+/* `hidden` 属性を効かせるために必要。<shogi-board> は Shadow DOM 内で
+   `:host { display: inline-block }` を指定しており、これが hidden の既定スタイル
+   (UA の display:none)に勝ってしまう。外側のドキュメント側スタイルは :host より
+   強いので、ここで打ち消す。 */
+.board-area shogi-board[hidden] {
+  display: none;
+}
+
+.board-placeholder {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.board-placeholder.is-error {
+  color: var(--danger);
+}
+
+.sfen-row,
+.hand-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+/* `display: flex` は UA の `[hidden] { display: none }` より強いので、
+   打ち消さないと駒台が空のまま見出しだけ出てしまう。 */
+.hand-row[hidden] {
+  display: none;
+}
+
+.field-label {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.sfen {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-2b);
+  word-break: break-all;
+}
+
+/* SFEN の後ろの「（解析へは反転して送信）」（2026-08-18）。
+   ⚠️ **行を増やさないこと** —— 後手目線のときだけ行が増えると、出たり消えたり
+   するたびに下のボタンが上下にずれて押しづらい。**縮ませない**（SFEN が長いと
+   こちらが潰れる）。 */
+#sfen-note {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.hand {
+  font-size: 13px;
+  color: var(--text-2b);
+}
+
+/* 解析タブの SFEN。**盤の下**（2026-08-14。手順の列から戻した）。
+   「今どの局面を見ているか」の値なので、盤のすぐ下にあるほうが結び付く。
+
+   ⚠️ **盤は小さくしない。** 収める先は**評価値グラフの箱を 38px 詰めたぶんの
+   空き**で、`.board-area` は `align-items: center` なのでそこは元から遊んでいる。
+   ⚠️ **そのため 1 行に収めること**（この行 + グリッドの gap 6px で 23px ほど）。
+   折り返させたり `border` や `padding` を足したりすると、**空きを食い潰した
+   ぶんだけ盤が押し出される**。溢れたぶんは省略して `title` に出す
+   （`mainscreen.ts` が SFEN そのものを `title` に入れている）。
+
+   ⚠️ **盤と同じグリッドの列（2 列目・4 行目）に入れること** —— `.board-area` の
+   直下に置くと、右の列のぶん盤が左に寄っているので**盤と左右がずれる**
+   （勝率バーと同じ話）。 */
+.study-sfen-row {
+  grid-column: 2;
+  grid-row: 4;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  /* 盤の絵は箱いっぱいではないので、左右を 5% 詰めて盤の格子と揃える
+     （勝率バーと同じ。core/web の MARGIN が変わったら両方直すこと）。 */
+  padding: 0 5%;
+  /* ⚠️ **幅を盤に固定すること**（`.board-stage` と同じ値）。grid の `auto` の
+     列なので、**指定しないと SFEN の長さで列が広がって盤ごと押し出される**
+     （1 行に切っている＝折り返さないので、max-content が数百 px になる）。 */
+  width: var(--board-size);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.study-sfen-row[hidden] {
+  display: none;
+}
+
+.study-sfen-row .sfen {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* ⚠️ **1 行に収める。** 折り返すと盤が下へ押し出される。 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.45;
+  /* 切れていても、選んでコピーすれば全部入る。 */
+  user-select: text;
+}
+
+.note {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* 検出の信頼度が低いとき。盤が映っていない画面を撮った疑いを色で出す。 */
+.note.is-low {
+  color: var(--warn);
+}
+
+/* 局面として成立していない点。「ここが怪しい」の提示にそのまま使える。 */
+.warnings {
+  flex: 0 0 auto;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--warn);
+}
+
+/* ---- 訂正 UI(editor.ts) --------------------------------------------------
+   盤の描画は <shogi-board> のまま。当たり判定だけを透明なグリッドで上に重ねる。
+   **座標は px で持たずパーセントで置く**ので、盤の表示サイズが変わっても付いてくる
+   (外周 --board-inset を除いた内側を 9 等分するだけ)。 */
+.edit-grid {
+  /* 位置と大きさは editor.ts が SVG の実寸から px で入れる。
+     **ここで inset や % を指定しないこと**(箱と SVG がずれた瞬間に、
+     駒の見た目とクリック領域が食い違う)。 */
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
+  /* 訂正モードでないときは盤を素通しにする(選択やホバーの邪魔をしない)。 */
+  pointer-events: none;
+}
+
+.edit-grid.is-active {
+  pointer-events: auto;
+}
+
+.edit-cell {
+  border: 1px solid transparent;
+  border-radius: 2px;
+  /* ドラッグは pointer events で自前に持っている（editor.ts）。盤はスクロール
+     しないので、掴んでいる最中にブラウザのジェスチャへ持っていかれないよう塞ぐ。
+     ⚠️ **駒台（.stock-chip）には付けないこと** —— あちらは中がスクロールする。 */
+  touch-action: none;
+}
+
+.edit-grid.is-active .edit-cell:not(.is-empty) {
+  cursor: grab;
+}
+
+.edit-grid.is-active .edit-cell:hover {
+  border-color: rgb(var(--accent-rgb) / 0.9);
+  background: rgb(var(--accent-rgb) / 0.12);
+}
+
+.edit-cell.is-over {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.28);
+}
+
+.edit-cell.is-dragging {
+  opacity: 0.4;
+}
+
+/* 追跡中の札（2026-09-15。枠のツールバー）。⚠️ **中継に重ねて常時見えるもの**
+   なので、**赤い丸 + 短い文**だけにする（撮る/合わせるの邪魔をしない）。
+   ⚠️ **`.frame-title` とは別** —— あちらは撮影の一時的な文。 */
+.frame-follow {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 46%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.frame-follow[hidden] {
+  display: none;
+}
+
+/* 掴んだ駒の絵。透明なマスをそのまま掴むと何も見えないので、駒文字を描いた
+   要素を作ってカーソルに追従させる（位置は editor.ts が left/top に入れる）。
+
+   ⚠️ **pointer-events: none を外さないこと。** 落とし先は elementFromPoint で
+   引いており、これが無いと**自分自身を拾ってどこにも落とせなくなる**。
+   ⚠️ 初期位置を画面外にしてあるのは、掴んだ瞬間に左上へ一瞬出ないため。 */
+.drag-ghost {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  z-index: 60;
+  pointer-events: none;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--shogi-font, "ShogiSFEN"), serif;
+  /* 王/玉・馬/左馬（2026-08-16）。**掴んだ駒は王にも馬にもなりうる**
+     （盤から掴むので `K`/`k`/`+B`/`+b` がそのまま出る）ので、盤と揃える。
+     ⚠️ **値は Go 側が組み立てたもの**（mainscreen.ts の applyPieceStyle）。 */
+  font-feature-settings: var(--piece-features-black, normal);
+  font-size: 34px;
+  color: var(--shogi-piece-color, #1a1a1a);
+  background: #f3c877;
+  border: 1px solid #5a3b1a;
+  border-radius: 3px;
+}
+
+.drag-ghost.is-white {
+  /* ⚠️ **先後で別の値を当てること。** `K` と `k` はフォント上で同じグリフなので、
+     まとめて当てると「後手だけ玉」が作れない。 */
+  font-feature-settings: var(--piece-features-white, normal);
+  transform: rotate(180deg);
+}
+
+/* ---- 手を進める UI(study.ts) ---------------------------------------------
+   解析タブの盤に重ねるグリッド。**訂正タブ(.edit-grid)とは別物**で、
+   ドラッグではなく**クリック 2 回**（駒 → 光った移動先）で指す。
+   位置の測り方だけは同じ（SVG の実寸を px で入れる。% や inset を書かないこと）。 */
+.study-grid {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
+  /* 局面が無いあいだは盤を素通しにする。 */
+  pointer-events: none;
+  /* マスの中の寸法を**マスの大きさに比例させる**ため（直前の手の枠。`cqw` の基準）。
+     幅は study.ts が px で入れるので、幅の封じ込めで中身の寸法は変わらない。 */
+  container-type: inline-size;
+}
+
+.study-grid.is-active {
+  pointer-events: auto;
+}
+
+.study-cell {
+  position: relative;
+  border-radius: 2px;
+}
+
+/* 掴める駒（＝そのマスから指せる手がある）。**手番側の駒にしか付かない**
+   ——合法手から出しているので、「自分の駒か」をフロントで判定していない。 */
+.study-cell.is-pickable {
+  cursor: pointer;
+}
+
+/* ⚠️ **枠線は border ではなく inset の box-shadow で出すこと**（2026-08-29）。
+   border を持たせるとマスの外周 1px が絶対配置の子（下の暗幕）から漏れ、
+   **暗くしたときに格子が明るい線として浮く**（しかも隣と重なって濃淡が出る）。 */
+.study-grid.is-active .study-cell.is-pickable:hover {
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.9);
+  background: rgb(var(--accent-rgb) / 0.1);
+}
+
+/* 掴んでいる駒。 */
+.study-cell.is-source {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: rgb(var(--accent-rgb) / 0.22);
+}
+
+.study-cell.is-target {
+  cursor: pointer;
+}
+
+/* 動かせる位置は**そのまま見せ、動かせないところを暗くする**（2026-08-29 に
+   「青い丸を置く」から変えた）。多くのゲームがこの見せ方で、
+   **駒の絵に何も重ならない**ぶん「そこに何が居るか（取れる駒か）」が読める。
+
+   ⚠️ **暗幕は「動かせない側」に敷くこと。** 動かせる側を光らせる作りに戻すと、
+   盤の駒の上に印が乗って**取れる駒が読めなくなる**（丸を置いていた頃の症状）。
+   ⚠️ **`border-radius` を付けないこと** —— マスは隙間なく並ぶので、
+   角を丸めると**四隅だけ明るい点が残って格子に見える**。
+   ⚠️ **掴んでいるマス（.is-source）は暗くしない**（今どれを持っているかが消える）。 */
+.study-grid.is-picking .study-cell:not(.is-target):not(.is-source)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 10, 14, 0.35);
+  pointer-events: none;
+}
+
+.study-cell.is-target:hover {
+  background: rgb(var(--accent-rgb) / 0.28);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.9);
+}
+
+/* 直前の手（2026-10-07）。**居た場所は薄く塗り、動いた場所は枠で囲む**（矢印は引かない。
+   枠は 2026-10-08 に「濃く塗る」から変えた —— 候補手の移動元の枠（`.study-hint-from`）と同じ形）。
+   ⚠️ **青と緑を使わないこと** —— 青は「掴んでいる駒／指せる位置」、緑は「エンジンの候補手」。
+   ここは**指した手の跡**なので、盤の木地を暗くした茶にする（盤の色を変えても読めるよう半透明）。
+   ⚠️ **::before に描くこと**（background は掴んだ駒やホバーが使い、::after は掴んでいるあいだの暗幕）。
+   ⚠️ **盤の色はテーマで変えない**ので、ここも直書きのまま（勝率バー・矢印と同じ扱い）。 */
+.study-cell.is-last-from::before,
+.study-cell.is-last-to::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.study-cell.is-last-from::before {
+  background: rgba(90, 50, 10, 0.16);
+}
+
+/* 動いた場所の枠。寸法は `.study-hint-from` に揃える（マスの 6% 内側・角 8%・線 5%）。
+   1 マス = `100cqw / 9`（`.study-grid` がコンテナ）。⚠️ **px で書かないこと** ——
+   盤の大きさが変わると、小さい盤で枠が駒に被り、大きい盤で線が細く消える。 */
+.study-cell.is-last-to::before {
+  inset: calc(100cqw / 9 * 0.06);
+  border: max(1.5px, calc(100cqw / 9 * 0.05)) solid rgba(150, 70, 10, 0.92);
+  border-radius: calc(100cqw / 9 * 0.08);
+  background: rgba(150, 70, 10, 0.12);
+}
+
+/* ---- 候補手の重ね表示(2026-08-14) ----------------------------------------
+   解析の候補手を押すと、その 1 手目を盤の上に矢印で出す（打ちは打つ駒を薄く置く）。
+
+   ⚠️ **pointer-events: none。** 盤の上に載るので、塞ぐと光った移動先を押せなくなる
+   （矢印の先はまさにそのマス）。
+
+   ⚠️ **色は青にしないこと。** 青は「今こちらが掴んでいる駒／指せる位置」の色で、
+   こちらは**エンジンが読んだだけの手**（押しても指さない）。同じ色にすると、
+   矢印の先を押せば指せるように見える。
+
+   ⚠️ **琥珀色から緑にした**（2026-08-18）。盤（木地）も駒台も駒の枠も
+   **黄土色〜橙の側**なので、琥珀では**盤に溶けて見えなかった**。緑は盤の色から
+   一番遠いので、薄く重ねても輪郭が立つ。⚠️ **赤にもしないこと** ——
+   赤は「消える範囲」（`.is-doomed`）の色。 */
+.study-hint {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+
+  /* ⚠️ **色の出どころはここ 1 つ。** 線・矢じり・移動元・打ち先・「成」が
+     同じ色でないと**1 つの手として読めない**ので、片方だけ変えられないように
+     まとめてある（濃さだけを各所で変える）。 */
+  --study-hint-ink: 26 176 88;
+}
+
+.study-hint-line {
+  stroke: rgb(var(--study-hint-ink) / 0.95);
+  stroke-width: 0.14;
+  stroke-linecap: round;
+}
+
+.study-hint-head {
+  fill: rgb(var(--study-hint-ink) / 0.95);
+}
+
+/* 移動元。「この駒が動く」の印なので、塗らずに枠だけ（駒が読めなくなる）。 */
+.study-hint-from {
+  fill: rgb(var(--study-hint-ink) / 0.16);
+  stroke: rgb(var(--study-hint-ink) / 0.92);
+  stroke-width: 0.05;
+}
+
+/* 打ち先。矢印の代わりなので、**打つ駒をそこに薄く置く**（移動元が盤の外なので
+   矢印を引く相手が居ない）。枠は移動元と同じ見た目にして、「エンジンが言っている
+   のはここ」を揃える。 */
+.study-hint-drop {
+  fill: rgb(var(--study-hint-ink) / 0.2);
+  stroke: rgb(var(--study-hint-ink) / 0.95);
+  stroke-width: 0.05;
+}
+
+/* ⚠️ **薄く出すこと。** 盤の駒と同じ濃さにすると、**実際に打った局面に見える**
+   （盤は動いていない）。 */
+.study-hint-piece {
+  /* ⚠️ **ドキュメント側に登録した ShogiSFEN**（mainscreen.ts の registerBoardFont）。
+     shadow root の @font-face は Chromium が無視するので、盤と同じ経路で解決する。
+
+     ⚠️ **`--shogi-font` を経由すること**（2026-08-16）。設定の「駒の字」で
+     端末のフォントから焼いた字に差し替えられるようになったので、ここだけ
+     `"ShogiSFEN"` を直に書くと**盤の駒とこの駒だけ書体が食い違う**。
+     `<shogi-board>` も同じ変数を見る（core/web）。 */
+  font-family: var(--shogi-font, "ShogiSFEN"), serif;
+  /* 色は盤の駒に合わせる。⚠️ **薄さは別に重ねること**（2026-08-16）——
+     ここが薄いのは「まだ指していない手」だからで、**駒の字の濃さの設定とは
+     別の意味**。設定で濃くしても、この駒だけは盤の駒より薄いままでよい。 */
+  fill: var(--shogi-piece-color, #1a1a1a);
+  opacity: 0.6;
+}
+
+/* 「成」。⚠️ **暗い縁取りが付いているぶん、明るめにすること**
+   （矢印と同じ濃さだと縁に潰れて読めない）。 */
+.study-hint-promote {
+  fill: rgb(58 214 122);
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: rgba(18, 20, 24, 0.85);
+  stroke-width: 0.12;
+}

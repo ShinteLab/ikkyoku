@@ -1,0 +1,96 @@
+/* 連続解析の幕。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* ---- 連続解析の幕（2026-08-14）--------------------------------------------
+   **連続解析のあいだ、解析タブを触れなくする。** 連続解析は 1 手ずつ局面を
+   動かしながら走るので、その最中に盤や手順を触ると**自分の操作と連続解析が
+   同じ局面を取り合う**（押した手からまた解析が進んでいくように見える）。
+
+   ⚠️ **薄くすること。** 下で盤と評価値グラフが 1 手ずつ進むのが見えていないと、
+   待っているあいだ何が起きているのか分からない（**止めるかどうかの判断材料**）。
+   ⚠️ **0.55 → 0.25**（2026-08-14）。**触れないことは箱と Esc が言っている**ので、
+   幕そのものは「今は触る場面ではない」と分かる程度でよい。**濃くしないこと。**
+   ⚠️ **止める口をこの中に置くこと** —— 幕は下を全部塞ぐので、側の列の「停止」も
+   押せなくなる。**出口の無い幕にしない。** */
+.veil {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--veil);
+}
+
+/* ⚠️ **`display: flex` を上書きすること**（`[hidden]` だけでは消えない）。 */
+.veil[hidden] {
+  display: none;
+}
+
+/* 幕の箱は**真ん中に出して、邪魔ならドラッグで動かす**（2026-09-14）。
+
+   ⚠️ **2026-09-09 に左の真ん中へ寄せてあったのを、真ん中へ戻した。** 寄せた理由
+   （幕を薄くしてあるのは**下で盤と評価値グラフが 1 手ずつ進むのが見えている**
+   ためなので、**箱が盤のど真ん中に載ると肝心の盤が読めない**）は生きているが、
+   **寄せ先を決め打ちにすると「そこが邪魔な人」には直せない。**
+   ⚠️ **決め打ちの寄せに戻さないこと** —— **どこが邪魔かは窓の形と何を見ているかで
+   変わる**（盤を見たいのか、評価値グラフを見たいのか）。真ん中から始めて
+   動かせるほうが、どちらの人にも答えになっている。
+
+   ⚠️ **窓ごとに 1 つの話。** 掴んだ場所はその窓が覚える（`veildrag.ts`）。
+   **切り離した窓も同じ**（あちらに盤は無いが、評価値グラフは隠れる）。 */
+
+/* ⚠️ **`cursor: move` を付けること** —— 動かせることは掴んでみるまで分からない。
+   ⚠️ **`user-select: none`** も要る（掴んで引くと文字が選ばれて青くなる）。 */
+.veil-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px var(--shadow-50);
+  cursor: move;
+  user-select: none;
+}
+
+/* 一度動かしたら、真ん中（flex）ではなく**置いた場所**で出す。
+   ⚠️ **left / top は JS が入れる**（`veildrag.ts`）。ここで座標を持たないこと ——
+   幕の大きさが変わったときに収め直すのは JS 側の仕事。 */
+.veil-box.is-placed {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+}
+
+/* どこまで進んだか。**これが無いと、止めるかどうかを決められない。** */
+.veil-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2c);
+}
+
+/* ⚠️ **`cursor: pointer` を消さないこと**（箱は `move` なので、**ここだけが
+   「掴むのではなく押すところ」だと分かる唯一の手掛かり**）。掴ませない判定は
+   `veildrag.ts`。 */
+.veil-btn {
+  padding: 7px 18px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface-3);
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.veil-btn:hover {
+  background: var(--veil-btn-hover);
+}
+
+.veil-btn:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}

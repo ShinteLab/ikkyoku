@@ -1,0 +1,828 @@
+/* 設定タブ（項目・ヒント・エンジンの一覧と option・駒の字）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* 設定タブ。項目は上から順に積むだけ(1 つしか無いうちは列にしない)。 */
+#panel-settings {
+  overflow: auto;
+  align-items: flex-start;
+}
+
+.setting {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.setting-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.setting-title {
+  font-size: 13px;
+  color: var(--text-title);
+}
+
+/* 何が起きるかを 1 行で添える。起動時に枠が勝手に動く設定なので、
+   チェックボックスの文言だけでは足りない。 */
+.setting-note {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.setting-path {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  word-break: break-all;
+}
+
+/* 「訂正盤面を suteme に登録する」のように、トグルと付随する入力欄が
+   ひとまとまりになる設定。区切り線で上の項目と分ける。 */
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+  padding-top: 10px;
+  border-top: 1px solid var(--surface-2);
+}
+
+/* 設定ファイルの場所（2026-09-12）。**設定の項目ではない**（触るものが無い）ので、
+   区切りの外・一番下の**右端**に小さく置く。⚠️ **左端に戻さないこと** ——
+   他の項目と同じ位置に同じ字で並ぶと、**何かの設定に見える**。 */
+.setting-footer {
+  align-self: flex-end;
+  margin: 6px 0 0;
+  text-align: right;
+}
+
+/* アプリの版（2026-10-05）。設定ファイルの場所の上に、同じ字で 1 行。 */
+.app-version {
+  display: block;
+  font-size: 11px;
+  color: var(--text-path);
+}
+
+.app-version[hidden] {
+  display: none;
+}
+
+/* 押すとフルパスがクリップボードに入る（撮った PNG のパスと同じ作法）。
+   ⚠️ **ボタンらしく見せないこと** —— 設定の一部に見えてはいけないので、
+   枠も背景も持たず、ホバーで初めて押せると分かる程度にする。 */
+.path-btn {
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-path);
+  text-align: right;
+  word-break: break-all;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.path-btn:hover:not(:disabled) {
+  color: var(--text-dim);
+  text-decoration: underline;
+}
+
+.path-btn:disabled {
+  cursor: default;
+}
+
+.path-btn.is-copied {
+  color: var(--success-2);
+  text-decoration: none;
+}
+
+.path-btn.is-copied::after {
+  content: "（コピーしました）";
+}
+
+/* 設定の説明はホバーで出す（2026-09-12。`hint.ts`）。
+
+   **1 つずつは要る文章だが、並ぶと画面が説明で埋まって設定そのものが探しにくい。**
+   ⚠️ **文章を消したのではない。** マークアップは項目の隣に置いたまま、
+   **面積だけ潰して**（`display: none` にしない）読み上げには残し、
+   ホバーのときだけ吹き出しに写す。⚠️ **`display: none` にしないこと** ——
+   `aria-describedby` で結んでいるので、消すと読み上げからも消える。
+
+   ⚠️ **状態を出す行（`#kifudb-note` / `#suteme-source-note` / `.status`）は
+   `is-hint` を付けないこと。** あれは説明ではなく**今どうなっているか**で、
+   隠すと開けていない理由が読めなくなる。 */
+/* 認識器を今どこから読んでいるか（2026-10-04。showSutemeState）。読めなかった段の理由を
+   1 行ずつ足すので改行を活かす。下の段で動いている・どれも読めないときは警告色。 */
+#suteme-source-note {
+  white-space: pre-line;
+}
+
+#suteme-source-note.is-warn {
+  color: var(--warn);
+}
+
+.setting-note.is-hint,
+.setting-section-note.is-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 「ここに説明がある」ことが読めるように項目の右へ付ける小さな印。
+   ⚠️ **消さないこと** —— ホバーで出るものは、出ると分からなければ誰も触らない。 */
+/* 説明があることは形でも分かるように（印だけに頼らない）。 */
+[data-hint] {
+  cursor: help;
+}
+
+.hint-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-left: 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-dim-2);
+  vertical-align: 1px;
+  border: 1px solid var(--line-hint);
+  border-radius: 50%;
+}
+
+[data-hint]:hover .hint-mark,
+.setting:hover .hint-mark,
+.setting-fold-head:hover .hint-mark {
+  color: var(--text-hover);
+  border-color: var(--info);
+}
+
+/* 説明の吹き出し。⚠️ **`position: fixed` で body に置く**（`hint.ts` が座標を書く）
+   —— 設定タブは `overflow: auto` なので、項目の中に絶対配置すると
+   **下のほうの項目で切り落とされる。** */
+.hint-bubble {
+  position: fixed;
+  z-index: 60;
+  max-width: 420px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-bubble);
+  background: var(--surface-sunk);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px var(--shadow-45);
+  /* ⚠️ **触れないようにする。** 吹き出しの上にカーソルが乗ると
+     項目から出たことになり、出たり消えたりを繰り返す。 */
+  pointer-events: none;
+}
+
+/* 説明が 2 段になるもの（中継から取得する）。⚠️ **項目 1 つに吹き出し 1 つ** ——
+   `.setting-note` を 2 つ並べても片方しか引き当たらないので、1 つにまとめて
+   中で段を分ける。 */
+.hint-bubble .hint-para {
+  display: block;
+}
+
+.hint-bubble .hint-para + .hint-para {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line-sep);
+}
+
+.hint-bubble strong {
+  color: var(--text);
+}
+
+.hint-bubble code {
+  font-size: 11px;
+  color: var(--info-ink);
+}
+
+/* 設定の区切り（2026-09-12）。**足した順ではなく、関わりでまとめる。**
+
+   以前は実装した順に上から積んでいたので、**同じものを相手にする設定が離れていた**
+   （認識器の読み込み元と「訂正盤面を suteme に登録する」は、どちらも相手が suteme
+   なのにあいだに 4 つ挟まっていた）。並びは
+   **撮る → 盤面認識 → 解析 → 盤の表示 → ファイルの場所**（＝処理の流れの順）で、
+   ⚠️ **既定のままで動くもの（ファイルの場所）は下へ置く。**
+
+   ⚠️ **見出しの直後の項目は自分の区切り線を引かないこと** —— 見出しの線と
+   二重になる（下の `+` の規則）。 */
+.setting-section {
+  align-self: stretch;
+  margin: 12px 0 0;
+  padding-top: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-dim-2);
+  border-top: 1px solid var(--line-2);
+}
+
+.setting-section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+/* 区切りの 1 行（なぜここに集めたのか・既定のままでよいのか）。 */
+.setting-section-note {
+  align-self: stretch;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+/* タブの一番上の項目は区切り線を引かない（上に何も無いので線が浮く）。 */
+.panel > .setting-group:first-child,
+.panel > .setting-fold:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.setting-section + .setting,
+.setting-section + .setting-group,
+.setting-section-note + .setting,
+.setting-section-note + .setting-group,
+/* 畳んだ区切りの中の先頭も同じ（見出しは summary が兼ねている）。 */
+.setting-fold > summary + .setting-group {
+  padding-top: 0;
+  border-top: none;
+}
+
+/* 展開式の設定（2026-09-12）。**「駒の字」と「解析エンジン」だけ。**
+
+   どちらも中身が縦に長く（フォントの一覧・エンジンの登録・option の欄）、
+   **開いたままだと設定タブが間延びして、下にある項目に辿り着けない。**
+   普段いじらない設定なので、畳んでおいて必要なときだけ開く。
+
+   ⚠️ **`.setting-group` の `display: flex` を畳んだときに当てないこと** ——
+   details は閉じているあいだ summary 以外を隠すが、display を上書きする形だと
+   ブラウザによって中身が出たままになる。閉じている間は block に戻す。 */
+.setting-fold:not([open]) {
+  display: block;
+}
+
+.setting-fold-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  position: relative;
+  padding-left: 22px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+/* 既定の三角を消して、字下げの位置に自前のものを置く（他の設定は 22px の
+   字下げで本文が始まるので、三角はその余白に収まる）。 */
+.setting-fold-head::-webkit-details-marker {
+  display: none;
+}
+
+.setting-fold-head::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 0.35em;
+  border-style: solid;
+  border-width: 4px 0 4px 5px;
+  border-color: transparent transparent transparent var(--text-dim);
+  transition: transform 0.12s ease;
+}
+
+.setting-fold[open] > .setting-fold-head::before {
+  transform: rotate(90deg);
+}
+
+.setting-fold-head:hover .setting-title {
+  color: var(--text-strong);
+}
+
+/* 中身は見出し（summary）の本文と同じ字下げに揃える。⚠️ **他の区切りは
+   `.setting.is-block` が 22px の字下げを持っているが、畳んだものは summary が
+   その役なので、直下の説明文にも同じ字下げが要る。** */
+.setting-fold > .setting-note,
+.setting-fold > .setting-section-note {
+  padding-left: 22px;
+}
+
+/* 畳んでいるときに中身の当たりが付くように、見出しの右へ 1 行だけ添える
+   （使っている駒の字・登録したエンジンの数）。⚠️ **ここに操作を置かないこと** ——
+   summary の中は押すと開閉するので、ボタンを入れると意図と違う動きになる。 */
+.setting-fold-sum {
+  font-size: 11.5px;
+  color: var(--text-fold);
+}
+
+/* 接続先の入力欄。トグルの本文に揃えてぶら下げる(チェックボックスぶんの字下げ)。 */
+.setting-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-left: 22px;
+}
+
+.setting-fields .field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.setting-fields input {
+  padding: 5px 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.setting-fields input:focus {
+  outline: none;
+  border-color: var(--info);
+}
+
+/* 認識器の読み込み元の選択（2026-08-27）。**input と同じ見た目に揃える** ——
+   同じ行に並ぶので、片方だけ素の見た目だと選択肢のほうが浮く。 */
+.setting-fields select {
+  padding: 5px 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.setting-fields select:focus {
+  outline: none;
+  border-color: var(--info);
+}
+
+/* チェックボックスを持たない設定の見出し（`.setting` はチェックボックスと
+   本文を横に並べる形なので、そのままだと本文が字下げの位置に来ない）。 */
+.setting.is-block {
+  cursor: default;
+  padding-left: 22px;
+}
+
+.setting-fields .port {
+  width: 76px;
+}
+
+/* エンジンの実行ファイル。パスは長いので行の残りを全部使う。 */
+.setting-fields .field.is-wide {
+  flex: 1 1 320px;
+}
+
+.setting-fields .field.is-wide input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 登録した解析エンジンの一覧（設定タブ。2026-08-11）。
+   **1 行 = 1 エンジン**で、「解析に使う」を付けたものが同時に走る。 */
+.engine-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 22px;
+  list-style: none;
+}
+
+.engine-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+}
+
+/* 解析に使わない登録も**消さずに残す**（入れ替えて比べる作業では戻すことが多い）。
+   走らないことが一目で分かるように落として見せるだけ。 */
+.engine-row.is-off {
+  opacity: 0.55;
+}
+
+/* 並べ替えの ▲▼。**行の高さを増やさない**ように 2 つを縦に積んで、
+   1 つぶんの高さに収める（一覧は縦に伸びやすいので、1 行の背は低く保つ）。 */
+.engine-order {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.engine-move {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 12px;
+  padding: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.engine-move:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--line);
+}
+
+/* 端の行。⚠️ **押しても何も起きないボタンを出さない**ための無効化なので、
+   無効なことが見て分かる程度には落とす。 */
+.engine-move:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.engine-use {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.engine-row input[type="text"] {
+  padding: 4px 7px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface-sunk);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.engine-row input[type="text"]:focus {
+  outline: none;
+  border-color: var(--info);
+}
+
+/* 名前は短く、パスは長い。パスに行の残りを全部使わせる。 */
+.engine-row .engine-name {
+  flex: 0 1 140px;
+  min-width: 0;
+}
+
+.engine-row .engine-path {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+/* 「接続を確認」の答えと、保存できなかった理由。**行ごとに出す**
+   （どのエンジンの話か分からないと直しようがない）。 */
+.engine-note {
+  flex: 1 0 100%;
+  word-break: break-word;
+}
+
+.engine-note.is-error {
+  color: var(--danger-ink-2);
+}
+
+/* 駒の字（設定タブ。2026-08-16）。**端末に入っているフォントから焼いた駒の字。**
+
+   一覧は `.engine-list` を使い回している（同じ「登録の一覧」なので見た目を
+   揃える）が、⚠️ **選び方が違う** —— エンジンは行ごとのチェック（複数が同時に
+   走る）で、駒の字は**ラジオで 1 つだけ**（盤は 1 つしかない）。 */
+.font-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+/* 選んでいる行。⚠️ **ラジオだけでは分かりにくい**（行が縦に積まれるので、
+   どれに丸が付いているかを目で追うことになる）。 */
+.font-row.is-selected {
+  border-color: var(--line-select);
+  background: var(--select-bg);
+}
+
+.font-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.font-row-name {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* 名前の欄。⚠️ **既定の名前は placeholder に出す**（value に入れると、
+   元フォントの名前が変わっても追従しなくなる）。 */
+.font-row-name-input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.font-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-left: 22px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.font-row-file {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* 元フォントの権利表記。**何に由来する字かの判断材料**なので出しておく。
+   ⚠️ **長いので 1 行に丸める**（全文はツールチップ）。 */
+.font-row-rights {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.font-row-actions {
+  display: flex;
+  gap: 6px;
+  padding-left: 22px;
+}
+
+/* 端末のフォントの一覧。**押したときだけ出る**（探すのに 1 秒近くかかる）。 */
+.font-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 22px;
+  padding: 8px;
+  background: var(--surface-picker);
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+}
+
+/* 絞り込みの行。`.setting-fields` の字下げはここでは要らない
+   （箱そのものが既に字下げされている）。 */
+.font-picker .setting-fields {
+  padding-left: 0;
+}
+
+.font-picker .setting-fields .field.is-wide,
+.font-picker input[type="search"] {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+/* 「駒の字が揃うものだけ」。1 行に収めるためにチェックの体裁を寝かせる。 */
+.setting.is-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.setting.is-inline .setting-title {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* 駒の字の濃さ（2026-08-16）。⚠️ **数字を隣に出すこと** ——
+   つまみの位置だけでは、戻したいときに元がどこだったか分からない。 */
+.ink-range {
+  width: 110px;
+  padding: 0;
+}
+
+.ink-value {
+  min-width: 34px;
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 色見本。既定の高さのままだと縦に潰れて色が読めない。 */
+.setting-fields input[type="color"] {
+  width: 44px;
+  height: 26px;
+  padding: 2px;
+  cursor: pointer;
+}
+
+/* 選んだフォントの見本。**実際に焼いた字**を当てて出す（盤に出る字そのもの）。
+   ⚠️ **font-family は JS が当てる**（family がプレビューごとに変わるため）。 */
+.font-sample {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 30px;
+  line-height: 1.3;
+  letter-spacing: 2px;
+  color: var(--shogi-piece-color, #1a1a1a);
+  background: #f3c877;
+  border: 1px solid #5a3b1a;
+  border-radius: 4px;
+  word-break: break-all;
+}
+
+/* 一覧。⚠️ **高さを頭打ちにして中でスクロールさせること** ——
+   端末には 200 書体を超えて入っていることがあり（実測で 239）、
+   素直に並べると設定タブが縦に伸びきって下の設定に辿り着けない。 */
+.font-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.font-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  border-radius: 4px;
+}
+
+.font-choice:hover {
+  background: var(--select-bg);
+}
+
+/* ⚠️ **駒の字が足りないフォントも一覧に出す**（消すと、探しているのか
+   対象外なのかが画面から分からない）。選べないことが見て分かる程度に落とす。 */
+.font-choice.is-unusable {
+  opacity: 0.5;
+}
+
+.font-choice.is-empty {
+  color: var(--text-dim);
+}
+
+.font-choice-name {
+  flex: 0 1 auto;
+  color: var(--text);
+}
+
+.font-choice-meta {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.font-choice-why {
+  font-size: 11px;
+  color: var(--warn-ink);
+}
+
+.font-choice-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* エンジンの設定（USI の option。2026-08-15）。**行の中の折りたたみ。**
+
+   ⚠️ **既定で閉じる。** やねうら王級だと option が 40 件を超えるので、
+   開きっぱなしにすると一覧そのものが読めなくなる（見出しに件数を出してあるので、
+   畳んだままでも既定のままかどうかは分かる）。 */
+.engine-options {
+  flex: 1 0 100%;
+  border-top: 1px dashed var(--line);
+  padding-top: 5px;
+}
+
+.engine-options > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.engine-options-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* ⚠️ **高さを頭打ちにして中でスクロールさせること。** 40 件を素直に並べると
+     設定タブが縦に伸びきって、下にある他の設定へ辿り着けなくなる。 */
+  max-height: 260px;
+  overflow-y: auto;
+  margin-top: 6px;
+  padding: 6px 8px;
+  background: var(--surface-sunk);
+  border: 1px solid var(--line-soft);
+  border-radius: 5px;
+}
+
+.engine-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+/* 名前の幅を揃える。**入力欄の左端が縦に揃っていないと、何を変えたのかを
+   目で追えない**（項目が多いほど効く）。溢れたら省略して title で読ませる。 */
+.engine-option-name {
+  flex: 0 0 190px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 既定から変えた項目は名前を明るくする。**一覧の中で「自分が触ったもの」が
+   一目で分かること**が、設定を戻すときの手掛かりになる。 */
+.engine-option.is-custom > .engine-option-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.engine-option-input {
+  flex: 0 1 240px;
+  min-width: 0;
+  padding: 3px 6px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.engine-option-input:focus {
+  outline: none;
+  border-color: var(--info);
+}
+
+/* チェックボックスだけは箱の見た目を持たない（枠を付けると二重に見える）。 */
+.engine-option-input[type="checkbox"] {
+  flex: 0 0 auto;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.engine-option-reset {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: var(--text-dim);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.engine-option-reset:hover {
+  color: var(--text);
+  background: var(--line);
+}
+
+.engine-options-reset {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* ⚠️ **「既定の名前」を placeholder に出す欄は斜体にする**（2026-09-08）。
+
+   ここの placeholder は案内文ではなく**そのまま値になりうる名前**（エンジンなら
+   名乗り / exe のファイル名、駒フォントなら元フォントの名前）なので、色を
+   落としただけでは**入力済みの値と見分けが付かない**。実際そう誤解された。
+   ⚠️ **他の欄まで斜体にしないこと** —— あちらの placeholder は「空なら既定の場所」
+   のような案内文で、既に値には見えない（KIF の見本は複数行なので特に読みにくくなる）。 */
+.engine-row .engine-name::placeholder,
+.font-row-name-input::placeholder {
+  font-style: italic;
+}

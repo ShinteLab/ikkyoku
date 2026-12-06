@@ -1,0 +1,652 @@
+/* 解析タブの盤の上と右（勝率バー・対局者名・視点と札・解析の行・候補手）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* 勝率バー（解析タブ。2026-08-12）。**盤の上**に置く。
+
+   **左が後手（青）・右が先手（赤）。** 評価値は Go 側が先手視点に揃えているので、
+   ⚠️ **ここで向きを入れ替えないこと**（バーが逆に伸びると、画面を見ても
+   「エンジンが間違えている」としか読めない壊れ方になる）。
+
+   ⚠️ **エンジンごとに 1 本**（合成しない。平均も多数決も取らない）。
+   ⚠️ **高さは固定**（--winrate-h）。連続モードでは 1 手ごとに消えて出るので、
+   中身で伸び縮みすると盤ごと画面が跳ねる。**盤の上の行なので特に効く。** */
+/* ⚠️ **盤と同じグリッドの列に置く**（`.board-with-hands` の中）。`.board-area` の
+   直下に置くと、右の手順リストのぶん盤が左に寄っているので**盤と左右がずれる**。 */
+.winrate-row {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+  height: var(--winrate-h);
+  /* ⚠️ **左右は盤の余白ぶん詰めること。** <shogi-board> の SVG には筋・段を書く
+     余白（core/web の MARGIN=28、size=560 なので左右 5% ずつ）が含まれるので、
+     箱の幅いっぱいに引くと**盤の格子より広い帯**になる。盤が大きいほど目立つ。
+     ⚠️ **上下の余白は 6px ずつ**（2026-08-13。盤とタブの行に帯が貼り付くと窮屈）。
+     **`--winrate-h` に入っているので、変えたらあちらも直すこと**（引き忘れると
+     盤が縦にはみ出す）。 */
+  padding: 6px 5%;
+}
+
+/* 対局者（2026-08-13）。**グリッドの左右の列**（駒台の上の空きセル）に出す。
+   勝率バーは盤と同じ幅のまま真ん中の列に居るので、その左右がちょうど空いている。
+   ⚠️ **帯の中に入れないこと** —— 名前のぶん帯が短くなり、
+   **形勢を一目で読むという帯の役目が痩せる**。
+
+   ⚠️ **左が後手・右が先手**（帯の左右と同じ並び）。
+   ⚠️ **視点を反転しても入れ替えないこと** —— 帯そのものが反転しないので、
+   名前だけ動くと帯との対応が壊れる（駒台とは揃わなくなるが、名前が並んでいる
+   のは帯の行なので、そちらに合わせる）。
+
+   ⚠️ **色は付けない。** 先後は ▲△ が示しており、盤の上の狭い帯に色を増やすと
+   帯そのものの赤青が読みにくくなる。 */
+.player-name {
+  grid-row: 1;
+  align-self: center;
+  justify-self: center;
+  min-width: 0;
+  /* ⚠️ **駒台と同じ幅で頭打ちにすること。** グリッドの列は `auto`（中身で決まる）
+     なので、長い名前を入れると**列が広がって盤が押し出される**。
+     ⚠️ **`%` は使えない** —— 中身で決まる列に対する `%` は循環するので効かない。
+     0.2 は `.hand-zone.is-readonly` の幅と同じ係数で、**片方を変えたら両方直す**。
+     溢れたぶんは省略（全文は `title` で読ませる）。 */
+  max-width: calc(var(--board-size) * 0.2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* ⚠️ **帯（22px）より大きいが、行の高さ（--winrate-h = 34px）には収まる**ので、
+     **1 行目は高くならない**（＝盤は小さくならない）。line-height を 1 にすると
+     和文の下がわずかに切れる（`overflow: hidden` があるため）ので 1.2 にしてある。
+     **font-size を上げるときは 34px を超えないか確かめること。** */
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--text-dim);
+}
+
+.player-name[hidden] {
+  display: none;
+}
+
+.player-name.is-white {
+  grid-column: 1;
+}
+
+.player-name.is-black {
+  grid-column: 3;
+}
+
+/* 帯の左右を反転したとき（2026-10-02。`applyWinRateFlip`）。**名前も帯と一緒に動く**
+   （▲△ が帯の色と対応しているため）。⚠️ **駒台は動かさない**（盤の一部）。 */
+.player-name.is-white.is-swapped {
+  grid-column: 3;
+}
+
+.player-name.is-black.is-swapped {
+  grid-column: 1;
+}
+
+/* 視点のボタン（2026-08-13 に右の列から移した）。**グリッドの右の列の
+   真ん中のセル** —— 先手の対局者名（1 行目）の下、先手の駒台（3 行目）の上で、
+   ここは元から空いている。**盤の上下にも右の列にも行が増えない**ので、
+   盤の大きさに一切効かない。
+
+   ⚠️ **視点を反転しても列を移さないこと。** 駒台は左右が入れ替わるが、
+   **押すたびにボタンが飛ぶと、もう一度押すのに探すことになる。**
+
+   ⚠️ **幅は駒台と同じで頭打ちにすること**（対局者名と同じ理由）。列は `auto` なので、
+   はみ出すと**列が広がって盤が押し出される**。
+
+   **セルを持つのは器の `.view-side`**（2026-10-08。中継の札を視点のボタンの上に積むため）。 */
+.view-side {
+  grid-column: 3;
+  grid-row: 2;
+  /* 「先手の駒台の上」に寄せる（真ん中に浮かせると、どちらの持ち物か曖昧になる）。 */
+  align-self: end;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: calc(var(--board-size) * 0.2);
+}
+
+.view-flip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 中継の札（2026-10-08）。画面を撮って追っている = 赤、棋譜の自動更新 = 緑（ユーザー指定）。
+   ⚠️ **色はトークン**（`--danger` / `--success`。テーマで変わる。地は字の色を薄めたもの）。
+   ⚠️ **幅は器（駒台の幅）で頭打ち**。溢れたら省略して title で読ませる。 */
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+/* 頭の点。**明滅させて「動いている」ことを見せる**（止まっている札と見分けるため）。 */
+.live-badge::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: live-badge-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes live-badge-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-badge::before {
+    animation: none;
+  }
+}
+
+.live-badge.is-follow {
+  color: var(--danger);
+}
+
+.live-badge.is-kifu {
+  color: var(--success);
+}
+
+/* エンジンと対局中の札（2026-12-03）。中継の札（赤・緑）と見分けるために情報の色。 */
+.live-badge.is-play {
+  color: var(--info);
+}
+
+/* 「対局開始」は手前のボタン（表示の切り替え）と間を空ける（2026-12-06。並びの gap 6px に足して 14px）。
+   押し間違えると局面が動き始めるので、続けて並べない。 */
+#study-play {
+  margin-bottom: 8px;
+}
+
+/* 対局中の「対局を中止」。押すと対局が終わるので、危ない操作の色にする。 */
+.view-flip.is-playing {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.live-badge[hidden] {
+  display: none;
+}
+
+.view-flip[hidden] {
+  display: none;
+}
+
+.winrate-row[hidden] {
+  display: none;
+}
+
+/* 帯そのもの。**押すと別のエンジンの勝率に切り替わる**ので button。
+   ⚠️ **数字もエンジン名も出さない**（盤の上に文字を積むと、そのぶん盤が
+   小さくなる）。値はカーソルを当てたときに title で出す。 */
+.winrate-bar {
+  display: block;
+  width: 100%;
+  height: var(--winrate-row-h);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* 切り替えられるのは 2 つ以上あるときだけ（1 つのときは押しても何も起きない）。 */
+.winrate-bar.is-switchable {
+  cursor: pointer;
+}
+
+.winrate-bar:disabled {
+  /* **薄くしない。** 押せないだけで、出している値は同じように読むもの。 */
+  cursor: default;
+}
+
+/* 帯。**下地が先手（赤）で、左から後手（青）を被せる。**
+   ⚠️ **幅を持つ要素は片側だけにすること** —— 両方を % で置くと、丸めで
+   真ん中に 1px の隙間が出る。 */
+.winrate-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #d2453f;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.winrate-white {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 50%;
+  background: #3d7fd2;
+}
+
+/* 左右を反転したとき（2026-10-02）。**後手（青）を右の端から被せる**だけで、
+   幅（後手の勝率）は同じ値のまま。⚠️ **符号を触って描き分けないこと**
+   （値の向きと描く向きを混ぜると、どちらかを直したときに逆に伸びる）。 */
+.winrate-row.is-flipped .winrate-white {
+  inset: 0 0 0 auto;
+}
+
+/* 真ん中（互角）の目印。**これが無いと、どちらへ傾いているのかを帯の端との
+   比較でしか読めない。** 点線にしてあるのは、境目そのものと見間違えないため。 */
+.winrate-mid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 2px dotted rgba(255, 255, 255, 0.75);
+  transform: translateX(-1px);
+}
+
+/* まだ結果が届いていないとき。**50% と書かない** ——「互角」と「まだ分からない」は
+   別物なので、色を落とすだけにする。 */
+.winrate-bar.is-empty .winrate-track {
+  background: var(--line);
+}
+
+.winrate-bar.is-empty .winrate-white {
+  background: var(--winrate-empty);
+}
+
+.winrate-bar.is-empty .winrate-mid {
+  border-left-color: rgba(255, 255, 255, 0.35);
+}
+
+/* エンジンごとの解析結果（解析タブ。2026-08-11）。
+   **同時に走ったエンジンが縦に並ぶ。** ⚠️ **結果を合成しない**
+   （平均も多数決も取らない。食い違うところを人が読む）。 */
+.analyze-engines {
+  /* 候補手 1 行ぶんの高さ。**評価値と次の 1 手を同じ大きさで出す**ので、
+     行の高さはその文字サイズで決まる。ここを 1 か所に持っておくと、
+     枠の最低高さ(下)と食い違わない。 */
+  --analyze-line-h: 28px;
+  /* 1 番手の文字サイズと、2 番手以降(.is-sub)の文字サイズ。
+     ⚠️ **小さくするのは評価値と次の 1 手だけ** —— その先の読み筋はもともと
+     小さいので、そちらまで変えると 1 番手の行と揃わなくなる。 */
+  --analyze-main-size: 20px;
+  --analyze-sub-size: 16px;
+  /* ⚠️ **評価値と「次の 1 手」の幅は px で固定する**（em にしないこと）。
+     2 番手以降は文字が小さいので、em だと同じ指定でも幅が変わり、
+     **読み筋の始まり(2 手目)が行ごとにずれる**。 */
+  --analyze-score-w: 100px;
+  --analyze-first-w: 124px;
+
+  /* エンジン名の幅（解析タブの見出し。2026-08-15）。
+     ⚠️ **固定なのは、後ろに続く設定（本数・全て表示）を縦に揃えるため。**
+     エンジンを並べて見比べる画面なので、**同じものが同じ x に居ること**が要る。
+     溢れた名前は省略して `title` で読ませる。
+     ⚠️ **広げると、細い列で解析の情報（深さ・ノード数）が入らなくなる** ——
+     一番細い列は 300px で、そこから色の丸・本数・全て表示のぶんが引かれる。 */
+  --analyze-name-w: 116px;
+
+  /* **盤の右の列の中で伸び縮みする**（2026-08-12 に盤の下から移した）。
+     ⚠️ **エンジン 1 つぶんの高さは必ず確保する**（2026-08-11）。連続モードでは
+     1 手指すたびに「消す → 起こす → 結果が届く」を繰り返すので、中身の有無で
+     伸び縮みすると**列の中で下のもの（手順）が上下に跳ねる**。
+     ⚠️ **頭打ちも要る** —— エンジンを増やしたときに、手順が見えなくなるまで
+     この箱が伸びないように（溢れたら中でスクロール）。 */
+  /* ⚠️ **高さは先に決めて、余りは手順のリストに渡すこと。** `flex: 1 1 auto` に
+     すると、手順と取り合った結果この枠が最低高さ（カード 1 つ）まで潰れ、
+     **2 つ目のエンジンが見えなくなる**（実際にそうなった）。狭い窓では
+     縮んでよい（`0 1 auto`）が、そのときも 1 つぶんは残す。 */
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* ⚠️ **高さは人が決める**（2026-08-15。下のスプリットバー `#analyze-split`）。
+     候補の本数で自動では動かさない —— 動かすと**手で決めた高さが解析のたびに
+     上書きされる**。ここにあるのは、まだ決めていないときの既定。 */
+  height: var(--analyze-engines-h);
+  min-height: var(--analyze-card-h);
+  /* ⚠️ **中身だけを左右に寄せる**（2026-08-15。解析の行・手順の見出しと同じ 6px）。
+     列の縁（左は縦のスプリットバー、右は窓の端）に文字が貼り付かないようにする。
+     ⚠️ **スプリットバーには付けないこと** —— あちらは区切りの線なので、
+     端まで引いてあるほうが「ここで区切られている」ことが読み取れる。 */
+  margin-left: 6px;
+  margin-right: 6px;
+  overflow-y: auto;
+  /* ⚠️ **横には流さない**（2026-08-12）。読み筋は行の幅で切って `title` で読ませる
+     作りなので、横スクロールバーが出ても得るものが無い。しかも**出た横バーが
+     高さを食って、縦バーまで出る**（実際にそうなっていた）。 */
+  overflow-x: hidden;
+}
+
+.analyze-engines[hidden] {
+  display: none;
+}
+
+.analyze-engine {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--surface);
+  border-radius: 6px;
+}
+
+/* 勝率バーに出しているエンジン（2026-10-02。`setWinRateEngine`）。**うっすら枠を引く。**
+   ⚠️ **border にしないこと** —— 枠の高さは `--analyze-card-h`（実測値）に見込んで
+   あるので、1px 足すだけでエンジン 2 つでスクロールバーが出る。内側の影なら
+   大きさが変わらない。⚠️ **付けるのはエンジンが 2 つ以上のときだけ**（盤の側が決める）。 */
+.analyze-engine.is-winrate {
+  box-shadow: inset 0 0 0 1px var(--winrate-mark);
+}
+
+/* ⚠️ **並ぶものは幅を固定してある**（名前・本数・全て表示。2026-08-15）——
+   エンジンを縦に並べて見比べる画面なので、**同じものが同じ x に居ること**が要る。
+   そのぶん余白は詰めてあり、余りは深さ・ノード数の側が受け持つ。 */
+.analyze-engine-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+/* 折れ線の色（2026-08-14）。**押すと変えられる色見本。**
+   ⚠️ **入口が解析タブにあるのが要点** —— 色を変えたくなるのは評価値グラフと
+   候補手を見比べている最中なので、設定タブまで行かせない。
+
+   ⚠️ **色そのものは JS が入れる**（エンジンの登録に紐づく設定で、既定色の解決も
+   Go 側）。**ここに色を書かないこと。**
+   ⚠️ **高さを増やさないこと** —— この行はエンジンごとの枠の見出しで、
+   高さは `--analyze-card-h`（実測値）に見込んである。 */
+.analyze-engine-color {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #b8c0d0;
+  cursor: pointer;
+}
+
+.analyze-engine-color:hover {
+  border-color: var(--line-swatch-hover);
+}
+
+.analyze-engine-color:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* エンジン名。**評価値の出所**なので、候補手より先に目に入る位置に置く。
+
+   ⚠️ **幅は固定**（2026-08-15）。名前の長さはエンジンごとに違うので、中身で
+   決めると**後ろに続く設定（本数・全て表示）がカードごとに別の位置に並ぶ**。
+   エンジンを縦に並べて見比べる画面なので、**同じものは同じ x に居ること**が要る。
+   ⚠️ **溢れたら省略する。** 全文は `title`（`showEngineName` が入れている）。 */
+.analyze-engine-name {
+  flex: 0 0 var(--analyze-name-w);
+  max-width: var(--analyze-name-w);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 候補手の本数（MultiPV。2026-08-15 に解析の行からここへ移した）。
+   **エンジンごとの設定**なので、そのエンジンの見出しに置く。
+
+   ⚠️ **高さを増やさないこと** —— この行の高さは `--analyze-card-h`（実測値）に
+   見込んであり、**増えるとエンジン 2 つでスクロールバーが出る**。だから
+   字も padding も小さく、`line-height: 1` で詰めてある。
+   ⚠️ **文字サイズを変えたら `--analyze-card-h` を測り直すこと。** */
+.analyze-engine-multipv {
+  /* ⚠️ **幅も固定**（2026-08-15）。「候補 1」と「候補 10」で幅が違うと、
+     **その後ろの「全て表示」がカードごとにずれる**（名前を固定した意味が薄れる）。 */
+  flex: 0 0 auto;
+  width: 66px;
+  align-self: center;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.analyze-engine-multipv:hover {
+  color: var(--text);
+}
+
+/* 「全て」（2026-08-15）。**見出しの主役はエンジン名**なので、
+   ⚠️ **本数のセレクトより更に控えめにする** —— 添え物なのに大きくて濃いと、
+   名前と候補手より先に目に入る。チェックも既定の大きさだと浮くので詰める。
+   ⚠️ **高さを増やさないこと**（`--analyze-card-h` は実測値。増えると
+   エンジン 2 つでスクロールバーが出る）。 */
+.analyze-engine-all {
+  flex: 0 0 auto;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.analyze-engine-all:hover {
+  color: var(--text-dim);
+}
+
+.analyze-engine-all-input {
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  accent-color: var(--info);
+  cursor: pointer;
+}
+
+/* 深さ・ノード数・経過時間。**行の余りを受け持つ**（2026-08-15）。
+   ⚠️ **`flex: 1 1 0` と `min-width: 0` を落とさないこと。** 前に並ぶもの
+   （名前・本数・全て表示）が固定幅になったので、ここが縮まないと
+   **細い列で行がはみ出して、深さもノード数も見えなくなる**。 */
+.analyze-engine-meta {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ⚠️ **1 つのエンジンが落ちても他は続く**（設計原則3）。
+   その行にだけ理由を出し、他の結果は消さない。 */
+.analyze-engine-error[hidden] {
+  display: none;
+}
+
+/* エンジン解析の行（Phase 4）。盤のすぐ下に 1 行だけ。
+   **評価値はこの画面の主役の 1 つ**なので、他の行より大きく出す。
+   盤をできるだけ大きく見せたいので、行そのものは増やさないこと。 */
+/* 解析の行（解析・連続・秒数）。**候補手の本数はここには無い**（2026-08-15。
+   エンジンごとの設定になったので、入口は各カードの見出し）。**盤の右の列に入っている**ので、
+   ⚠️ **折り返せるようにしておくこと**（横に一列で並ぶ前提にしない）。 */
+.analyze-row {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  /* 列の縁に文字が貼り付かないように（2026-08-15。エンジンの枠・手順の見出しと同じ）。 */
+  margin-left: 6px;
+  margin-right: 6px;
+}
+
+/* ⚠️ **`.icon-btn` は親に縛らないこと**（2026-09-09 に `.study-move-head >` を外した）。
+   アイコンだけのボタンは手順の見出しの「再読み込み」以外にも出てきた
+   （切り離した窓の「ドックに戻す」）。**意味は `aria-label` と `title` が持つ。**
+
+   解析の行の**右端に寄せるもの**（2026-09-09。切り離した窓の「ドックに戻す」）。
+   ⚠️ **窓のときだけ入る**（ドック側には戻す相手が居ない）。
+   ⚠️ **`.analyze-row` は `flex-wrap` する**ので、幅が足りなければ次の行へ回る
+   —— 窓を細くしたときに解析の行から押し出されない。 */
+.analyze-row-action {
+  margin-left: auto;
+}
+
+.analyze-row[hidden] {
+  display: none;
+}
+
+/* 連続モード。**既定で入**（手を進めるたびに解析し直す）。
+   解析ボタンの隣に置くのは、押す操作の代わりだから。 */
+.analyze-continuous {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-2c);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* 全て解析（2026-08-12）。**手順の範囲をまとめて解析する。**
+   中身は「手順リストを 1 つずつ押しては、考える秒数だけ待つ」の繰り返し。 */
+.analyze-time select {
+  padding: 4px 6px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+/* 候補手（MultiPV）。**1 本しか来なくても一覧の形**にしておく
+   （次善手を辿るのが構想の中心で、複数本になるのが前提）。 */
+/* ⚠️ **高さは固定**（max-height ではない。2026-08-11）。候補の本数は深さごとに
+   変わりうるので、中身で高さが決まると**そのたびに盤が上下に動く**。
+   **空でも畳まないこと**（畳むと結果が届いた瞬間に跳ねる）。 */
+.analyze-lines {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: var(--analyze-lines-h);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* 行の高さも固定する（読み筋が空の行と、届いた行で高さが変わらないように）。 */
+.analyze-line {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  height: var(--analyze-line-h);
+  min-width: 0;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+/* ⚠️ **押しても指さない**（2026-08-12 に「押すと指す」を外した）。ここに並ぶのは
+   エンジンが読んだ**枝**であって本譜ではないので、押しただけで手順が伸びる場所に
+   しない。**左クリックは「選ぶ」だけ**で、足すのは右クリックの「手順を追加」
+   （2026-08-13）。辿るのは盤の上で駒を動かす操作。 */
+.analyze-line {
+  cursor: pointer;
+}
+
+.analyze-line:hover {
+  border-color: var(--line-strong);
+}
+
+/* 選んでいる候補手（**枝にする相手**）。
+   ⚠️ **左の縁で示すこと。** 行全体を強く塗ると、評価値の青/橙（どちらが良いか）が
+   読みにくくなる —— あちらは形勢そのものなので潰さない。 */
+.analyze-line.is-selected {
+  background: rgb(var(--accent-rgb) / 0.14);
+  border-color: var(--accent);
+}
+
+/* 次の 1 手。**評価値と同じ大きさで出す**（読むのはほぼ「この評価値が付いているのは
+   どの手か」なので、そこだけ拾えれば足りる）。
+
+   ⚠️ **幅を固定する。** そうしないと**読み筋の始まり(2 手目)が行ごとにずれ**、
+   候補を縦に読み比べられない（手の表記は「▲同　銀」から「▲２二角不成」まで
+   長さが違う）。 */
+.analyze-first {
+  flex: 0 0 auto;
+  width: var(--analyze-first-w);
+  /* 幅を取ってあるぶんの余りは**左右に振り分ける**。表記の長さが「▲同　銀」から
+     「▲２二角不成」まで違うので、左寄せだと短い手のときに右が大きく空いて、
+     評価値との間だけが詰まって見える。 */
+  text-align: center;
+  font-size: var(--analyze-main-size);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 2 番手以降。**一段小さくして 1 番手と見分ける**（同じ大きさで並べると、
+   どれが最善手なのかが順番でしか分からない）。
+   ⚠️ **幅は変えない**（上の px 固定）。ここで em にすると列がずれる。 */
+.analyze-line.is-sub .analyze-score,
+.analyze-line.is-sub .analyze-first {
+  font-size: var(--analyze-sub-size);
+}
+
+/* その先の読み筋。**手順の裏付け**として小さいまま並べる。
+   ⚠️ **長さはエンジン次第**（自作 engine は 1 手だけなので、ここは空になる）。 */
+.analyze-moves {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-family: "Consolas", "Menlo", monospace;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 評価値。**符号は Go 側が先手視点に揃えている**ので、色は値の符号を見るだけ。
+   **右寄せ**（数字なので、桁が変わっても一の位が揃っているほうが読み比べやすい。
+   幅を取ってあるのは、桁が増えても次の 1 手がずれないようにするため）。 */
+.analyze-score {
+  flex: 0 0 auto;
+  font-size: var(--analyze-main-size);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  width: var(--analyze-score-w);
+  text-align: right;
+  color: var(--text-2);
+}
+
+.analyze-score.is-black {
+  color: var(--info);
+}
+
+.analyze-score.is-white {
+  color: var(--warn);
+}

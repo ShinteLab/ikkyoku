@@ -76,7 +76,7 @@ export function mountMainScreen(root: HTMLElement): void {
       <!-- ⚠️ **これがタイトルバーそのもの**（2026-08-12 にメイン画面を Frameless にした）。
            OS のタイトルバーを外して、その場所にタブの行を上げてある。狙いは**縦の領域**で、
            「タイトルバー + タブの行」の 2 段が 1 段になったぶん、解析タブの盤が大きくなる
-           （盤の大きさは 100vh から引いて決まる。style.css の --board-size）。
+           （盤の大きさは 100vh から引いて決まる。css/main.css の --board-size）。
 
            ⚠️ **ここが移動ハンドル**（.main-toolbar に --wails-draggable: drag）。
            押せるものは全部 no-drag に戻すこと（.tabs / .win-controls）。**外すと

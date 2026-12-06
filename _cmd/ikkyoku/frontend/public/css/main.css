@@ -1,0 +1,618 @@
+/* メイン画面の枠（ツールバー・⚠ の一覧・窓のボタン・タブ・パネル・解析タブの寸法）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* ⚠️ **余白は .main-screen ではなくパネルが持つ**(2026-08-12)。ツールバーは
+   タイトルバーそのものなので、**左右と上に余白があってはいけない**
+   (掴める帯がウィンドウの端まで届かず、最大化のときに角が空く)。 */
+.main-screen {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ⚠️ **これがタイトルバー。** 高さを内容で変えないこと —— 解析タブの盤は
+   `100vh` からこの行のぶんを引いて決まる(--board-size の 82px に含む)ので、
+   伸びると盤が縦にはみ出す。 */
+.main-toolbar {
+  flex: 0 0 auto;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* タイトルバーと中身の境目。**線 1 本だけ**にしてあるのは、ここに厚みを持たせると
+     そのぶん盤が縮むため（--board-size の 82px はこの 1px を含む誤差の内）。 */
+  border-bottom: 1px solid var(--line-toolbar);
+  /* ⚠️ **ウィンドウの移動ハンドル。** これが無いと Frameless の窓を動かせない。
+     押せるもの(.tabs / .win-controls)は no-drag に戻すこと —— 戻し忘れると
+     ドラッグ扱いになってクリックが効かなくなる(枠の .frame-actions と同じ話)。
+     ⚠️ 効くのは frontend/src/main.ts の素の `import "@wailsio/runtime"` が前提。 */
+  --wails-draggable: drag;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---- タイトルバーの操作（枠を表示） ---------------------------------------
+   2026-08-18 に入力タブから上げた。枠は**どのタブに居ても出したくなる**もので、
+   入力タブの中にあると、撮り直すたびにタブを行き来することになる。
+
+   ⚠️ **no-drag に戻すこと**（ツールバー全体が移動ハンドル）。戻し忘れると
+   押した瞬間にウィンドウのドラッグとして扱われ、**クリックが効かなくなる**。 */
+.toolbar-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top:12px;
+  --wails-draggable: no-drag;
+}
+
+/* 右寄せの群の左端（⚠ の入れ物。2026-12-06）。左の群（流れのタブ・枠のトグル）との
+   間の空きはここで取る。空いたところが窓の移動ハンドルになる。
+   ⚠️ **⚠ が隠れていても入れ物は残す** —— 空きを取る役目はこの入れ物が持つ。
+   右寄せなので、⚠ が出ても棋譜・設定・窓の操作は動かない。 */
+.toolbar-actions.is-aside {
+  margin-left: auto;
+}
+
+.toolbar-btn {
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* アイコンのボタン。**文字が無いぶん、意味は aria-label / title が持つ**
+   (frame.ts の .frame-btn.is-icon と同じ作り)。 */
+.toolbar-btn.is-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 4px;
+  font-size: 20px;
+  padding-top: 6px;
+  line-height: 1;
+}
+
+.toolbar-btn:hover {
+  color: var(--text);
+  background: var(--line);
+}
+
+/* 枠が出ている状態。**押すと隠れる**(トグル)。
+   ⚠️ **絵は変わらないので、今どちらなのかはこの色だけが伝える。**
+   薄い差にしないこと —— 読めないと、押すまでどちらなのか分からない。 */
+.toolbar-btn[aria-pressed="true"] {
+  color: var(--pressed-ink);
+  background: var(--pressed-bg);
+  border-color: var(--pressed-line);
+}
+
+.toolbar-btn[aria-pressed="true"]:hover {
+  color: var(--pressed-ink-hover);
+  background: var(--pressed-bg-hover);
+}
+
+/* ⚠️ **`.is-icon` の `display: flex` は `hidden` に勝つ**ので打ち消す（`.icon-btn[hidden]` と
+   同じ話）。落とすと、問題が無いのに ⚠ が出たままになる。 */
+.toolbar-btn[hidden] {
+  display: none;
+}
+
+/* 起動はできたが足りないもの・できないこと（2026-10-04。issues.ts）。
+   **問題があるときだけ出る**ので、出たら目に入る色にする（薄くしない）。
+   その機能が使えない（error）と、使えるが欠けている（warn）で色を分ける。 */
+.toolbar-btn.is-issues.is-warn {
+  color: var(--warn);
+  border-color: var(--warn-2);
+}
+
+.toolbar-btn.is-issues.is-error {
+  color: var(--danger);
+  border-color: var(--line-danger);
+}
+
+/* 押すと出る一覧。⚠️ **position: fixed で body に置く**（issues.ts の冒頭）。
+   ⚠️ **文字を選べるようにしておく** —— パスやエラーの文を写して調べるためのもの
+   （ツールバーの user-select: none を引き継がない）。 */
+.issues-pop {
+  position: fixed;
+  z-index: 60;
+  width: min(420px, calc(100vw - 16px));
+  overflow: auto;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px var(--shadow-45);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.issues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue {
+  padding-left: 8px;
+  border-left: 3px solid var(--warn-2);
+}
+
+.issue.is-error {
+  border-left-color: var(--danger-line);
+}
+
+.issue-title {
+  font-weight: 600;
+  color: var(--text-title);
+}
+
+.issue-effect {
+  color: var(--text-2);
+}
+
+/* 元のエラーと場所。改行を活かし、長いパスは折り返す。 */
+.issue-detail {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.issues-log {
+  margin-top: 8px;
+  padding-top: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+  border-top: 1px solid var(--line-soft);
+  overflow-wrap: anywhere;
+}
+
+/* ---- ウィンドウ操作(Frameless の代償) ------------------------------------
+   OS のタイトルバーを外した代わりの最小化・最大化・閉じる。右端に、
+   Windows のタイトルバーと同じ並びで置く。 */
+.win-controls {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  --wails-draggable: no-drag;
+}
+
+.win-btn {
+  width: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 8px;
+  font-size: 20px;
+  color: var(--text-dim);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.win-btn:hover {
+  color: var(--text);
+  background: var(--line);
+}
+
+/* ✕ だけ赤くする。押すとアプリが終わるので、隣の 2 つと同じ見た目にしない。 */
+.win-btn.is-danger:hover {
+  color: #ffffff;
+  background: #c0392b;
+}
+
+/* ---- タブ ----------------------------------------------------------------
+   左に 入力(取り込む) / 訂正(直す) / 解析(進める)、右端に 棋譜 / 設定 の 5 枚。
+   **訂正と解析は別の局面を持っている**(Go 側も PositionService / StudyService)。
+   盤を大きく見せるのが目的なので、盤の周りに積む行は短く保つこと。 */
+/* ⚠️ **選択中のタブは下の面と地続きに見せる**（2026-08-22 に変えた。それまでは
+   丸い入れ物（#23262e）の中で**選択中だけが明るい**、いわゆるセグメンテッド
+   コントロールだった）。タブという見た目が約束しているのは「**その紙を手前に
+   引き出した**」ことなので、**選んでいる 1 枚がパネルと同じ色**になり、
+   境界線がそこだけ途切れているのが本来の形。
+
+   ⚠️ **選択中が「一番暗い」ことになるが、それで正しい。** この画面では
+   パネルの地色（#1b1d23）が一番暗く、**選択中はそれと同じ色**にする。
+   選んでいないタブのほうを浮かせる（明るくする）ことで前後が付く。
+   **選択中を明るくし直さないこと** —— 明るくした瞬間に「面から浮いた 1 枚」に
+   戻り、どのパネルに繋がっているのかが見えなくなる。
+
+   ⚠️ **タイトルバーの中に居るので no-drag に戻すこと**（押した瞬間に
+   ウィンドウのドラッグとして扱われ、**押しても切り替わらない**）。 */
+.tabs {
+  flex: 0 0 auto;
+  /* ⚠️ **タイトルバーの下端に揃えること**（.main-toolbar は align-items: center）。
+     選択中のタブが境界線を切る見せ方なので、**線に接していないと成立しない**。 */
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  --wails-draggable: no-drag;
+}
+
+/* 右端の棋譜・設定（2026-12-06。流れの外の面）。⚠️ **タブの見た目は左と同じ**
+   にし、分けるのは位置だけ。最小化とのあいだを少し空けて、窓の操作とは別の群に見せる。 */
+.tabs.is-aside {
+  margin-right: 8px;
+}
+
+/* 選んでいないタブ。**地色より明るくして浮かせる**（選択中との前後がこれで付く）。
+   ⚠️ **下の角は落とさない**（タイトルバーの境界線に乗っている見え方にする）。 */
+.tab {
+  position: relative;
+  /*padding: 8px 14px;*/
+  padding: 4px 13px 6px;
+  font-size: 16px;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: none;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  margin-bottom: -8px;
+}
+
+/* ⚠️ **選択中（#1b1d23）とは逆向きに動かすこと** —— 暗くすると、
+   指しているだけのタブが選択中に見える。選択中は後のルールが勝つので変わらない。 */
+.tab:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+/* 選択中。**パネルと同じ地色**にし、**下の境界線をこの 1 枚ぶんだけ切る**
+   （margin-bottom: -1px で .main-toolbar の border-bottom に被せる）。
+
+   ⚠️ **寸法は選んでいないタブと 1px も変えないこと** —— 枠線 1px を足したぶん
+   padding を削り、下へ 1px 伸ばしたぶん padding-bottom を足してある。
+   崩すと**タブを切り替えるたびに行の中で文字が動く**。 */
+.tab.is-active {
+  color: var(--text);
+  background: var(--bg);
+  /* 地色が周りと同じなので、**枠線が無いと 1 枚ぶんの形が見えない**。
+     下だけは引かない（そこが「面と繋がっている」ところ）。 */
+  border: 1px solid var(--line-tab);
+  border-bottom: none;
+  padding: 4px 13px 6px;
+  margin-bottom: -10px;
+}
+
+/* タブに点を出して「見に行くべきものがある」ことだけ伝える(開けば消える)。
+   ⚠️ **今は使っていない**（警告の印は「認識詳細情報」の見出しへ移った。
+   .debug-details > summary.has-warn）。印を出したいタブが増えたときのために残す。 */
+.tab.has-warn::after,
+.tab.has-error::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.tab.has-error::after {
+  background: var(--danger);
+}
+
+/* パネル。hidden は JS 側で付け外しする(display の指定と競合しないよう
+   :not([hidden]) ではなく is-active で組む)。
+
+   ⚠️ **余白はここが持つ**(2026-08-12)。以前は .main-screen の padding(14px 16px)
+   だったが、**ツールバーがタイトルバーになったので画面の端まで届かせる**必要があり、
+   こちらへ移した。上が薄いのは、タブの行との間隔(以前の gap 10px)のぶん。 */
+.panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 16px 14px;
+}
+
+.panel.is-active {
+  display: flex;
+}
+
+/* まっさら（2026-12-06）。**まだ何も載せていないタブは中身を全部隠す**（今は訂正タブだけ。
+   `edittab.ts` の setBlank）。解析タブは要素ごとに局面の有無で出し入れしているので使わない
+   （⚠️ 解析タブに付けると、タブを開いた瞬間の測り直しが隠れた中で走って寸法が狂う）。 */
+.panel.is-blank > * {
+  display: none;
+}
+
+/* 何も載せていないときの 1 行（「局面がありません。入力へ」。2026-12-06）。面の真ん中に出す。
+   訂正タブはほかの中身が全部隠れているので伸ばして真ん中へ、解析タブは要素ごとに隠しているので
+   パネルに重ねる（#panel-study は position: relative）。 */
+.blank-note {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.panel.is-blank > .blank-note:not([hidden]) {
+  display: flex;
+}
+
+.blank-note[hidden] {
+  display: none;
+}
+
+#panel-study > .blank-note {
+  position: absolute;
+  inset: 0;
+}
+
+/* 入力タブは口が縦に並ぶのでスクロールさせる。 */
+#panel-input {
+  overflow: auto;
+}
+
+/* 訂正タブは「認識詳細情報」を開くと縦に伸びるのでスクロールさせる。
+   ⚠️ スクロールしても訂正のグリッドはずれない(盤と同じ箱の中に絶対配置しているので
+   一緒に動く)。位置は offsetParent 基準で測っており、スクロール量に依存しない。 */
+#panel-edit {
+  overflow: auto;
+}
+
+/* ⚠️ **スクロールするパネルは窓の右端と下端から少し離す**（2026-10-05 に踏んだ）。
+   メイン画面は Frameless で、リサイズは Wails のランタイムが**窓の端の数 px で
+   マウスを見て**始める（`system.resizeHandleWidth` = SM_CXSIZEFRAME）。
+   **パネルのスクロールバーが窓の端に接していると、その帯のマウスをスクロールバーが
+   食うので、右端（と右下の角）から窓の幅を変えられなくなる。**
+   ランタイムが避けてくれるのは**文書そのものの**スクロールバーだけで、
+   パネルのような要素の中のスクロールバーは見ていない。
+
+   ⚠️ **余白の量は変えない**（外側へ出したぶん、内側の padding から引く）。
+   ⚠️ **解析タブ（#panel-study）には付けないこと** —— 盤の大きさが `100vw` から
+   決まるので、外側に余白を足すと式と食い違う（あちらはパネルごとスクロールしない）。
+   ⚠️ **スクロールするパネルを増やしたらここにも足すこと。** */
+#panel-input,
+#panel-edit,
+#panel-settings {
+  margin-right: var(--resize-edge);
+  margin-bottom: var(--resize-edge);
+  padding-right: calc(16px - var(--resize-edge));
+  padding-bottom: calc(14px - var(--resize-edge));
+}
+
+/* 解析タブは**盤が主役**の面（2026-08-12 に作り替えた）。
+
+   **盤は固定サイズではない。ウィンドウを広げるほど大きくなる。**
+   右の列（解析の行・エンジンごとの結果・手順）は**幅を固定**して、
+   **残り全部を盤に渡す**。上限は付けない（`--board-max` を使わない）——
+   ⚠️ **`fluid` 属性を付けた盤だけが固有サイズ 560px を超えられる**
+   （core/web。付いていない盤に大きい箱を与えても、絵が箱の中で中央寄せになるだけで
+   重ねたグリッドがずれる）。
+
+   盤は正方形なので、**縦と横の両方から決まる**:
+
+     縦 … ウィンドウの高さ −（タブの行・盤の上段・勝率バー・**評価値グラフ**・余白）
+     横 … ウィンドウの幅 −（右の列・駒台 2 つ・すき間）
+
+   ⚠️ **駒台の幅は盤に比例させてある**（`--board-size` の 0.2）ので、横の見積もりは
+   盤 1 つぶんではなく **1.4 倍**で割ること（比例をやめるならこの式も直す）。
+
+   ⚠️ **盤の下に積むものを増やしたら、縦の式からも引くこと。** 積んだぶんだけ
+   盤が小さくなる（引き忘れると盤が縦にはみ出す）。今そこにあるのは
+   **評価値グラフだけ**（手順の推移を見る面なので、横に長いほうが読める）。 */
+#panel-study {
+  /* ⚠️ **解析タブだけ余白をほとんど持たない**（2026-08-13）。**そのぶん盤が
+     大きくなる**（`.panel` の 8px/16px/14px のうち、左右と下は 0）。盤だけは
+     窓の端に貼り付くと窮屈なので、`#study-board-with-hands` に
+     `margin-left: 8px` を残してある。
+
+     ⚠️ **上だけ 12px 残す**（2026-08-13）。対局者名を 24px にしたので、
+     **タブの行に文字が貼り付くと窮屈**。⚠️ **勝率バーの padding では代用しない**
+     —— あちらを上下非対称にすると、**帯と対局者名の高さが揃わなくなる**
+     （名前は同じ行に `align-self: center` で置いているため）。
+
+     ⚠️ **余白は下の `--board-size` の縦の定数に入っている**
+     （60px → 72px）。横は 110px → 86px（左右 16 を外して margin-left の 8 を
+     足し戻したぶん）。**片方だけ直すと盤がはみ出す。** */
+  padding: 12px 0 0;
+  /* 連続解析の幕（`.veil`）の基準。⚠️ **パネルに置くこと** —— 盤だけに被せると、
+     手順リストも評価値グラフも触れてしまう（触らせないのが目的）。 */
+  position: relative;
+  /* ⚠️ **`.panel` の gap（10px）も 0**（2026-08-13）。**縦のスプリットバーの
+     下端と、横のスプリットバーを繋げるため** —— あいだが空いていると、
+     2 本が別々の飾りに見えて「ここで区切られている」の線が途切れる。
+     区切りの見た目はスプリットバーそのものが持っているので、余白は要らない。
+     ⚠️ **この 10px も下の `--board-size` の縦の定数から引いてある**
+     （70px → 60px）。 */
+  gap: 0;
+  /* 右の列に**最低限残す幅**。⚠️ **これは「固定幅」ではない**（2026-08-12 に変えた）——
+     盤は**取れるだけ取り**、右の列が**残りの幅を全部もらう**。ここに書いてあるのは
+     「窓が狭いときに、盤より先に譲ってもらう下限」。
+
+     ⚠️ **縦のスプリットバーが書き換えるのはこの値**（2026-08-13。JS が
+     `#panel-study` の inline style に入れる）。**`:root` へ移さないこと** ——
+     ここで定義しているので、`:root` に置いても同じ要素のこの宣言に負ける。
+     ⚠️ **盤がこれ以上大きくならないところより下へは詰めない**（下げても盤は
+     高さで頭打ちなので、遊びになるだけ）。判定は JS 側が**実際の盤の幅を測って**
+     行う（式の定数を JS に写さないため）。 */
+  --study-side-min: 300px;
+  /* ⚠️ **盤の大きさはこの式で決まる。DOM から自動では決まらない。**
+     行を減らしても、**この式から引く量を減らさない限り盤は大きくならない**
+     （減らした行のぶんが余白として残るだけ）。逆に行を増やしたら足すこと。
+     72px の内訳: タブの行（= タイトルバー 34px）+ **パネルの上の余白 12px**
+     + グラフの見出しの行
+     + **スプリットバー 8px と、それが増やした gap 2px**
+     （2026-08-13 に 82px → 92px → 70px → 60px → **72px**。⚠️ **スプリットバーの
+     太さと、パネルの上の余白を変えたらここも直す**。⚠️ **パネルの下の余白と、
+     盤とグラフのあいだの gap（10px）は `#panel-study` で外したので
+     もう入っていない**）。
+
+     ⚠️ **グラフの高さそのもの（--eval-graph-h）は式が引いているので、
+     畳めばそのぶん盤が大きくなる。** 折り畳みもスプリットバーも、
+     やっているのは「--eval-graph-h を書き換える」ことだけ。
+
+     ⚠️ **メイン画面を Frameless にしたぶんは 100vh 側で返ってくる**（2026-08-12）。
+     OS のタイトルバーが無くなったので `100vh` がそのぶん増え、**引く量も
+     92px → 82px に減った**（タブの行がタイトルバーを兼ねるようになったため）。
+     両方が効いて盤が縦に大きくなる。
+
+     ⚠️ **縦の取り分は変数に切り出してある**（2026-08-14。`--board-area-h`）。
+     **盤が縦と横のどちらで決まっているか**を読みたい場所がこれを使う。
+     ⚠️ **右の列（`.study-side`）の頭打ちには使わないこと** —— あちらが受け持つのは
+     `.board-area` の縦いっぱい（＝勝率バーと SFEN も含む）なので、
+     **盤の取り分で止めるとそのぶん下に遊びが残る**。あちらは `100%`。 */
+  /* ⚠️ **グラフを畳んだぶんは、この式から引くこと**（2026-09-08）。
+     `.eval-graph` は `--eval-graph-h` から 38px 詰めた高さで描き、下に 5px の
+     余白を置くので、**行が実際に食う高さは `--eval-graph-h` より 33px 低い**。
+     SFEN の行はその空きに収めてある（「盤は小さくしていない」の実体）。
+
+     ⚠️ **畳むと箱も余白も 0 になるので、空きだけが消えて 33px ぶん溢れる。**
+     `.board-area` は縮まない（`flex: 1 0 auto`）ので、はみ出しはそのまま下の
+     `#eval-graph-row` を押し下げ、**開き直すトグルごと窓の外へ出て押せなくなる**
+     （＝畳んだら二度と開けない）。⚠️ **解析の列も畳むと出る** —— 列を畳むと
+     盤が横の制限から外れて**縦の上限に張り付く**ので、この 33px がそのまま溢れる
+     （列が開いていて盤が横で決まっているうちは、そのぶんが吸収されて出ない）。
+
+     ⚠️ **開いているときの盤の大きさは 1px も変えないこと**（`max()` が 0 を
+     返すので、畳んだときにだけ効く）。
+
+     ⚠️ **引くのは 20px**（2026-09-08）。内訳は次のとおりで、**式の定数を
+     足し引きして出した数ではなく、実測で決めた値**（窓 5 通り × 畳み方 4 通りを
+     ハーネスで測り、**畳んだトグルの下に 5px 残る最小の値**）:
+
+     | | |
+     |---|---|
+     | +33px | 詰めたぶんの空きが消える（`.eval-graph` の 38px − 余白 5px） |
+     | −24px | **見出しの行も消える**（22px + gap 2px）|
+     | +6px | 畳んだ行のトグルの逃げ（`padding-bottom`）|
+     | +5px | 開いているときから残っている溢れ（畳むとトグルが直に食う）|
+
+     ⚠️ **見出しの行を畳んでも残す作りに戻すなら、24px を足し戻すこと。**
+     ⚠️ **33px は `.eval-graph` の 38px と `margin-bottom` の 5px の差。**
+     どちらかを変えたらここも直すこと（`mainscreen.ts` の `EVAL_GRAPH_CHROME`）。 */
+  --board-area-h: calc(
+    100vh - var(--winrate-h) - var(--eval-graph-h) - 72px - var(--eval-graph-pad)
+  );
+  --board-size: min(
+    var(--board-area-h),
+    calc((100vw - var(--study-side-min) - 86px) / 1.4)
+  );
+}
+
+/* 盤の上の 1 行（勝率バー + 対局者名）を**両方とも隠したとき**（2026-09-10。
+   黒地の右クリックのメニュー）。**行そのものが空になるので、盤の取り分を返す。**
+
+   ⚠️ **片方でも出ているなら返さないこと。** 対局者名は 24px あり、行の高さ
+   （34px）とほとんど変わらないので、**帯を消しただけで引き算を減らすと
+   名前のぶん盤が縦にはみ出す**。判定は `mainscreen.ts` の `applyStudyTopRow`。
+
+   ⚠️ **`--board-area-h` は `#panel-study` が定義している**が、`--winrate-h` は
+   `:root` 側なので、ここで上書きすれば式もこちらを読む（同じ要素の宣言が
+   継承に勝つ）。**`:root` へ書いても効かない**のは `--study-side-min` と同じ話。 */
+#panel-study.is-toprow-empty {
+  --winrate-h: 0px;
+}
+
+/* 解析タブの盤は**左上を起点**に置く（2026-08-12）。**取れるだけ取った盤**を
+   左上に固定して、右の列（解析・手順）が**残りの幅**をもらう形。
+
+   ⚠️ **2026-09-12 に「余った幅は盤を中央へ寄せる」に変えた。** 列の幅を人が
+   決められるようにした（`--study-side-max`）ので、**盤にも列にも属さない幅が
+   常時できうる**ようになった。
+   ⚠️ **重ねたグリッドは `ResizeObserver` が追う**（`study.ts`）ので、
+   盤が横へ動いてもずれない。**あの監視を外さないこと。** */
+#panel-study .board-area {
+  align-items: flex-start;
+  /* ⚠️ **`center` は「列が出ていないとき」の寄せ方**（畳んだ / 切り離した）。
+     列が出ているあいだは下の auto マージンが余りを先に食うので、ここは効かない
+     —— **auto マージンは `justify-content` より先**に余りを取る。
+     `justify-content` は補間できないので、**畳むときに切り替える作りには
+     できない**（その瞬間に飛ぶ）。だから常に `center` のまま置いてある。 */
+  justify-content: center;
+}
+
+/* ⚠️ **列は右端に貼り付けたまま、余りは盤の左右へ**（2026-09-12）。
+   **列に上限を付けた瞬間、余りを誰も取らなくなった**（盤と駒台は `flex: 0 0 auto`、
+   列は上限で凍る）ので、上の `justify-content: center` が
+   **「盤＋バー＋列」の 3 つまとめて**中央へ寄せた —— **列が盤について左へ動き、
+   窓の右端に何も無い帯が残る**（2026-09-12 に実機で踏んだ）。
+
+   ⚠️ **`justify-content` では直せない。** あれは行の中身**全体**の寄せ方で、
+   「盤だけ中央・列は右端」は表せない。**盤の左右に auto マージンを置くこと** ——
+   auto マージンは `justify-content` より先に余りを取るので、**盤が余りの真ん中に
+   座り、バーと列は右端へ押し出される。**
+
+   ⚠️ **窓の左端の 8px は `.board-area` の padding へ移した。** 盤の
+   `margin-left` を `auto` にすると、そちらが消えてしまうため
+   （**`--board-size` の横の定数 86px はこの 8px を見込んでいる**ので、
+   margin から padding へ移すだけにして**量を変えていない**）。
+
+   ⚠️ **列が出ていないときは適用しないこと**（`:not(...)`）。畳んだ / 切り離した
+   ときの寄せ方は `justify-content: center` と `margin-left: 12px` が持っており、
+   **auto マージンを効かせるとそちらが壊れる**（畳む 0.3s の
+   `margin-left` のトランジションも、`auto` とのあいだでは補間できない）。 */
+#panel-study:not(.is-side-collapsed):not(.is-side-detached) .board-area {
+  padding-left: 8px;
+}
+
+#panel-study:not(.is-side-collapsed):not(.is-side-detached) #study-board-with-hands {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* ---- 折り畳みのアニメーション（2026-08-13）--------------------------------
+   ⚠️ **畳む/開くときだけ付ける**（JS が `is-animating` を 0.3s だけ足す）。
+   常時付けるとスプリットバーの**ドラッグが 0.3s 遅れて追ってくる**ので、
+   掴んでいる位置と盤がずれる。 */
+#panel-study.is-animating .study-side {
+  transition:
+    max-width 0.3s ease,
+    opacity 0.3s ease;
+}
+
+#panel-study.is-animating #study-board-with-hands {
+  transition: margin-left 0.3s ease;
+}
+
+/* 盤そのものの大きさ（評価値グラフを畳むと縦に伸びる）。
+   ⚠️ **重ねたグリッドは ResizeObserver が毎フレーム追いかける**ので、
+   途中でずれたままにはならない。 */
+#panel-study.is-animating .board-stage {
+  transition: width 0.3s ease;
+}
+
+#panel-study.is-animating .eval-graph {
+  transition: height 0.3s ease;
+}
+
+/* ⚠️ **スプリットバーは畳む/開くで `position` が切り替わる**（流れ ⇄ 右端）ので、
+   位置だけは一瞬で飛ぶ。**フェードで隠す** —— 消えて出るぶんには、
+   どこから来たのかを目が追わない。0.3s は他と同じ長さ。 */
+#panel-study.is-animating #study-split {
+  animation: split-fade 0.3s ease;
+}
+
+@keyframes split-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ⚠️ **解析タブに盤の上段（.board-head）は無い**（2026-08-12 に外した）。
+   置いてあったのは警告と「訂正に戻る」で、**ボタンは上のタブと同じことしかしておらず**、
+   警告はめったに出ない。**そのために盤の高さを常に 48px 削っていた。**
+   警告は右の列の先頭へ移してある。**戻さないこと。** */

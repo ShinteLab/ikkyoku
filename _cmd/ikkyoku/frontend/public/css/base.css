@@ -1,0 +1,456 @@
+/* 土台（色・寸法のトークン、html / body、どの窓でも効くもの）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+* {
+  box-sizing: border-box;
+}
+
+/* placeholder は**値ではない**ことが見て分かること。
+
+   ⚠️ **既定のままにしないこと。** このスタイルシートには長らく ::placeholder の
+   指定が無く、ブラウザ既定の灰色で描かれていた。暗い地の上ではそれが本文と
+   近い明るさになり、**入っている値に見える**（実際「名前の欄が編集できない」と
+   誤解された。2026-09-08）。本文（#f2f3f5）より明らかに落とす。 */
+::placeholder {
+  color: var(--text-placeholder);
+  opacity: 1; /* Firefox は既定で薄くするので、色をこちらで決め切る。 */
+}
+
+:root {
+  /* 盤の固有サイズ。**core/web の `CELL*9 + MARGIN*2`(56*9+28*2)と同じ値。**
+     <shogi-board> の SVG は width 属性がこの値で `max-width: 100%` しか付いていないため、
+     置き場所をいくら広げてもこれ以上には伸びない。訂正 UI のグリッドは盤にぴったり
+     重ねる必要があるので、**箱のほうもここで頭打ちにする**(ずれると 1 マス違う
+     マスを編集してしまう)。core/web 側の定数が変わったらここも直すこと。 */
+  --board-max: 560px;
+
+  /* 実際に描かれる盤の大きさ（SVG は正方形なので縦も横もこれ）。
+     ウィンドウの高さから上下の行（タブ・SFEN・解析の行）を引いた値で頭打ちにする。
+
+     ⚠️ **盤の脇に置くもの（手順のリスト）の高さもこれで抑えること。**
+     脇の箱が盤より高くなると、`.board-area` は縮まない（`flex: 1 0 auto`）ので
+     **その箱の高さで行ごと伸び、`align-items: center` の盤が画面の外へ出る**
+     （100 手の棋譜を読み込むと初期表示で盤が見えなくなった。2026-08-12）。 */
+  --board-size: min(calc(100vh - 260px), var(--board-max));
+
+  /* 窓の端からスクロールバーを離す幅（2026-10-05。`#panel-edit` などの節）。
+     Wails のランタイムがリサイズを始める帯（SM_CXSIZEFRAME。100% で 4px 前後、
+     拡大率が上がると広がる）より**広く**取ること —— 狭いと帯の内側の数 px が
+     またスクロールバーに食われる。 */
+  --resize-edge: 8px;
+
+  /* 評価値グラフの高さ（解析タブ。2026-08-12）。
+     ⚠️ **:root に置いてあるのは、#panel-study の --board-size がこれを引くから。**
+     カスタムプロパティは下へしか継承しないので、グラフの箱の中で定義すると
+     盤の大きさの式から読めない（引き忘れると盤が縦にはみ出す）。
+
+     ⚠️ **この値がそのままグラフの箱の高さではない**（2026-08-14）。
+     `.eval-graph` は**ここから 38px 詰めた高さ**で描く（箱いっぱいだと折れ線が
+     間延びする）。**見えるグラフを今までと同じ 116px に保つため、既定を
+     116px → 154px にしてある。**
+     ⚠️ **mainscreen.ts の EVAL_GRAPH_DEFAULT と同じ値にすること**
+     （食い違うと起動直後だけ跳ねる）。 */
+  --eval-graph-h: 154px;
+
+  /* 候補手の一覧の高さ。**max ではなく固定**（.analyze-lines）。
+     ⚠️ **これは「枠ごとの高さがまだ入っていないとき」の既定**（2026-08-15）。
+     本数はエンジンごとなので、**実際の高さは枠ごとに JS が入れる**
+     （mainscreen.ts の sizeLines。4 本ぶんで頭打ち）。
+     ⚠️ **1 つの枠の中では固定であることは変わらない** —— 届いた本数で伸び縮み
+     させると、連続モードで 1 手ごとに画面が上下に動く。
+     ⚠️ **本数ぶん全部を確保しないこと** —— MultiPV を上げると候補は何本にもなるので、
+     そのぶん盤の下が伸びる。溢れたら中でスクロールさせる。
+     ⚠️ **:root に置くこと**（2026-08-12）。下の --analyze-engines-h 経由で
+     #panel-study の --board-size がこれを引いており、**カスタムプロパティは
+     下へしか継承しない**ので、.analyze-engines の中で定義すると盤の式から読めない
+     （--eval-graph-h / --winrate-h と同じ話）。JS も documentElement に入れる。 */
+  --analyze-lines-h: 58px;
+  /* カード（エンジン 1 つ）の高さ = 一覧 + 上下の padding(4+4) + 見出し(19) + gap(2)。
+     ⚠️ **実測で合わせてある**（ハーネスで 117px。候補 3 本 = 一覧 88px）。
+     見出しの文字サイズを変えたらここも測り直すこと —— ずれると、下の
+     --analyze-engines-h がカード 2 つぶんに 2〜3px 足りず、
+     **エンジン 2 つでスクロールバーが出る**。 */
+  --analyze-card-h: calc(var(--analyze-lines-h) + 29px);
+  /* エンジンごとの結果の枠の高さ（頭打ち）。**エンジン 2 つはそのまま見える**。
+     ⚠️ **実際の値は JS が入れる**（reserveLines。**背の高いほうから 2 つの合計**）。
+     本数がエンジンごとになったので（2026-08-15）、ここの「一番高いカード × 2」だと
+     **低いほうまで高いほうで見積もり、見えない余白のぶん手順のリストが短くなる**。
+     ここにあるのは、まだ入っていないときの既定。 */
+  --analyze-engines-h: min(calc(var(--analyze-card-h) * 2 + 8px), 300px);
+
+  /* 勝率バー（解析タブ。盤の真上・盤と同じ幅）。**常に 1 本** —— 複数のエンジンが
+     走っていても出すのは選ばれた 1 つで、押すと切り替わる（並べない）。
+     ⚠️ **--eval-graph-h と同じ理由で :root に置くこと**（#panel-study の
+     --board-size がこれを引く。バーの箱の中で定義すると盤の式から読めない）。
+     ⚠️ **中身の有無で伸び縮みさせないこと** —— 盤の**真上**なので、動くと盤ごと下がる。 */
+  --winrate-row-h: 22px;
+  /* ⚠️ **上下 6px ずつの余白を含む**（2026-08-13。`.winrate-row` の padding）。
+     盤の大きさの式（`#panel-study` の `--board-size`）がこれを引いているので、
+     **余白を変えたら両方直すこと**（引き忘れると盤が縦にはみ出す）。 */
+  --winrate-h: calc(var(--winrate-row-h) + 12px);
+
+  /* 評価値グラフのぶんで、盤から**余分に引く**量（2026-09-08）。
+     `#panel-study` の `--board-area-h` がこれを引く。**3 つの状態がある**:
+
+     | 状態 | 値 | なぜ |
+     |---|---|---|
+     | ドック・開いている | 0 | 行が `--eval-graph-h` ぶんきっちり食う |
+     | ドック・畳んでいる | 20px | 詰めたぶんの空きが消える（下記の ⚠️）|
+     | **切り離している** | 8px（JS が入れる）| 行ごと消えるので、また別の値 |
+
+     ⚠️ **切り離しのときだけ JS が `documentElement` に inline で上書きする**
+     （`mainscreen.ts` の `applyGraphDetached`）。ドックに戻すときは
+     **inline を消すこと** —— 消さないと畳む/開くに追随しなくなる。
+     ⚠️ **`:root` に置くこと。** `#panel-study` の中で定義すると、盤の式から
+     読めるが JS の上書き（`documentElement`）が効かなくなる。 */
+  --eval-graph-pad: max(0px, 20px - var(--eval-graph-h));
+}
+
+/* ---- 配色（テーマ） ------------------------------------------------------
+   **色はすべてここのトークンを通す**（2026-10-02 にライトテーマを足したとき、
+   直書きされていた色を全部ここへ寄せた）。`:root` がダーク（今までの配色そのまま）、
+   `:root[data-theme="light"]` がライト。どちらにするかは `<html data-theme>` で、
+   入れるのは `theme.ts`（設定 `theme` を読む。"system" は OS に合わせて解決する）。
+
+   ⚠️ **色を直書きしないこと。** 新しい色が要るときは**両方のブロックに**足す ——
+   片方だけだと、もう片方のテーマで**トークンが未定義になって色が消える**
+   （CSS はそれでも黙って動く）。
+   ⚠️ **ダークの値は直書きだったころの色と 1 対 1**（似た色でもまとめていない）。
+   まとめると、見た目を変えるつもりの無いダークの画面が少しずつ変わる。
+   ⚠️ **テーマに関係なく同じ色にするもの**はトークンにしていない —— 盤・駒台・駒
+   （盤面・線・駒台・駒の字の色は**設定の「見た目」で個別に変える**。`--shogi-board-color` /
+   `--shogi-line-color` / `--stand-color` / `--shogi-piece-color`。駒のチップの木地
+   `#f3c877` は固定）・
+   勝率バーの赤と青・手番のマーク・盤に重ねる矢印と暗幕・取り込み枠の赤線と
+   認識結果の重ね描き（中継の画面の上に描く）・枠の「撮る」ボタン（赤）と窓の閉じるボタン。 */
+:root {
+  /* 面 */
+  --bg: #1b1d23;
+  --surface: #23262e;
+  --surface-2: #2a2d36;
+  --surface-3: #2c303a;
+  --surface-raised: #2b2f38;
+  --surface-sunk: #1b1e25;
+  --surface-card: #1f2229;
+  --surface-picker: #1e2129;
+  --surface-hover: #2e313a;
+  --row-hover: #22252c;
+  --select-bg: #262b36;
+  --veil-btn-hover: #343a47;
+  --disabled-bg: #1c1e25;
+  --toggle-on-bg: #333a49;
+  --warn-flash-bg: #4a3a1c;
+  /* 線 */
+  --line: #3a3d47;
+  --line-2: #3a3f4b;
+  --line-soft: #2f323b;
+  --line-tab: #333844;
+  --line-toolbar: #222;
+  --line-hint: #454a57;
+  --line-sep: #2f333d;
+  --line-strong: #3a4353;
+  --line-select: #4a5570;
+  --line-disabled: #32353e;
+  --line-hover: #4a4e5a;
+  --line-swatch-hover: #7c8496;
+  --line-missing: #6a5a33;
+  --thead-shadow: #343945;
+  /* スクロールバー */
+  --scroll-track: #262a33;
+  --scroll-track-line: #31353f;
+  --scroll-thumb: #5b6172;
+  --scroll-thumb-hover: #767d8f;
+  /* 文字 */
+  --text: #f2f3f5;
+  --text-title: #e6e8ee;
+  --text-table: #dfe3ea;
+  --text-bubble: #d7dcea;
+  --text-2: #c9ccd3;
+  --text-2b: #c7cbd4;
+  --text-2c: #c8cdd8;
+  --text-hover: #cfd6e6;
+  --text-dim: #9aa6c0;
+  --text-dim-2: #8d98b0;
+  --text-dim-3: #8b93a3;
+  --text-branch: #9aa4b8;
+  --text-source: #9aa3b2;
+  --text-check: #9aa0ac;
+  --text-toggle: #8a92a4;
+  --text-fold: #7f8aa3;
+  --text-ref: #7f8798;
+  --text-muted: #6f7787;
+  --text-placeholder: #6f7789;
+  --text-turn: #6b7284;
+  --text-path: #6f7995;
+  --text-toggle-on: #eaf0ff;
+  --text-on-accent: #0f1115;
+  --on-accent-sep: rgba(15, 17, 21, 0.35);
+  /* 強調（青） */
+  --accent: #5ea0ff;
+  --pressed-ink: #8fbcff;
+  --pressed-bg: #1d2735;
+  --pressed-line: #2f4a6b;
+  --pressed-ink-hover: #cfe2ff;
+  --pressed-bg-hover: #26364b;
+  --active-ink: #d7e3ff;
+  --active-bg: #2b3446;
+  --primary-line: #4a7fd0;
+  --primary-bg: #27354b;
+  --primary-bg-hover: #2f4260;
+  --link: #8fc0ff;
+  --link-hover: #b6d6ff;
+  /* 情報（水色）・注意・危険・成功・分岐 */
+  --info: #6ad3ff;
+  --info-ink: #9fe3ff;
+  --warn: #ffc46b;
+  --warn-2: #e0a44a;
+  --warn-ink: #d9a441;
+  --hint-ink: #d8b46a;
+  --danger: #ff7a7a;
+  --danger-ink: #ff9b9b;
+  --danger-ink-2: #ff8d8d;
+  --danger-line: #ff5a5a;
+  --danger-bg: #2e2326;
+  --danger-bg-hover: #7a2f2f;
+  --line-danger: #6d3535;
+  --line-danger-hover: #a04747;
+  --success: #8fdc9b;
+  --success-2: #7ee0a0;
+  --branch: #9b8cff;
+  /* 枠のツールバー */
+  --frame-danger-ink: #ffb4b4;
+  --frame-danger-hover-bg: #7a2b2b;
+  --follow-ink: #ffd9d6;
+  --follow-bg: #6b2f2b;
+  --follow-bg-hover: #7d3832;
+  /* 評価値グラフ・勝率バー・手順の印 */
+  --eval-tick: #7d859a;
+  --eval-grid: #2f343e;
+  --eval-axis: #3b4150;
+  --eval-axis-zero: #5a6170;
+  --eval-axis-minor: #31363f;
+  --eval-band: #2b3039;
+  --winrate-empty: #454956;
+  /* 勝率バーに出しているエンジンのカードの薄い枠（2026-10-02） */
+  --winrate-mark: #5b6375;
+  --mark-hand: #000;
+  /* 影・幕 */
+  --shadow-45: rgba(0, 0, 0, 0.45);
+  --shadow-50: rgba(0, 0, 0, 0.5);
+  --shadow-55: rgb(0 0 0 / 55%);
+  --backdrop: rgb(0 0 0 / 45%);
+  --veil: rgba(15, 17, 21, 0.25);
+  /* アルファ違いをまとめる 3 つ組（`rgb(var(--accent-rgb) / 0.1)` のように使う） */
+  --accent-rgb: 94 160 255;
+  --danger-rgb: 255 90 90;
+  --info-rgb: 106 211 255;
+  /* 1 か所でしか使わない例外 */
+  --text-strong: #ffffff;
+  --danger-ink-hover: #fff;
+  --flash-bg: #ffffff;
+  --flash-ink: #1b1d23;
+  --control-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  /* 面 */
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --surface-2: #e9ecf1;
+  --surface-3: #e6e9ef;
+  --surface-raised: #eceff4;
+  --surface-sunk: #f8f9fb;
+  --surface-card: #ffffff;
+  --surface-picker: #fbfbfd;
+  --surface-hover: #e6e9ef;
+  --row-hover: #eef2f8;
+  --select-bg: #e4ecfa;
+  --veil-btn-hover: #d9dee6;
+  --disabled-bg: #eef0f3;
+  --toggle-on-bg: #d8e4f8;
+  --warn-flash-bg: #fbe3b5;
+  /* 線 */
+  --line: #cbd0d9;
+  --line-2: #c6ccd6;
+  --line-soft: #d9dde4;
+  --line-tab: #c3c9d4;
+  --line-toolbar: #d4d8df;
+  --line-hint: #aab1be;
+  --line-sep: #e0e3e9;
+  --line-strong: #c0c8d5;
+  --line-select: #9fb4da;
+  --line-disabled: #d8dce3;
+  --line-hover: #a3aab7;
+  --line-swatch-hover: #8c93a1;
+  --line-missing: #b69a55;
+  --thead-shadow: #d5d9e0;
+  /* スクロールバー */
+  --scroll-track: #eceef2;
+  --scroll-track-line: #dde0e6;
+  --scroll-thumb: #b5bbc6;
+  --scroll-thumb-hover: #9198a6;
+  /* 文字 */
+  --text: #1d2129;
+  --text-title: #1f2430;
+  --text-table: #262b35;
+  --text-bubble: #2a303b;
+  --text-2: #3d4452;
+  --text-2b: #3f4654;
+  --text-2c: #3b4250;
+  --text-hover: #2c3442;
+  --text-dim: #576173;
+  --text-dim-2: #5f6a7e;
+  --text-dim-3: #636c7b;
+  --text-branch: #5c6678;
+  --text-source: #5f6979;
+  --text-check: #606977;
+  --text-toggle: #626b7c;
+  --text-fold: #687286;
+  --text-ref: #6b7382;
+  --text-muted: #707887;
+  --text-placeholder: #9ca3af;
+  --text-turn: #7a8190;
+  --text-path: #66708a;
+  --text-toggle-on: #173b75;
+  --text-on-accent: #ffffff;
+  --on-accent-sep: rgba(255, 255, 255, 0.45);
+  /* 強調（青） */
+  --accent: #1f6fd1;
+  --pressed-ink: #1a5fb4;
+  --pressed-bg: #e2ecfb;
+  --pressed-line: #9dbbe6;
+  --pressed-ink-hover: #134a8e;
+  --pressed-bg-hover: #d3e3f8;
+  --active-ink: #1a4f9c;
+  --active-bg: #dde7f7;
+  --primary-line: #3b74c9;
+  --primary-bg: #e1ebfa;
+  --primary-bg-hover: #cfdff6;
+  --link: #1a64c8;
+  --link-hover: #0f4c9c;
+  /* 情報（水色）・注意・危険・成功・分岐 */
+  --info: #0a87bf;
+  --info-ink: #0a6f9c;
+  --warn: #b26a00;
+  --warn-2: #c98516;
+  --warn-ink: #94660f;
+  --hint-ink: #87631a;
+  --danger: #c62828;
+  --danger-ink: #b3261e;
+  --danger-ink-2: #c0392b;
+  --danger-line: #d64545;
+  --danger-bg: #fdeeee;
+  --danger-bg-hover: #f8d6d6;
+  --line-danger: #e2b1b1;
+  --line-danger-hover: #cf7373;
+  --success: #2e8b47;
+  --success-2: #23874a;
+  --branch: #6a54d8;
+  /* 枠のツールバー */
+  --frame-danger-ink: #c0392b;
+  --frame-danger-hover-bg: #d64545;
+  --follow-ink: #a1281f;
+  --follow-bg: #fde0dc;
+  --follow-bg-hover: #fbcdc6;
+  /* 評価値グラフ・勝率バー・手順の印 */
+  --eval-tick: #8a91a0;
+  --eval-grid: #e2e5ea;
+  --eval-axis: #c6cbd4;
+  --eval-axis-zero: #8d94a2;
+  --eval-axis-minor: #e8eaee;
+  --eval-band: #eef0f4;
+  --winrate-empty: #c9ced6;
+  --winrate-mark: #b3bac6;
+  --mark-hand: #b5bbc6;
+  /* 影・幕 */
+  --shadow-45: rgba(20, 30, 50, 0.18);
+  --shadow-50: rgba(20, 30, 50, 0.2);
+  --shadow-55: rgb(20 30 50 / 22%);
+  --backdrop: rgb(20 30 50 / 25%);
+  --veil: rgba(243, 244, 247, 0.45);
+  /* アルファ違いをまとめる 3 つ組（`rgb(var(--accent-rgb) / 0.1)` のように使う） */
+  --accent-rgb: 31 111 209;
+  --danger-rgb: 214 69 69;
+  --info-rgb: 10 135 191;
+  /* 1 か所でしか使わない例外 */
+  --text-strong: #000000;
+  --danger-ink-hover: #8f1f1f;
+  --flash-bg: #1d2129;
+  --flash-ink: #ffffff;
+  --control-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+#app {
+  height: 100%;
+}
+
+/* ---- スクロールバー -------------------------------------------------------
+   **暗くて平べったいものに置き換える。** OS 既定のバーは明るい灰色で、矢印ボタンと
+   立体的な溝が付いてくるので、この画面（#1b1d23 の暗い面）ではそこだけ浮く。
+
+   ⚠️ **全体に当てる**（要素を選ばない）。今出るのはほぼ手順のリストだけだが、
+   出る場所は増える（警告・エンジンの結果・駒台・設定・低い窓では列ごと）ので、
+   **そのたびに書き足す形にしない**。
+
+   ⚠️ **幅を細くしすぎないこと。** 手順のリストは押して局面を戻る面なので、
+   バーを掴む操作も普通に起きる。**10px では見つけにくかった**（2026-08-12 に
+   14px へ広げた）。細さは「洗練」ではなく「見えない」になりやすい。
+
+   ⚠️ **レール（溝）にも色を置くこと。** 透明にすると面の色と同化して、
+   **どこまで動かせるのかが分からない**（最初はそうしていて、実際に分からなかった）。
+   面（#1b1d23 / #23262e）より少し明るくして、つまみはさらに明るくする。
+
+   ⚠️ **矢印ボタンは出さない**（`::-webkit-scrollbar-button` を 0 にする）。
+   平べったい見た目にする以上、押せるものが端に付いていると浮く。
+
+   ⚠️ **`scrollbar-width` / `scrollbar-color`（標準のほう）を併記しないこと。**
+   Chromium は**どちらかでも指定されていると `::-webkit-scrollbar` を無視する**ので、
+   保険のつもりで足すと**こちらの指定が丸ごと効かなくなる**（幅もホバーの色も
+   標準側では決められない）。WebView2 は Chromium なので、こちらだけで足りる。 */
+*::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+
+/* レール。**面より一段明るくして、動かせる範囲が見えるようにする。**
+   左右（横バーなら上下）に細い境目を置いて、面との切れ目も出す。 */
+*::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+  border-left: 1px solid var(--scroll-track-line);
+}
+
+*::-webkit-scrollbar-track:horizontal {
+  border-left: none;
+  border-top: 1px solid var(--scroll-track-line);
+}
+
+/* つまみ。**角を丸めず、レールいっぱいに塗る**（平べったく）。
+   ⚠️ **ふちを空けないぶん、レールとの差は色だけで付ける** ——
+   レール #262a33 に対してつまみは十分明るくしておくこと（近づけると、
+   どこが掴めるのか分からない状態に戻る）。 */
+*::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+
+/* 縦と横が交わる角。**レールと同じ色**（透明にすると、そこだけ面の色が抜ける）。 */
+*::-webkit-scrollbar-corner {
+  background: var(--scroll-track);
+}
+
+/* 端の矢印ボタン。 */
+*::-webkit-scrollbar-button {
+  width: 0;
+  height: 0;
+}

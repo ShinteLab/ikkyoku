@@ -120,7 +120,7 @@ Frameless にすると移動もリサイズも OS 任せでなくなる。
   **これが無いと `--wails-draggable` を書いても何も起きない**
   （wails3 skill `frameless.md` の冒頭。名前付き import だけでは副作用が有効化されないことがある）
 
-フロント側(`frame.ts` / `style.css`)は `html.is-frame` に `background: transparent` を指定し、
+フロント側(`frame.ts` / `css/frame.css`)は `html.is-frame` に `background: transparent` を指定し、
 ツールバー（不透明）とガイド枠（`border` だけの要素）を縦に積む。ガイド枠は
 `pointer-events: none` だが、**リサイズの端検出は座標だけで要素を見ていない**ので影響しない。
 

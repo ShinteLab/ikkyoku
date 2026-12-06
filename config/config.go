@@ -516,7 +516,7 @@ const (
 //
 // **盤と線は `core/web` の `--shogi-board-color` / `--shogi-line-color` の既定と
 // 同じ値**（`shogi-board.js`）。⚠️ **向こうが変わったらここも直すこと。**
-// 駒台は ikkyoku が自分で描くもの（`style.css` の `.hand-zone.is-readonly`）。
+// 駒台は ikkyoku が自分で描くもの（`css/editor.css` の `.hand-zone.is-readonly`）。
 const (
 	DefaultBoardColor = "#f3c877"
 	DefaultLineColor  = "#5a3b1a"
@@ -661,7 +661,7 @@ func NormalizeLogLevel(v string) string {
 // 画面の配色（`Config.Theme`）。
 //
 // ⚠️ **"dark" / "light" はフロントの `<html data-theme>` と同じ綴りにすること**
-// （`theme.ts`・`style.css`）。設定に入る文字列なので、片方だけ変えると
+// （`theme.ts`・`css/base.css`）。設定に入る文字列なので、片方だけ変えると
 // **保存された配色が読めなくなって既定に戻る。**
 const (
 	// ThemeDark はダーク（既定）。

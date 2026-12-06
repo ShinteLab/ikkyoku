@@ -1,0 +1,191 @@
+/* 棋譜のカード（入力タブ。fetchcards.ts）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* ---- 棋譜のカード（入力タブ）----------------------------------------------
+
+   ⚠️ **カードは新しいものが先頭。** 同じ棋譜を取り直したときは増やさず
+   中身だけ差し替える（判断は fetchcards.ts の mergeCard）。
+
+   **カードはタイル**（2026-12-06）。入力タブのタイルとは行を分け、カードの数だけ横に並べる。
+   タイルには主な情報だけを出し、押すと詳細のダイアログ（.fetch-card-detail）で操作する。
+   ⚠️ **列は auto-fill**（入口のタイルは auto-fit だが、こちらは枚数が変わるので、1 枚だけのときに
+   横いっぱいへ伸びないように空の列を残す）。幅は窓に合わせて clamp。 */
+.fetch-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(220px, 17vw, 340px), 1fr));
+  gap: clamp(10px, 1vw, 16px);
+}
+
+.fetch-cards:empty {
+  display: none;
+}
+
+.fetch-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--surface-card);
+  border: 1px solid var(--surface-3);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.fetch-card:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.fetch-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* しくじったカードは枠で分かるように（文は詳細の中）。 */
+.fetch-card.is-error {
+  border-color: var(--danger);
+}
+
+.fetch-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.fetch-card-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: clamp(13.5px, 1vw, 17px);
+  font-weight: 600;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 対局者（☗ 先手 / ☖ 後手）。⚠️ **長い名前は省略する**（タイルの幅を押し広げない）。 */
+.fetch-card-sides {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fetch-card-side {
+  overflow: hidden;
+  font-size: clamp(12.5px, 0.9vw, 15px);
+  color: var(--text-table);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fetch-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.fetch-card-state {
+  margin-left: auto;
+}
+
+.fetch-card-state.is-error {
+  color: var(--danger);
+}
+
+/* 詳細のダイアログ（2026-12-06）。枠は .library-modal をそのまま使う。 */
+.fetch-card-detail {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.fetch-card-detail-head {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+/* 「削除」は左端に離す（.danger-btn の margin-left: auto を打ち消し、閉じるを右へ押す）。 */
+.fetch-card-detail-foot {
+  justify-content: space-between;
+}
+
+.fetch-card-detail-foot > .danger-btn {
+  margin-left: 0;
+}
+
+.fetch-card-kif {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 取得元のラベル。**どのサイトから取ったか**が読めないと、
+   「更新」で何を取り直すのかが分からない。 */
+.fetch-card-source {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  font-size: 11px;
+  color: var(--text-source);
+  background: var(--surface-2);
+  border-radius: 999px;
+}
+
+/* 「仮の一覧に無し」（再起動すると消える）。 */
+.fetch-card-source.is-warn {
+  color: var(--warn);
+}
+
+/* 「取得元 URL」の行（2026-11-19）。サイト名の札と URL を並べる。
+   ⚠️ **URL は折り返す**（区切りの無い長い値。値の列は `.library-meta` が `minmax(0, 1fr)` にしてある）。 */
+.fetch-card-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+
+/* URL そのものがコピーのボタン（`.path-btn` と同じ流儀で、見た目は控えめにする）。 */
+.fetch-card-url {
+  min-width: 0;
+  padding: 0 4px;
+  font: inherit;
+  color: var(--text-table);
+  text-align: left;
+  word-break: break-all;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.fetch-card-url:hover {
+  color: var(--text);
+  border-color: var(--line-hover);
+}
+
+/* コピーできたことの合図。**文字は変えずに色だけ**（幅が動かないように）。 */
+.fetch-card-url.is-copied {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.fetch-card-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.fetch-card-kif > summary {
+  font-size: 12px;
+  color: var(--text-dim-3);
+  cursor: pointer;
+}
+
+.fetch-card-kif[open] > summary {
+  margin-bottom: 5px;
+}

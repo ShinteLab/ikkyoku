@@ -1,0 +1,663 @@
+/* 評価値グラフ・スプリットバー・切り離した窓（?window=study / evalgraph）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* 評価値グラフ（解析タブ。2026-08-12）。**手順の 1 手ごとの最善手の評価値。**
+   「次善手を選んだらどう転ぶか」を辿った結果がどう転んだかを見せる面。
+
+   ⚠️ **高さは固定する**（--eval-graph-h）。連続モードでは 1 手ごとに点が増えるので、
+   中身で伸び縮みすると**盤ごと画面が上下に跳ねる**（駒を掴んでいる最中に動くのが
+   一番困る。.analyze-lines を固定したのと同じ話）。
+   ⚠️ **この高さは #panel-study の --board-size から引いてある。** 変えるなら
+   あちらも直すこと（引き忘れると盤が縦にはみ出す）。 */
+.eval-graph-row {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.eval-graph-row[hidden] {
+  display: none;
+}
+
+.eval-graph-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+
+/* スプリットバー（2026-08-13）。**盤とグラフの境目。**
+   ⚠️ **高さ 8px + .eval-graph-row の gap 2px = 10px を、#panel-study の
+   --board-size の定数（92px）が見込んでいる。** 太さを変えたらあちらも直すこと
+   （引き忘れると盤が縦にはみ出す）。
+
+   ⚠️ **畳んでも出しっぱなしにすること。** これと見出しの行が残っているから
+   開き直せる（両方消すと戻す手段が無くなる）。畳んだ状態から上へ引けば開く。 */
+.split-bar {
+  flex: 0 0 auto;
+  position: relative;
+  height: 8px;
+  cursor: row-resize;
+  /* ドラッグ中に文字が選択されるのを防ぐ（掴んだまま盤の上まで動かすので）。 */
+  user-select: none;
+  touch-action: none;
+}
+
+/* 掴む場所が分かるように線を出す。**横いっぱい・角丸なしの長方形**
+   （2026-08-13。以前は真ん中に 56px・角丸 2px だった）—— 境目そのものなので、
+   端まで引いてあるほうが「ここで区切られている」ことが読み取れる。
+
+   ⚠️ **普段は目立たせない。** 色は地（#1b1d23）に近い #23262e で、
+   **掴めることが分かる程度に留める**。盤と評価値グラフのあいだに明るい帯が
+   常時入っていると、盤の一部に見えるし、目が先にそちらへ行く。
+   **目立つのはホバー（と掴んでいるあいだ）だけ。** */
+.split-bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 6px;
+  background: var(--surface);
+  /* ⚠️ **ここは「戻り」の速さ。** 点くほうは :hover 側で上書きしている（下記）。
+     離したらすぐ消えるのが要点で、**遅いのは点くときだけ**。 */
+  transition: background-color 0.15s ease-out;
+}
+
+/* 解析の列を畳んだ状態（2026-08-13）。**列を消して、盤を中央に寄せる。**
+   ⚠️ **左上を起点にしているのは右に列があるから**で、列が無くなれば寄せる理由も
+   無くなる（盤だけの画面で左に寄っていると、右の余白が「何かあるはず」に見える）。
+
+   ⚠️ **`.study-side` を `hidden` で消さないこと。** あの属性は「局面があるか」を
+   表しており（`showStudy` が持ち主）、2 つの意味を載せるとどちらが今の話か
+   分からなくなる。畳むほうは class で消す。 */
+#panel-study.is-side-collapsed .study-side {
+  /* ⚠️ **`display: none` にしないこと**（2026-08-13）。畳むのをアニメーション
+     させるので、幅を 0 へ縮める形にする。中身は残るが `overflow: hidden` で
+     切られ、`pointer-events: none` で触れなくなる。
+     ⚠️ **起点の幅は JS が inline で入れる** —— `max-width` の初期値は `none` で
+     補間できないし、`100%` からだと**畳み始めの 7 割が空振りする**
+     （列の実幅は箱の 3 割ほどしかないため）。 */
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* ⚠️ **畳んだらスプリットバーは窓の右端へ逃がす**（2026-08-13）。流れに残すと
+   **盤のすぐ右（画面の真ん中あたり）に線とトグルが残って目障り**だった。
+
+   ⚠️ **`position` は補間できないので、切り替えは一瞬で起きる。** そのままだと
+   バーが瞬間移動して見えるので、**畳む/開くのあいだだけフェードで隠す**
+   （下の `split-fade`）。**フェードを外すと飛んで見える。** */
+#panel-study.is-side-collapsed .board-area {
+  position: relative;
+}
+
+#panel-study.is-side-collapsed #study-split {
+  position: absolute;
+  /* ⚠️ **0 にしないこと**（2026-09-08）。`.split-toggle` はバー（8px）より
+     **左右 3px ずつ大きい**ので、右端にぴったり寄せると**トグルが窓からはみ出し、
+     横スクロールバーが出る** —— その帯のぶん（実測 14px）**窓の高さが減り、
+     評価値グラフの行が下から押し出される**。3px 逃がす（線の位置はほぼ変わらない）。 */
+  right: 3px;
+  top: 0;
+  bottom: 0;
+  /* ⚠️ **列を引き寄せる負の余白は、畳んだら戻すこと**（2026-08-15）。
+     絶対配置では `right: 0` からの押し出しになるので、残すと
+     **バーが窓の右端から 12px はみ出す**（くっつける相手も居ない）。 */
+  margin-right: 0;
+}
+
+/* ⚠️ **盤の左の余白で中央に寄せる。** 12px は**盤の後ろに残る flex の gap**
+   （バーは流れから外れているが、幅 0 の `.study-side` との gap は残る）。
+   **`.board-area` の gap を変えたら計算し直すこと。** */
+#panel-study.is-side-collapsed #study-board-with-hands {
+  margin-left: 12px;
+}
+
+/* 解析の列を**別ウィンドウへ切り離した**状態（2026-09-08）。
+   ⚠️ **畳んだ状態（`is-side-collapsed`）とは別。** あちらは列を幅 0 へ縮めて
+   バーを右端に残す（戻す口がバーの上にある）が、こちらは**バーごと消す** ——
+   戻す口は**その窓の中**にあるので、ここに残しても押す相手が居ない。
+   ⚠️ **`--study-side-min` を 0 にするのは JS 側**（`applySideDetached`）。 */
+#panel-study.is-side-detached .study-side,
+#panel-study.is-side-detached #study-split {
+  display: none;
+}
+
+/* ⚠️ **盤の左の余白で中央に寄せる**（畳んだときと同じ 12px。`.board-area` の
+   `gap` を変えたら計算し直すこと）。 */
+#panel-study.is-side-detached #study-board-with-hands {
+  margin-left: 12px;
+}
+
+/* 縦のスプリットバー（2026-08-13）。**盤と、右の解析の列の境目。**
+   ⚠️ **幅 8px と .board-area の gap 12px は #panel-study の --board-size の
+   横の定数（86px）が見込んでいる。** 変えたらあちらも直すこと。 */
+.split-bar.is-vertical {
+  align-self: stretch;
+  width: 8px;
+  height: auto;
+  cursor: col-resize;
+  /* ⚠️ **解析の列をこのバーにくっつける**（2026-08-15）。`.board-area` の
+     `gap: 12px` が両側に効くので、そのままだと**列の中の横のバー
+     （解析結果 ⇄ 手順）が 12px 離れたところから始まり、2 本が繋がって見えない**。
+     ⚠️ **盤との 12px は残すこと**（盤とバーがくっつくと、バーが盤の一部に見える）。
+     ⚠️ **`gap` を 0 にして解かないこと** —— あれは盤の側にも効く。 */
+  margin-right: -12px;
+}
+
+.split-bar.is-vertical::after {
+  /* ⚠️ **1px だけ右へ寄せる**（2026-08-15）。8px の箱の中に 6px の線を引くと
+     右に 1px 残り、**列の中の横のバーとのあいだに隙間ができる**（下の `bottom` と
+     同じ話の、横方向版）。線の太さは変えない。 */
+  left: calc(50% + 1px);
+  right: auto;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  height: auto;
+  transform: translateX(-50%);
+  /* ⚠️ **1px だけ下へ出す。** 横のバーは 8px の中に 6px の線を**中央**で
+     引いているので、そのままだと縦の線との間に 1px の隙間が空く
+     （2 本が繋がって見えない）。 */
+  bottom: -1px;
+}
+
+/* 折り畳みのトグル（2026-08-13）。**2 本のバーとも、バーの上に載せる。**
+   縦のバーは畳むと解析の列ごと消えるので、列の中に置いたら戻す手段が無くなる。
+   横のバー（評価値グラフ）は見出しの行が残るのでそちらでも成立するが、
+   **2 本で操作の形を揃える**ほうが覚えることが少ない。
+
+   ⚠️ **バー（8px）より少しはみ出す**ので、押しやすさのために 3px ずつ食い込む。
+   ⚠️ **押してもドラッグが始まらないよう、JS 側で pointerdown を止めている**
+   （止めないと離すまで幅・高さが動き続ける）。 */
+.split-toggle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 横のバー: 横長。バーの向きに沿って寝かせる。 */
+  width: 34px;
+  height: 14px;
+  padding: 0;
+  /* react-icons は 1em / currentColor。 */
+  font-size: 11px;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* 縦のバー: 縦長（向きだけ入れ替える）。 */
+.split-bar.is-vertical .split-toggle {
+  width: 14px;
+  height: 34px;
+}
+
+.split-toggle:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+/* ⚠️ **目立たせるのはここだけ**（ホバー・掴んでいるあいだ・キーボードの
+   フォーカス）。普段の色との差そのものが「掴める」の合図になる。
+
+   ⚠️ **点くのはゆっくり（0.5s・ease-in）。** 盤とグラフの境目は**通り道**でもある
+   ので、カーソルが横切るたびに光ると鬱陶しい。立ち上がりを寝かせておくと、
+   **通り過ぎるだけでは点かず、掴もうとして留まったときにだけ光って見える**
+   （＝サイズを変えるときだけ光っているように見える）。実際に条件で分けている
+   わけではなく、**速さだけでそう見せている**。
+   ⚠️ **戻りは速いまま**（0.15s。base 側）—— 離したのにいつまでも光っていると、
+   今どこを掴んでいるのか分からなくなる。 */
+.split-bar:hover::after,
+.split-bar:focus-visible::after {
+  background: var(--accent);
+  transition: background-color 0.5s ease-in;
+}
+
+/* ⚠️ **掴んでいるあいだは即座に光る。** そこはもう「サイズを変えている」ので、
+   0.5s かけて点くのを待たせる意味が無い（掴んだ手応えが要る）。
+   ⚠️ **:hover より後に置くこと** —— 詳細度が同じなので、順番で勝たせている。
+   ⚠️ **pointer capture を取っているとバーの外へ出ても掴んだままなので、
+   :hover では代用できない。** */
+.split-bar.is-dragging::after {
+  background: var(--accent);
+  transition: background-color 0s;
+}
+
+.split-bar:focus-visible {
+  outline: none;
+}
+
+/* 切り離した**盤の右の列**の窓（2026-09-08。`?window=study`）。
+   ⚠️ **中身はドックしたときと同じ**（`.study-side`）。ここで持つのは器だけ。 */
+html.is-study,
+html.is-study body,
+html.is-study #app {
+  height: 100%;
+}
+
+/* 切り離した窓の地と文字の色（2026-10-02）。⚠️ **メイン画面（`html.is-main`）と
+   同じ地にすること** —— 書いていないと WebView の既定（白地・黒字）になり、
+   中の部品だけがテーマの色で浮く。 */
+html.is-study,
+html.is-study body,
+html.is-graph,
+html.is-graph body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.study-screen {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+/* ⚠️ **窓いっぱいに広げること。** ドック側は盤との取り合いで幅が決まるが、
+   こちらは**窓の大きさがそのまま列の大きさ**になるのが切り離す理由そのもの。 */
+.study-screen > .study-side {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: auto;
+  max-width: none;
+  max-height: none;
+}
+
+/* 切り離した評価値グラフの窓（2026-09-08。`?window=evalgraph`）。
+   ⚠️ **ここでは高さを固定しない。** 窓の大きさがそのままグラフの大きさになるのが
+   切り離す理由そのもの（ドック側の `--eval-graph-h` は**盤との取り合い**の話）。 */
+html.is-graph,
+html.is-graph body,
+html.is-graph #app {
+  height: 100%;
+}
+
+.graph-screen {
+  /* 連続解析の幕（`.veil`）の基準。⚠️ **窓ごと被せること** —— 点を押すと
+     `GoTo` が飛ぶので、**連続解析の最中に押されると局面を取り合う。** */
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  box-sizing: border-box;
+}
+
+/* ⚠️ **見出しの行は縮ませない**（グラフが余りを全部もらう）。 */
+.graph-screen > .eval-graph-head {
+  flex: 0 0 auto;
+}
+
+/* ⚠️ **`height` ではなく `flex: 1` で残りをもらうこと。** ドック側の
+   `.eval-graph` は `--eval-graph-h` から 38px 詰めた固定高だが、
+   こちらは**窓いっぱい**が正しい。 */
+.graph-screen > .eval-graph {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
+
+/* 畳んだ状態。**高さは JS が --eval-graph-h に 0 を入れて作る**ので、ここでは
+   枠だけ消す（0 の箱に背景と角丸が残ると、1px の線として見える）。 */
+.eval-graph-row.is-collapsed .eval-graph {
+  background: none;
+  /* ⚠️ **畳んだら余白も落とすこと。** 高さ 0 の箱に margin が残ると、
+     そのぶん盤が下へ押される（畳んだ意味が減る）。 */
+  margin: 0;
+}
+
+/* ⚠️ **畳んだら見出しの行も消す**（2026-09-08。**バーだけが残る**）。
+   以前は「畳んでも見出しの行とバーの両方を残すこと（両方消すと開き直す手段が
+   無くなる）」と決めていたが、**トグルをバーの上へ移した時点でその理由は消えた**
+   （2026-08-13）。**縦のバー（解析の列）と同じで、畳んだらバーだけが残る**。
+   ⚠️ **戻すなら `--board-area-h` の 9px も 33px に戻すこと**（下記）—— 見出しの
+   行のぶんを二重に数えると、畳んだときに盤が 24px はみ出す。 */
+.eval-graph-row.is-collapsed .eval-graph-head {
+  display: none;
+}
+
+/* ⚠️ **トグルの逃げ**（2026-09-08）。`.split-toggle` はバー（8px）より
+   **上下 3px ずつ大きい**。畳むと**バーが行の最後**になるので、そのままだと
+   下 3px が窓の外へ出て**押せる面積が減る**（実測で clearance -1px）。
+   ⚠️ **この 6px は下の `--board-area-h` の 20px に入っている。** 変えたら
+   あちらも直すこと。 */
+.eval-graph-row.is-collapsed {
+  padding-bottom: 6px;
+}
+
+.eval-graph-num {
+  padding: 2px 6px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+/* 評価値グラフの見出しの行の**右端**（2026-09-09）。ドックしているときは
+   「切り離す」、切り離した窓では「ドックに戻す」——**同じ場所**にすること
+   （出す/戻すが同じ位置にあると、どちらの状態でも探す場所が変わらない）。
+   ⚠️ **`margin-left: auto` は要らない** —— 読み上げ（`.eval-graph-readout`）が
+   `flex: 1 1 auto` で余りを取るので、そのうしろは自然と右端に来る。 */
+.eval-graph-head > .icon-btn {
+  flex: 0 0 auto;
+}
+
+/* 「全て」のチェック（2026-09-10 に select からこちらへ変えた）。
+   ⚠️ **札は「全て」だけ** —— もう一方（自由入力）は札を持たない。
+   チェックを外せば触れるようになる欄そのものが、そう言っている。 */
+/* 縦軸の切り替え（2026-09-13）。**評価値 / 勝率。**
+
+   ⚠️ **見出しの札（.field-label）の代わりに置いてある** —— どちらで見ているかが
+   グラフの題そのものなので、**題の位置で切り替える**。
+
+   ⚠️ **今どちらかが一目で読めること。** 縦軸が変わると折れ線の形も変わるので、
+   分からないと数字を読み違える（押されている側だけ明るくする + aria-pressed）。 */
+.eval-graph-mode {
+  display: flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.eval-graph-mode button {
+  padding: 1px 8px;
+  border: 0;
+  background: var(--surface);
+  color: var(--text-toggle);
+  font-size: 11.5px;
+  line-height: 18px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.eval-graph-mode button + button {
+  border-left: 1px solid var(--line-2);
+}
+
+.eval-graph-mode button:hover {
+  color: var(--text-hover);
+}
+
+/* 今見ている軸。⚠️ **色だけに頼らないこと**（aria-pressed も付けてある）。 */
+.eval-graph-mode button.is-on {
+  background: var(--toggle-on-bg);
+  color: var(--text-toggle-on);
+}
+
+.eval-graph-all {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  color: var(--text-hover);
+  user-select: none;
+  cursor: pointer;
+}
+
+.eval-graph-all input {
+  margin: 0;
+  cursor: pointer;
+}
+
+/* 横軸の範囲。**ドラッグで絞ったときの行き先でもある**（選んだ値がここに入る）。
+   ⚠️ **「全て」のときも隠さないこと**（2026-09-10）—— 今どの範囲を見ているのかが
+   画面から読めなくなる。**触れなくするだけ**で、値は実際の範囲が入る。 */
+.eval-graph-fields {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.eval-graph-num {
+  width: 56px;
+}
+
+/* 「全て」のあいだ。**読めるが触れない**ことが見て分かる濃さにする
+   （消してしまうと、そこに数字があること自体に気づけない）。 */
+.eval-graph-num:disabled {
+  color: var(--text-dim);
+  background: var(--disabled-bg);
+  border-color: var(--line-disabled);
+  cursor: default;
+}
+
+.eval-graph-dash {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+/* 触った位置の読み上げ。**行の高さを動かさないこと**（1 行に収めて溢れは省く）。 */
+.eval-graph-readout {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eval-graph {
+  flex: 0 0 auto;
+  /* ⚠️ **--eval-graph-h をそのまま高さにしない**（2026-08-14）。**箱いっぱいに
+     引くと折れ線が縦に間延びして読みにくい** ——実測で 218px のとき 180px 前後が
+     ちょうどよかったので、**一律 38px 詰める**。
+     ⚠️ **`max(0px, ...)` にすること** —— 畳んだとき（--eval-graph-h: 0）に
+     計算結果が負になる。
+     ⚠️ **--board-size の式は今までどおり --eval-graph-h を引く**（詰めたぶんは
+     盤の上下の余白になる）。**盤の大きさは変えない。** */
+  height: max(0px, calc(var(--eval-graph-h) - 38px));
+  /* #panel-study は padding を持たないので、そのままだとグラフが窓の左右と
+     下の端に貼り付く。**5px だけ浮かせる**（2026-08-14）。 */
+  margin: 0 5px 5px;
+  /* ⚠️ **高さ 0（畳んだ状態）でも中の SVG が食み出さないこと。** */
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: 6px;
+  /* 押すとその局面へ戻る（手順のチップと同じ操作）。 */
+  cursor: pointer;
+}
+
+/* 押すとフォーカスが入り、← / → で 1 手ずつ動かせる（2026-09-26）。
+   ⚠️ **:focus-visible にしないこと** —— フォーカスはマウスで押して入るので、
+   それだと出ない。**キーがどこへ行くのか**が見えていないと、← / → を押して
+   何が動くのか分からない。⚠️ **outline は内側へ**（外側は margin 5px しか無く、
+   畳んだ状態の見出しと重なる）。 */
+.eval-graph:focus {
+  outline: 1px solid var(--info);
+  outline-offset: -1px;
+}
+
+.eval-graph-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 目盛り。0 の線だけ明るくする（**形勢が入れ替わる線**なので、そこだけは読めること）。 */
+.eval-axis {
+  /* 2026-09-13 に #343843 から上げた。**畳んである側の帯（.eval-band）の上でも
+     読めること** —— 帯より暗いと、そこだけ目盛りが消えたように見える。 */
+  stroke: var(--eval-axis);
+  stroke-width: 1;
+}
+
+/* 畳んである側の帯（2026-09-13。圧縮の軸の ±500 より外）。
+   ⚠️ **塗るのは外側。内側（一番読む帯）を塗らないこと** —— 地の色を上げると
+   100 単位の細い線が沈んで**見えなくなる**（実際にそうなった）。
+   ⚠️ **薄くすること** —— 主役は折れ線。はっきり塗ると折れ線より目立つ。 */
+.eval-band {
+  fill: var(--eval-band);
+}
+
+/* 破断記号（二重斜線）。**「軸がここで切れている」を一語で言う**印刷物の作法。
+   ⚠️ **左端に小さく置くこと**（折れ線の上を横切らせない）。
+   ⚠️ **目盛りの文字と同じ明るさにすること** —— これは読ませる印で、
+   地の模様ではない。 */
+.eval-break {
+  stroke: var(--eval-tick);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.eval-axis.is-zero {
+  stroke: var(--eval-axis-zero);
+}
+
+/* 細かい刻み（2026-09-13。圧縮の軸の 100 単位）。⚠️ **太い目盛りより暗くすること**
+   —— ±500 / ±3000 は**折れ点そのもの**で、そこで縮尺が変わる。同じ濃さだと
+   どれが折れ点なのか読めず、傾きを点差の動きとして読み違える。 */
+.eval-axis.is-minor {
+  /* 2026-09-13 に #2b2f38 から上げた。**これは読ませる目盛り**（競っている帯を
+     100 単位で読むための線）なので、縦の補助線（.eval-grid）よりは明るくする。
+     ⚠️ **太い目盛り（.eval-axis）より暗いままにすること** —— 明暗が逆転すると
+     どれが折れ点なのか読めない。 */
+  stroke: var(--eval-axis-minor);
+}
+
+.eval-grid {
+  /* 2026-09-13 に #2b2f38 から上げた。**畳んである側の帯（.eval-band）の上でも
+     途切れて見えないこと** —— 帯と同じ明るさだと、縦線がそこだけ消えて
+     破線のように見える。 */
+  stroke: var(--eval-grid);
+  stroke-width: 1;
+}
+
+.eval-tick {
+  fill: var(--eval-tick);
+  font-size: 9px;
+}
+
+/* 手数の目盛り（2026-08-14 に箱の下端から**真ん中の 0 の線**へ移した）。
+   評価値の折れ線は互角のあたりを行き来することが多いので、**手数が一番読みたいのは
+   その近く**。下端だと、線を目で追いながら読むのに視線が往復する。
+
+   ⚠️ **地の色で縁取ること**（`paint-order: stroke`）。0 の線と折れ線がそのまま
+   文字を横切るので、縁取りが無いと読めない。**背景色（.eval-graph）と同じ色に
+   すること** —— 違うと文字の周りだけ色が浮く。 */
+.eval-tick.is-axis {
+  stroke: var(--surface);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+.eval-empty {
+  fill: var(--eval-tick);
+  font-size: 12px;
+}
+
+/* 凡例。**見出しの行に出す**（グラフの中に重ねると目盛りと重なるうえ、
+   折れ線の描ける範囲がそのぶん狭くなる）。色はエンジンの区別。 */
+.eval-graph-legend {
+  display: flex;
+  gap: 10px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 分かれなかったほうの線（枝に居るとき）。⚠️ **薄く・破線**で、主役の折れ線と
+   見分けが付くこと —— 比べる相手であって、今辿っている線ではない。 */
+.eval-line.is-ref {
+  opacity: 0.35;
+  stroke-dasharray: 4 3;
+  stroke-width: 1.2;
+}
+
+/* 枝が分かれた手。⚠️ **「今見ている手」の線（eval-cursor）とは別の見た目に**。 */
+.eval-fork {
+  stroke: var(--branch);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+/* 欄外の帯の仕切り（2026-09-16）。**帯はここから下**。
+   ⚠️ **縦の補助線（.eval-grid）と同じ明るさにすること** —— これは地の罫線で、
+   読ませるのは中の印のほう。 */
+.eval-gutter {
+  stroke: var(--eval-grid);
+  stroke-width: 1;
+}
+
+/* 欄外の分かれ道の印（2026-09-16）。**「この手数に別の手順がある」だけを言う。**
+   ⚠️ **.eval-fork と同じ紫**（「枝」の意味はこの色に紐づいている）だが、
+   **あちらは欄内の縦の破線**（今居る枝がどこから分かれたか）。**色は意味、
+   形と場所は役割** —— 実線・欄外なのがこちら。
+   ⚠️ **本数でも解析済みかでも見た目を変えないこと**（印は在るか無いかだけ）。 */
+.eval-branch {
+  stroke: var(--branch);
+  stroke-width: 2;
+  stroke-linecap: butt;
+}
+
+.eval-fork-tag {
+  font-size: 9px;
+  fill: var(--branch);
+}
+
+.eval-legend {
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* 凡例の「分岐前の手順」。薄い線と同じ扱いに見えること。 */
+.eval-legend.is-ref {
+  color: var(--text-ref);
+  opacity: 0.9;
+}
+
+/* 線の色を短い線で示す（文字色だけだと、細い折れ線との対応が取りにくい）。 */
+.eval-legend::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+  background: currentColor;
+}
+
+/* 折れ線。**色はエンジンの区別**であって、形勢の色（青＝先手/橙＝後手）ではない。 */
+.eval-line {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* 今見ている手。**どこを見ているかが分からないと折れ線と盤が結びつかない。** */
+.eval-cursor {
+  stroke: var(--info);
+  stroke-width: 1.5;
+}
+
+.eval-hover {
+  stroke: var(--eval-tick);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+/* ドラッグで選んでいる範囲。**離す前に「どこからどこまでか」が見えること。** */
+.eval-select {
+  fill: rgb(var(--info-rgb) / 0.16);
+  stroke: var(--info);
+  stroke-width: 1;
+}

@@ -148,7 +148,7 @@ type PieceStyle struct {
 	Ink string `json:"ink"`
 
 	// Board / Line / Stand は盤面・線・駒台の色（2026-10-02）。それぞれ
-	// `--shogi-board-color` / `--shogi-line-color`（core/web）と `--stand-color`（style.css）に当てる。
+	// `--shogi-board-color` / `--shogi-line-color`（core/web）と `--stand-color`（`css/editor.css`）に当てる。
 	Board string `json:"board"`
 	Line  string `json:"line"`
 	Stand string `json:"stand"`

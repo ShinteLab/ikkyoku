@@ -1,0 +1,588 @@
+/* 盤の右の列（解析の面・手順・コメント）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* 盤の右の列（2026-08-12 に作り替えた）。**解析のものは全部ここに入る** ——
+   解析の行・エンジンごとの結果・評価値グラフ・手順・SFEN。
+
+   ⚠️ **盤の下に行を積まないこと。** 盤の大きさは「ウィンドウの高さ − 上下に積んだ行」
+   で決まるので、**下に積むほど盤が小さくなる**（エンジンの結果と評価値グラフを
+   下に置いていたときは、盤が 500px 前後まで潰れていた）。横に置けば、盤の高さを
+   削るのはウィンドウの高さだけになる。
+
+   ⚠️ **幅を中身に依存させないこと**（`.capture-ref` と同じ理由）。手が増えて
+   表記の長さが変わるたびに幅が動くと、**盤が横へずれてグリッドだけ取り残される**
+   （そのとき layoutGrid は呼ばれない）。縮むのはこちらだけ（盤は flex: 0 0 auto）。
+
+   ⚠️ **高さも中身に依存させないこと**（頭打ちにする）。
+   `.board-area` は縮まない（`flex: 1 0 auto`）ので、**この列が背より高くなると
+   行ごと伸び、`align-items: center` の盤が画面の外へ出る**。溢れたぶんは
+   中の箱（`.analyze-engines` / `.study-moves`）でスクロールさせる。
+
+   ⚠️ **頭打ちは `.board-area` そのもの（`100%`）**（2026-08-14。`--board-size`
+   → `--board-area-h` → `100%` と 2 段階で直した）。**盤の高さを頭打ちにしないこと** ——
+   この列が受け持つのは `.board-area` の縦いっぱいで、**盤の列はその中で
+   「勝率バー + 盤 + SFEN」を積んでいる**。盤の高さで止めると、
+   **勝率バーと SFEN と gap のぶん（実測 60px 弱）が下に遊びとして残る**。
+   盤の実寸（`--board-size`）で止めるのは更に悪く、盤が**横**で決まっているとき
+   ——つまり**縦のスプリットバーでこの列を広げたとき**や窓が横に狭いとき——
+   **縦は空いているのに手順まで一緒に縮む**（`.study-moves` は余った高さを
+   もらう箱なので、そのぶんそのまま短くなる）。
+
+   ⚠️ **`100%` が解決できなくても素の `stretch` に落ちるだけ**（見え方は同じ）。
+   頭打ちが効かなくなるのは**窓が極端に低いとき**で、そのときは中の箱と
+   この列の `overflow-y` が受ける。 */
+.study-side {
+  flex: 0 1 auto;
+  /* ⚠️ **残りの幅を全部もらう**（2026-08-12）。盤が先に「取れるだけ」取り、
+     こちらがその残り。窓を広げたぶんは**この列が広くなる**（盤の高さは
+     ウィンドウの高さで決まっているので、横に広げても盤は伸びない）。
+     下限だけ決めておく —— 解析の行が入らない幅まで潰れると読めなくなる。 */
+  flex: 1 1 auto;
+  width: auto;
+  min-width: var(--study-side-min);
+  /* ⚠️ **後の宣言が勝つので、実効値は 0**（＝下の行が本番）。つまり
+     **`--study-side-min` は列の下限としては効いていない** —— あれが効くのは
+     `#panel-study` の `--board-size` の引き算としてだけで、
+     **列の実幅は「余り」で決まっている。**
+     ⚠️ **これを忘れると、JS が式から逆算した幅と実幅がずれる**（2026-09-12 に
+     踏んだ: `lockSide` が逆算値で固定していたので、**掴んだ瞬間に列が飛んだ**）。
+     幅を固定するときは**測った値**を使うこと。 */
+  min-width: 0;
+  /* ⚠️ **人が幅を決めたら、余りをもらうのをやめる**（2026-09-12）。
+     `flex: 1 1 auto` のままだと**列の実幅は「窓幅 − 盤」で決まる**ので、
+     `--study-side-min` を下げても**盤が大きくならない限り列は 1px も狭くならない**
+     （盤は高さで頭打ちになるため、広い窓では列が 600px を超えたまま動かせなかった）。
+     ⚠️ **触るまでは `none`。** 既定の「余りを全部もらう」を変えないための初期値で、
+     **スプリットバーを掴んだ瞬間に JS が実幅を入れて固定する**（`lockSide`）。
+     ⚠️ **畳む/切り離すほうが強いこと**（`#panel-study.is-side-collapsed` は
+     `max-width: 0`。詳細度で勝っているので、ここを `!important` にしないこと）。 */
+  max-width: var(--study-side-max, none);
+  align-self: stretch;
+  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* 窓が低いと、中のもの（解析の行・エンジン・グラフ・手順）を全部は置けない。
+     **そのときは列ごと流す** —— 置ききれないぶんが黙って切れるより良い
+     （普通の高さでは出ない。中の箱がそれぞれスクロールするので）。 */
+  overflow-y: auto;
+}
+
+/* 出さない面（2026-09-12。候補手と手順は別々に切り離せる）。
+   ⚠️ **`hidden` で消さないこと。** あの属性は「局面があるか」を表しているので
+   （`sidepane.ts` の `render`）、**切り離しという別の理由で同じ属性を使うと、
+   戻したときにどちらの理由で消えているのか読めなくなる。** ここは器のクラスで消す。 */
+.study-side.is-no-analyze .side-part-analyze,
+.study-side.is-no-moves .side-part-moves {
+  display: none;
+}
+
+/* ⚠️ **境目のバーは「手順が居ないと意味が無い」**（分ける相手が居ない）。
+   候補手だけの窓で線だけ浮くのを避ける。 */
+.study-side.is-no-moves #analyze-split {
+  display: none;
+}
+
+/* 候補手だけの窓では、エンジンの枠が**余った高さを全部もらう**。
+   ⚠️ **`--analyze-engines-h` を触らないこと** —— あれは**ドック側で人が決めた値**で、
+   窓の都合で書き換えると**戻したときに手で決めた高さが消えている。** */
+.study-side.is-no-moves .analyze-engines {
+  flex: 1 1 0;
+  height: auto;
+}
+
+/* 右の列の先頭に出す警告（解析タブ）。⚠️ **盤の上に戻さないこと** ——
+   めったに出ないもののために盤の高さを常に削ることになる。 */
+.study-side > .warnings {
+  flex: 0 0 auto;
+  max-height: calc(12px * 1.6 * 3);
+  overflow-y: auto;
+}
+
+/* 手順の見出しの行。「手順」は左、ボタン（連続解析 / 1手戻す）は右にまとめる。
+   ⚠️ **連続解析もここに置く**（2026-08-12 に解析の行から移した）——
+   対象が「下に並んでいる手順」なので、位置でそれを示している。 */
+.study-move-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* 列の縁に文字が貼り付かないように（2026-08-15。解析の行・エンジンの枠と同じ）。 */
+  margin-left: 6px;
+  margin-right: 6px;
+  /* ⚠️ **折り返しは「はみ出すよりまし」の逃げ道**（2026-08-15）。連続解析のボタンが
+     手数と秒数を持つようになって、一番細い列（--study-side-min = 300px）では
+     ぎりぎりになった。**普段は 1 行に収まる**ように下でボタンを詰めてあるが、
+     収まらなくなったときに**文字が欠けるより折り返すほうがまし**。
+     ⚠️ **折り返すと手順リストの取り分が 1 行ぶん減る**ので、ここに 4 つめの
+     ボタンを足すなら、そのとき置き場所ごと考え直すこと。 */
+  flex-wrap: wrap;
+}
+
+/* 「手順」は**この列の見出し**（2026-08-15。11px → 14px）。他の `.field-label` は
+   欄に添える小さな字だが、ここはリストとボタンを束ねる見出しなので大きくする。
+   ⚠️ **この行だけにすること** —— `.field-label` そのものを大きくすると、
+   解析の行や SFEN の行の添え字まで太って、盤の取り分が減る。 */
+.study-move-head > .field-label {
+  font-size: 14px;
+}
+
+/* ⚠️ **右へ寄せるのは連続解析のボタンだけ**（2026-08-15。以前は `.field-label` に
+   `margin-right: auto` を置いていた）。取り直しのアイコンが「手順」の真横に
+   来たので、**見出しの直後で空けると間にアイコンが挟まらない**。
+   ⚠️ **`margin-left: auto` にしてあるのは、取り直しが出ていないときも同じように
+   右へ寄るため**（あちらは URL から読んだときだけ出る）。 */
+.study-move-head > #analyze-batch-run {
+  margin-left: auto;
+}
+
+/* 取り直しのアイコンボタン（「手順」の真横）。**文字を持たないので正方形。**
+   ⚠️ **意味は aria-label / title が持つ**（アイコンは装飾）。 */
+.icon-btn {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--text-dim);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+/* ⚠️ **`display: flex` は `hidden` に勝つ**（UA の `display: none` を打ち消す）。
+   このボタンは URL から読んだときだけ出すので、**打ち消しを忘れると
+   撮った局面でも取り直しのアイコンが出てしまう**（押しても取り直す先が無い）。
+   `<shogi-board hidden>` で踏んだのと同じ話。 */
+.icon-btn[hidden] {
+  display: none;
+}
+
+.icon-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--line);
+}
+
+/* 入切のあるアイコンボタンが「入」のとき（2026-09-26。棋譜の自動更新）。
+   ⚠️ **絵は変わらないので、今どちらなのかはこの色だけが伝える。**
+   薄い差にしないこと —— 読めないと、押すまでどちらか分からない
+   （枠を出すトグル `.toolbar-btn[aria-pressed]` と同じ色にしてある）。 */
+.icon-btn[aria-pressed="true"] {
+  color: var(--pressed-ink);
+  background: var(--pressed-bg);
+  border-color: var(--pressed-line);
+}
+
+.icon-btn[aria-pressed="true"]:hover:not(:disabled) {
+  color: var(--pressed-ink-hover);
+  background: var(--pressed-bg-hover);
+}
+
+/* 棋譜の自動更新の「入」（2026-10-10）。**盤の札（`.live-badge.is-kifu`）と同じ緑**にして、
+   札がこのボタンの入切だと読めるようにする（既定の入の青だと別物に見えた）。
+   ⚠️ **塗り方も札に揃える**（字と縁が `--success`、地はそれを薄めたもの）。 */
+.icon-btn.is-kifu-live[aria-pressed="true"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  border-color: var(--success);
+}
+
+.icon-btn.is-kifu-live[aria-pressed="true"]:hover:not(:disabled) {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 24%, transparent);
+}
+
+/* 取り直しの最中。**押せないことが見て分かる程度には落とす**
+   （中継が重いと数秒かかる）。 */
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ⚠️ **取り直している最中は回す。** 文字が無くなったぶん、**押した手応えが
+   アイコンにしか出せない**（理由は下の行にも出るが、目はボタンを見ている）。 */
+.icon-btn:disabled svg {
+  animation: reload-spin 1s linear infinite;
+}
+
+@keyframes reload-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ⚠️ **この行のボタンは縮ませない・文字を折り返さない**（2026-08-15）。
+   連続解析のボタンは「3秒毎152手目から解析」と秒数と手数を持つので、
+   **手が進むほど文字が長くなる**。縮ませると文字が欠ける。
+
+   ⚠️ **そのぶん左右の余白を詰めてある**（`.ghost-btn` の 14px → 9px）。
+   詰めないと、一番細い列で 1 行に収まらない。
+   ⚠️ **アイコンボタンは対象外**（上で正方形にしてある。この規則が後に来ると
+   幅が潰れる）。 */
+.study-move-head > button.ghost-btn {
+  flex: 0 0 auto;
+  padding-left: 9px;
+  padding-right: 9px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* **溢れたら中でスクロールさせる。** 盤の高さを超えて伸ばすと、盤ごと画面が動く。
+   ⚠️ **flex-basis は 0 にすること**（`1 1 auto` にしない）。手が増えると中身の
+   高さがそのまま基準になり、**同じ列の上にあるエンジンの枠を押し潰す**
+   （2 つ目のエンジンが見えなくなる）。ここは「余った高さをもらう」箱。 */
+.study-moves {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+  margin-left: 6px;
+  margin-right: 6px;
+}
+
+/* 手順のリストの器（2026-10-04）。**左下にコメント欄のボタンを重ねるための基準。**
+   ⚠️ **余りの高さはこの器がもらい、中のリストがそれを全部使う**（`.study-moves` の
+   `flex: 1 1 0` と同じ理由。`1 1 auto` にすると手が増えるたびにエンジンの枠を押し潰す）。 */
+.study-moves-box {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* コメント欄のボタン。**リストの左下に重ねる**（手数の列に被ってよい）。
+   ⚠️ **行を割かないこと** —— ボタンだけの行を作ったら手順が 1 行減るのを嫌われた。
+   ⚠️ **地を塗ること**（`.icon-btn` は透明）。下の手数が透けると押す場所に見えない。 */
+.study-comment-toggle {
+  position: absolute;
+  left: 8px;
+  bottom: 10px;
+  z-index: 1;
+  background: var(--surface-3);
+}
+
+/* 手順の下のコメント欄（2026-10-04）。**今見ている手の棋譜のコメント**を出す。
+   ⚠️ **高さは人が決める**（上のスプリットバー `#comment-split` が `--move-comment-h` を
+   書き換える。決めるまでは 4 行）。⚠️ **中身で伸び縮みさせない** —— 手を辿るたびに
+   手順のリストの高さが跳ねる。長いコメントは欄の中でスクロールする。
+   ⚠️ **改行はそのまま**（`pre-wrap`）。KIF のコメントは行に意味があることが多い。 */
+.study-comment {
+  flex: 0 0 auto;
+  height: var(--move-comment-h, calc(12.5px * 1.5 * 4 + 10px));
+  margin: 0 6px;
+  padding: 4px 6px;
+  overflow-y: auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2c);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+/* ⚠️ **`display` を持つ箱は `hidden` に負ける**ので打ち消す（`.icon-btn[hidden]` と同じ）。 */
+.study-comment[hidden] {
+  display: none;
+}
+
+/* 手順の 1 行 ＝ **[+/-] + 手**（2026-08-13）。
+   ⚠️ **字下げは行に付けること。** chip に付けると、トグルだけ左に取り残される。
+   ⚠️ **字下げの上限を付けること**（min）。深い枝で右へ流れ続けると、
+   細い列では手が読めなくなる。 */
+.move-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: calc(min(var(--move-depth, 0), 6) * 12px);
+}
+
+/* 変化の始まり。⚠️ **同じ深さの変化が続けて並ぶ**（同じ手の続きを 2 本足すと
+   そうなる）ので、区切りが無いと**どこで次の変化に変わったのか**が手数の
+   戻り方でしか分からない。**本譜側には出さない**（線が増えるだけ）。 */
+.move-row.is-fork {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+/* 枝の開閉。⚠️ **枝が無い行でも場所は空けておく**（`is-empty`）——
+   出たり消えたりすると、手の頭が行ごとに左右へずれて読みにくい。 */
+.move-toggle {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-2c);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.move-toggle:hover {
+  border-color: var(--accent);
+}
+
+.move-toggle.is-empty {
+  visibility: hidden;
+  cursor: default;
+}
+
+.move-chip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  /* ⚠️ **余白は chip ではなく手数（`.move-num`）が持つ**（2026-08-14）。
+     chip 側に上下の padding があると、手数の右の縦線がその分だけ短くなり、
+     **行と行のあいだで途切れる**。0 にして手数側で取ると線が縦に繋がる。 */
+  padding: 0;
+  font-size: 12.5px;
+  text-align: left;
+  color: var(--text-2c);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* 手数。**桁を揃える**（縦に並ぶので、揃っていないと何手目かが読み取りにくい）。
+
+   ⚠️ **右の縦線は「手数の列」と「手の列」の区切り**（2026-08-14）。
+   **全ての行に出す** —— 枝かどうかとは関係が無い（以前は
+   `.move-chip.is-branch` の `border-left` として**枝にだけ**出ていたが、
+   あれは字下げの位置に立つので**行ごとに左右へ動き、縦に揃わなかった**）。
+   ⚠️ **枝の見分けは色と字下げが持つ**ので、この線に兼ねさせないこと。
+   ⚠️ **行の余白をここで取ること**（`.move-chip` は `padding: 0`）——
+   線は箱の高さぶんしか伸びないので、上下の余白を chip 側で取ると
+   **行と行のあいだで線が途切れる**。 */
+.move-num {
+  flex: 0 0 auto;
+  /* ⚠️ **padding を足した幅にすること**（`box-sizing: border-box`）。
+     2.2em のままだと数字の入る幅が 8px 減り、**3 桁の手数が切れる**。 */
+  width: calc(2.2em + 8px);
+  padding: 4px;
+  border-right: 1px solid var(--line-strong);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+/* ⚠️ **「開始局面」は手数が空**。空のままだと箱の高さが 0 になり、
+   **その行だけ線が消える**（縦に通っていないと区切りに見えない）。 */
+.move-num:empty::before {
+  content: "\00a0";
+}
+
+/* ⚠️ **伸ばさないこと**（2026-08-14 に `1 1 auto` から変えた）。伸ばすと、
+   後ろに付く「誰が言った手か」の丸（`.move-source`）が**行の右端まで飛ぶ**。
+   手のすぐ後ろに無いと、どの手に付いた印なのかが読み取れない。
+   縮みはする（長い表記は今までどおり省略される）。 */
+.move-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 手と、その後ろの印（`.move-source`）をまとめる箱（2026-10-04）。
+   ⚠️ **印をこの外へ出さないこと** —— 棋譜の時間とコメントの列はこの箱の右端に
+   揃えるので、外にあると印の数だけ列がずれる。 */
+.move-main {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+/* 棋譜の時間とコメントがあるときは、**手の箱の右端を行どうしで揃える**（2026-10-04）。
+   ⚠️ **字下げぶんを差し引くこと**（`--move-depth` は行から継承する。式は `.move-row` と
+   同じ）。差し引かないと、深い行ほど列が右へずれる。
+   ⚠️ **最小幅にとどめる**（固定幅にしない）—— 長い表記（「△同　成銀左上」）を
+   切るより、その行だけ列がずれるほうがまし。 */
+.move-chip.is-noted .move-main {
+  min-width: calc(6.5em - min(var(--move-depth, 0), 6) * 12px);
+}
+
+/* 棋譜の消費時間（"4:00"）。**右揃え・桁揃え**で縦に読めるように。
+   ⚠️ **空でも幅を取る**（コメントの頭を揃えるため）。"125:00" が入る幅。
+   色は直書きせず薄めるだけ（今見ている手・消える手の地でもそのまま読める）。 */
+.move-time {
+  flex: 0 0 auto;
+  width: 3.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+/* その側の、この手までの消費時間の合計（"01:23:45"。2026-11-25）。**時間の右に桁揃え。**
+   ⚠️ **空でも幅を取る**（`.move-time` と同じ。コメントの頭を揃えるため）。
+   時間より薄くする —— 1 手ごとの時間と並ぶので、どちらが合計か見分けられるように。 */
+.move-total {
+  flex: 0 0 auto;
+  width: 4.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.5;
+}
+
+/* 棋譜のコメント。**1 行で、収まらなければ「…」**（全文はホバー）。
+   ⚠️ **残りの幅だけをもらう**（`flex-basis: 0`）—— 長いコメントが手と時間を
+   押し潰さないように。 */
+.move-comment {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.7;
+}
+
+/* 誰が言った手か（2026-08-14）。**解析の候補手から足した枝**に付く色の丸で、
+   色は**評価値グラフの折れ線と同じ**（`mainscreen.ts` の `colorOf`）。
+
+   ⚠️ **複数並びうる** —— 同じ手を 2 つのエンジンが挙げるのは普通で、
+   **その一致が一番読みたいもの**。1 つに丸めないこと。
+   ⚠️ **色は JS が入れる**（エンジンの登録に紐づく設定）。ここに書かない。
+   ⚠️ **行の高さを増やさないこと**（手順は縦に何十行も並ぶ）。 */
+.move-source {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* 自分で盤に指した手（2026-08-14）。**黒。目立たなくてよい** ——
+   読みたいのは「エンジンが挙げた手」のほうで、これは**後から「これは自分で
+   入れた手だ」と分かればよい**という程度の印。
+   ⚠️ **棋譜（KIF / URL）の手には出ない**（あちらは実際に現れた指し手）。
+   ⚠️ **色を明るくしないこと** —— エンジンの色と同じ強さで並ぶと、
+   どれが「誰かが推した手」なのかが読み取りにくくなる。 */
+.move-source.is-hand {
+  background: var(--mark-hand);
+}
+
+/* 中継の画面から**推測で足した手**（2026-09-15）。
+   ⚠️ **自分で指した手（黒）より目立たせる** —— あちらは「後から分かればよい」
+   程度の印だが、こちらは**戻る判断の材料**なので流し読みでも目に入る必要がある。
+   ⚠️ **赤にしないこと**（消す操作の色）。
+   ⚠️ **`.move-source` の後ろに置くこと** —— 前に書くと基底の background に
+   上書きされて**印が出ない**（実際に一度そうなった）。 */
+.move-source.is-guess {
+  background: var(--warn-2);
+}
+
+.move-chip:hover {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.1);
+}
+
+/* 枝（本譜ではない手）。⚠️ **見た目で分かること。** 同じ手数の手が何行も
+   並ぶので、どれが本譜かが分からないと読めない。字下げだけだと、スクロール
+   していると基準の列が見えない。
+   ⚠️ **左の縦線は持たない**（2026-08-14 に外した）。字下げの位置に立つので
+   **行ごとに左右へ動き**、縦線としては読めなかった。区切りの線は
+   **手数の右**（`.move-num`）に、枝かどうかと無関係に通してある。 */
+.move-chip.is-branch {
+  color: var(--text-branch);
+}
+
+/* 今見ている局面。**戻って見ているときにどこに居るかが分からないと、
+   進め直す先が決められない。** */
+.move-chip.is-current {
+  color: var(--text-on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.move-chip.is-current .move-num {
+  color: var(--text-on-accent);
+  /* ⚠️ **地が青くなるので線も見え方を合わせる**（既定の暗い線は沈む）。 */
+  border-right-color: var(--on-accent-sep);
+}
+
+/* 終局の行（「91 投了」。2026-10-09）。**手ではないので押せない** —— 指の形にせず、
+   ホバーでも光らせない。字は薄く（棋譜の記録ではあるが、戻れる手と見分けるため）。
+   ⚠️ **`is-doomed` より前に書くこと**（付いている手と一緒に赤く光る）。 */
+.move-chip.is-end {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+/* ⚠️ **`:not(.is-doomed)` を外さないこと** —— こちらのほうが詳細度が高いので、
+   外すと消える範囲の赤がホバーで抜ける。 */
+.move-chip.is-end:not(.is-doomed):hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* 原本を読み進められなかった手（「47 ⚠ ▲７七同角」。2026-11-19）。押せない行（`is-end` と同じ扱い）で、
+   注意の色。後ろの読めていない原本の手（`is-kifu-rest`）は薄く。⚠️ **赤にしない**（消す操作の色）。 */
+.move-chip.is-kifu-stop {
+  color: var(--warn-ink);
+}
+
+.move-chip.is-kifu-rest {
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
+/* 枝に下がった原本の手（直した手の元。2026-11-19）。取り消し線だけ（手としては今までどおり押せる）。 */
+.move-chip.is-struck .move-text {
+  text-decoration: line-through;
+}
+
+/* 直した手 ✎ と指摘 ⚑（2026-11-19）。⚠️ **行の高さを増やさない**（`.move-source` と同じ大きさで並べる）。
+   古くなった指摘（指摘のあとに原本が変わった）は薄く。 */
+.move-mark {
+  flex: 0 0 auto;
+  align-self: center;
+  font-size: 0.8em;
+  line-height: 1;
+}
+
+.move-mark.is-fixed {
+  color: var(--info-ink);
+}
+
+.move-mark.is-flag {
+  color: var(--warn-ink);
+}
+
+.move-mark.is-flag.is-stale {
+  opacity: 0.45;
+}
+
+/* 右クリックで消そうとしている範囲（2026-08-13）。**押した手とその先の全部**が
+   消えるので、聞いているあいだ**消える側を赤く見せる**。⚠️ 「その手以下が
+   消える」は文字で言うより見せたほうが早い（消す量は 1 手とは限らない）。
+   ⚠️ **`is-current` より後に書くこと** —— 今見ている手が消える範囲に入って
+   いることは普通にあり、そのとき青いままだと消えないように見える。 */
+.move-chip.is-doomed {
+  color: var(--danger-ink);
+  background: rgb(var(--danger-rgb) / 0.14);
+  border-color: var(--danger-line);
+}
+
+.move-chip.is-doomed .move-num {
+  color: var(--danger-ink);
+  border-right-color: rgb(var(--danger-rgb) / 0.5);
+}

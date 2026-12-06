@@ -3,7 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <link rel="stylesheet" href="/style.css" />
+    <!-- 画面ごとに分けた CSS（2026-12-06 に style.css から分けた）。
+         ⚠️ 順番がそのまま重ね順（後のファイルが勝つ）なので並べ替えないこと。
+         ファイルを足したらここにも足す（足し忘れは check-css.mjs が止める）。 -->
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/frame.css" />
+    <link rel="stylesheet" href="/css/main.css" />
+    <link rel="stylesheet" href="/css/settings.css" />
+    <link rel="stylesheet" href="/css/study-analyze.css" />
+    <link rel="stylesheet" href="/css/study-graph.css" />
+    <link rel="stylesheet" href="/css/board.css" />
+    <link rel="stylesheet" href="/css/popup.css" />
+    <link rel="stylesheet" href="/css/moves.css" />
+    <link rel="stylesheet" href="/css/editor.css" />
+    <link rel="stylesheet" href="/css/input.css" />
+    <link rel="stylesheet" href="/css/veil.css" />
+    <link rel="stylesheet" href="/css/library.css" />
+    <link rel="stylesheet" href="/css/fetch-cards.css" />
+    <link rel="stylesheet" href="/css/play.css" />
     <title>ikkyoku</title>
   </head>
   <body>

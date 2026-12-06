@@ -1,47 +1,66 @@
-// style.css のコメントの閉じ忘れを検出する。
+// public/css/*.css のコメントの閉じ忘れと、index.html の読み込み漏れを検出する。
 //
 // **CSS は壊れても黙って動く。** コメントを閉じ忘れると、そこから次の `{` までが
 // セレクタとして読まれ、**その直後のルールが丸ごと捨てられる**。実際に
 // `.board-stage { position: relative }` が消えて、訂正 UI のグリッドが盤からずれた
 // （position が効かないので、重ねる基準がページ全体になる）。
 //
+// 2026-12-06 に style.css を画面ごとのファイルに分けた（public/css/）。**index.html に
+// 書き忘れたファイルは読まれず、これも黙って効かない**ので、ここで突き合わせる。
+//
 // tsc も vite も CSS の中身は見ないので、ここで見る。`npm run build` の前に走る。
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
-const path = new URL("./public/style.css", import.meta.url);
-const css = readFileSync(path, "utf8");
+const cssDir = new URL("./public/css/", import.meta.url);
+const cssFiles = readdirSync(cssDir).filter((f) => f.endsWith(".css")).sort();
+const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+const linked = [...indexHtml.matchAll(/href="\/css\/([^"]+\.css)"/g)].map((m) => m[1]);
 
-let depth = 0;
-let line = 1;
 const problems = [];
-for (let i = 0; i < css.length; i++) {
-  if (css.startsWith("/*", i)) {
-    if (depth > 0) {
-      problems.push(`${line} 行目: コメントの中で /* が始まっています`);
-    }
-    depth++;
-    i++;
-    continue;
-  }
-  if (css.startsWith("*/", i)) {
-    if (depth === 0) {
-      problems.push(`${line} 行目: 対応する /* の無い */ があります（直後のルールが捨てられます）`);
-    } else {
-      depth--;
-    }
-    i++;
-    continue;
-  }
-  if (css[i] === "\n") {
-    line++;
+for (const f of cssFiles) {
+  if (!linked.includes(f)) {
+    problems.push(`${f}: index.html に <link> がありません（読まれません）`);
   }
 }
-if (depth > 0) {
-  problems.push("ファイル末尾でコメントが閉じられていません");
+for (const f of linked) {
+  if (!cssFiles.includes(f)) {
+    problems.push(`index.html: css/${f} がありません`);
+  }
+}
+
+for (const f of cssFiles) {
+  const css = readFileSync(new URL(f, cssDir), "utf8");
+  let depth = 0;
+  let line = 1;
+  for (let i = 0; i < css.length; i++) {
+    if (css.startsWith("/*", i)) {
+      if (depth > 0) {
+        problems.push(`${f} ${line} 行目: コメントの中で /* が始まっています`);
+      }
+      depth++;
+      i++;
+      continue;
+    }
+    if (css.startsWith("*/", i)) {
+      if (depth === 0) {
+        problems.push(`${f} ${line} 行目: 対応する /* の無い */ があります（直後のルールが捨てられます）`);
+      } else {
+        depth--;
+      }
+      i++;
+      continue;
+    }
+    if (css[i] === "\n") {
+      line++;
+    }
+  }
+  if (depth > 0) {
+    problems.push(`${f}: ファイル末尾でコメントが閉じられていません`);
+  }
 }
 
 if (problems.length > 0) {
-  console.error("style.css のコメントが壊れています:");
+  console.error("CSS が壊れています:");
   for (const p of problems) {
     console.error(`  - ${p}`);
   }

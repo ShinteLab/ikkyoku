@@ -1,0 +1,184 @@
+/* 押した場所に出すメニュー（popup.ts）。
+   2026-12-06 に style.css から分けた。読み込む順番は index.html（順番がそのまま重ね順になる）。 */
+
+/* 押した場所に出すメニュー（右クリックのメニュー・成る/成らず・手順を消す確認など）。
+   **OS のコンテキストメニューと同じ形**（2026-10-02）—— 項目は**縦に**並べ、
+   今どれかは行ごと塗る。以前はボタンを横に並べた 2 択のダイアログの形だった。
+   ⚠️ **どれも同じ形**（作りも `popup.ts` の 1 か所）。**別々に書かないこと。**
+
+   ⚠️ **position: fixed で body に置く**（盤の箱に入れると、はみ出したぶんが切られる）。 */
+.popup-menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px var(--shadow-50);
+}
+
+.popup-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 20px 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* 今どれか。⚠️ **ホバーとフォーカスを同じ印にすること** —— `popup.ts` が
+   ホバーでフォーカスを移すので、印は常に 1 つになる（2 つ光ると Enter で
+   どちらが選ばれるか読めない）。 */
+.popup-btn:hover,
+.popup-btn:focus {
+  color: var(--text-on-accent);
+  background: var(--accent);
+  outline: none;
+}
+
+/* 消す側の項目。⚠️ **赤にすること**（元に戻せない操作で、消えるのは 1 手とは
+   限らない）。⚠️ **初期フォーカスは当てない** —— 既定は「やめる」のほう。 */
+.popup-btn.is-danger {
+  color: var(--danger);
+}
+
+.popup-btn.is-danger:hover,
+.popup-btn.is-danger:focus {
+  color: var(--text-on-accent);
+  background: var(--danger);
+}
+
+/* 区切り線（2026-12-06。`PopupItem.separator`）。押せない 1 本。 */
+.popup-sep {
+  flex: none;
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+/* 見出し（押せない 1 行。連続解析の範囲など）。
+   ⚠️ **一覧が中でスクロールしても残す**（sticky。2026-10-10）—— 窓が低いと秒数の一覧は
+   ボタンの真下でスクロールになり、見出しが流れると何を選んでいるのか読めなくなる。
+   地を塗らないと、下を流れる項目が透けて重なる。 */
+.popup-title {
+  position: sticky;
+  top: -4px;
+  background: var(--surface);
+  padding: 4px 10px 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+
+/* 行の右端の薄い字（連続解析の所要時間）。⚠️ **塗った行の上では地の色に合わせる**
+   （`--accent` の地に薄い字だと読めない）。 */
+.popup-note {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--text-dim);
+}
+
+.popup-btn:hover .popup-note,
+.popup-btn:focus .popup-note {
+  color: inherit;
+}
+
+/* 既定の選択肢（成る／手順を追加）。OS のメニューの既定項目と同じく太字にする。 */
+.popup-btn.is-primary {
+  font-weight: 700;
+}
+
+/* 入り切りする行のチェックの印（盤の右クリックの「評価値バー表示」）。
+   ⚠️ **入っていないときも場所を空けること**（幅を固定する）。詰めると、
+   押すたびにラベルが横へ動き、**同じ行をもう一度押すのに狙い直す**ことになる。 */
+.popup-check {
+  flex: 0 0 auto;
+  width: 11px;
+  text-align: center;
+  color: var(--accent);
+}
+
+/* 塗った行の上では印を地の色に溶かさない（地が `--accent` になるため）。 */
+.popup-btn:hover .popup-check,
+.popup-btn:focus .popup-check {
+  color: inherit;
+}
+
+/* 色を選ばせるときの丸（折れ線の色）。⚠️ **色だけの行にしないこと** ——
+   名前が無いと、読み上げでも「今どれか」でも区別が付かない（popup.ts の注記）。
+   ⚠️ **色は JS が入れる**（Go 側が持つ一覧をそのまま出すので、ここに書かない）。 */
+.popup-swatch {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+/* 駒の字で選ばせるメニュー（成る / 成らず。2026-11-25）。**駒を横に並べ（成った駒が先頭）、下に小さく「成 / 不成」**。
+   「成る」「成らず」の文字は形が似ていて押し違えるので、指したあとの駒の姿で選ばせる。
+   ⚠️ **横に並べるのはこれだけ**（文字の項目は縦。`.popup-menu` の注記）。 */
+.popup-menu.is-row {
+  flex-direction: row;
+  min-width: 0;
+  gap: 4px;
+}
+
+.popup-btn.is-piece {
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 10px 4px;
+}
+
+/* 駒の字。⚠️ **盤の駒と同じ書体・色**（`--shogi-font` / `--shogi-piece-color`。駒台の
+   `.stock-chip` と同じ木地）—— 書体が違うと盤で見ている駒と結び付かない。
+   盤で逆さに見える側の駒なら、字だけ逆さにする（`.is-upside-down`）。 */
+.popup-piece {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--shogi-font, "ShogiSFEN"), serif;
+  font-feature-settings: var(--piece-features-black, normal);
+  font-size: 34px;
+  font-weight: normal;
+  line-height: 1;
+  color: var(--shogi-piece-color, #1a1a1a);
+  background: #f3c877;
+  border: 1px solid #5a3b1a;
+  border-radius: 3px;
+}
+
+.popup-piece.is-white {
+  font-feature-settings: var(--piece-features-white, normal);
+}
+
+/* 盤で逆さに見える側の駒（2026-12-06。`popup.ts` の `pieceUpsideDown`）。盤の駒と同じ向きにする。
+   ⚠️ **回すのは字の箱だけ**（ラベルとメニューは正立のまま。メニューごと回したら「混乱する」と戻された）。 */
+.popup-piece.is-upside-down {
+  transform: rotate(180deg);
+}
+
+/* 駒の下の「成 / 不成」。⚠️ **塗った項目の上では地の色に合わせる**（`.popup-note` と同じ）。 */
+.popup-piece-label {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.popup-btn:hover .popup-piece-label,
+.popup-btn:focus .popup-piece-label {
+  color: inherit;
+}

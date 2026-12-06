@@ -83,7 +83,7 @@ function registerFontFace(id: string, family: string, dataUrl: string): void {
 //
 // ⚠️ **当て方は `--shogi-font` ただ 1 つ。** `<shogi-board>`（core/web）も、
 // 駒台の駒も、掴んだ駒の絵も、候補手の重ね表示も、この変数を見ている
-// （style.css）。**要素ごとに font-family を書かないこと** —— 1 か所でも
+// （css/*.css）。**要素ごとに font-family を書かないこと** —— 1 か所でも
 // 直し忘れると、そこだけ書体が食い違う。
 //
 // ⚠️ **同梱の ShogiSFEN は上書きしない**（`registerBoardFont` が登録したまま）。
@@ -110,7 +110,7 @@ function applyPieceFont(face: { family: string; dataUrl: string } | null): void 
 // **先後を分けられない。** そのため当て方が 2 通りある:
 //
 //   盤（`<shogi-board>`）    … `gyoku` / `hidari-uma` 属性。core/web が駒 1 つずつに当てる
-//   ikkyoku が自分で描く駒  … 先手用・後手用の 2 つを CSS 変数で配る（style.css）
+//   ikkyoku が自分で描く駒  … 先手用・後手用の 2 つを CSS 変数で配る（css/*.css）
 //
 // 後者に当たるのは**「足りない駒」の王**と**掴んだ駒の絵**（駒台に王も馬も
 // 出てこないので、そこは実質効かない）。⚠️ **どちらか片方だけ直すと、
@@ -142,7 +142,7 @@ function applyPieceStyle(
   // 濃さを別に当てると、HTML 側は element の `opacity` になり
   // **駒の背景（木地）ごと透ける。**
   root.setProperty("--shogi-piece-color", style.ink);
-  // 盤面・線・駒台の色（2026-10-02）。盤は core/web の差し替え口、駒台は style.css。
+  // 盤面・線・駒台の色（2026-10-02）。盤は core/web の差し替え口、駒台は css/editor.css。
   // ⚠️ **既定の解決は Go 側**（`ikkyoku.ColorOr`）。いつも解決済みの値が来る。
   root.setProperty("--shogi-board-color", style.board);
   root.setProperty("--shogi-line-color", style.line);
