@@ -134,7 +134,7 @@ Frameless の下端 1px はどれも実機で踏んで分かったもの。
 
 設定「起動時に盤面を探す」（`config.Config.FitOnStartup`、`config.json` の
 `fitOnStartup`）が有効なら、**起動のたびに一度だけ** `FitFrame` を走らせる
-（`main.go` の `startupFit`）。**既定はオフ。** 枠の位置はユーザーが手で合わせたもので、
+（`_cmd/ikkyoku/windowhooks.go` の `startupFit`）。**既定はオフ。** 枠の位置はユーザーが手で合わせたもので、
 起動のたびに勝手に動かすのを既定の挙動にはしない。
 
 **枠は常に隠した状態で作る**（2026-08-10 以降は設定に関わらず。上記「起動時に出るのは

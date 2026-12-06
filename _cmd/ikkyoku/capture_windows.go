@@ -38,7 +38,7 @@ func (s *CaptureService) bind(app *application.App, wins *appWindows) {
 
 // revealMain はメイン画面を出し、前面に持ってくる(アクティブにする)。
 //
-// **起動時に一度呼ばれ**(main.go の registerFrameHooks)、以後は撮るたび・
+// **起動時に一度呼ばれ**(windowhooks.go の registerFrameHooks)、以後は撮るたび・
 // 枠のメニューから呼ばれる。⚠️ **初回だけやること**(枠の外への配置・座標の記録)が
 // ここに入っているので、**ウィンドウを Show する経路をここ以外に作らないこと。**
 //
@@ -303,7 +303,7 @@ func (s *CaptureService) emitFrameVisible() {
 }
 
 // applyClickThrough は設定「枠の内側で後ろの画面を操作する」を反映する。
-// **起動時（main.go）と、設定タブで切り替えたとき（SettingsService.SetClickThrough）**
+// **起動時（wire.go）と、設定タブで切り替えたとき（SettingsService.SetClickThrough）**
 // の 2 か所から呼ばれる。
 //
 // 入なら見張りの goroutine を 1 つ起こし、切ったら止めて素通しを解く。

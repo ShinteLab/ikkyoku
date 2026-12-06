@@ -45,3 +45,29 @@ func TestParseHotkey(t *testing.T) {
 		})
 	}
 }
+
+// TestHotkeyAccelerator は Wails のアクセラレータ表記への変換（control → ctrl・win → super）と、
+// ParseHotkey が断る文字列はそのまま断ることの歯止め。
+func TestHotkeyAccelerator(t *testing.T) {
+	tests := []struct {
+		in, want string
+		wantErr  bool
+	}{
+		{DefaultHotkey, "alt+s", false},
+		{"control+shift+a", "ctrl+shift+a", false},
+		{"Win+1", "super+1", false},
+		{"ALT+s", "ALT+s", false},
+		{"cmd+s", "cmd+s", false},
+		{"s", "", true},
+		{"foo+s", "", true},
+	}
+	for _, tt := range tests {
+		got, err := HotkeyAccelerator(tt.in)
+		if (err != nil) != tt.wantErr {
+			t.Fatalf("HotkeyAccelerator(%q) error = %v, wantErr %v", tt.in, err, tt.wantErr)
+		}
+		if got != tt.want {
+			t.Errorf("HotkeyAccelerator(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}

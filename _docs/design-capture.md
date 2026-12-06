@@ -214,7 +214,7 @@ kicho の UI が持っていた機能（取得 / 登録 / 蔵書）を ikkyoku �
 - **型は `CaptureService` 1 つのまま、メソッドだけをファイルに分けた**（`capture_recognizer.go` / `capture_windows.go` /
   `capture_fit.go` / `capture_panes.go`）。⚠️ **複数の Service に割らない** —— メソッドはフロントの API で、割ると TS の
   呼び出しを全部直すことになり、得るものが少ない。⚠️ **`mu` も 1 つのまま**
-- **`main()` は手順を関数で並べただけにした**（`initLog` → … → `watchMainReveal`）。⚠️ **呼ぶ順番を変えない** ——
+- **`main()` は手順を関数で並べただけにした**（`log.InitApp` → … → `watchMainReveal`。2026-12-06 に Wails の要らないものを `ikkyoku/app` / `ikkyoku/log` へ移した）。⚠️ **呼ぶ順番を変えない** ——
   フックの差し込みと起動時の設定の流し込みは、順番が変わると黙って効かなくなる
 - **3 段のどれを使うかを決めて読む処理（`LoadSources` / `recognizerOrder`）は `recognize` へ出した。** Wails に触れていなかった
   （使っていたのは `config`・`recognize`・ロックだけ）ので、`followcam` と同じ理由で Wails の外に置き、歯止めのテストを

@@ -516,7 +516,7 @@ export function mountFrame(root: HTMLElement): void {
     flash("撮りました");
     playFlyout(event.data.thumbnail);
   });
-  // ホットキー経由の失敗はこちらに来る(main.go の GlobalShortcut ハンドラ)。
+  // ホットキー経由の失敗はこちらに来る(windowhooks.go の GlobalShortcut ハンドラ)。
   // ボタン経由の失敗は呼び出し元で捕まえるので、ここには来ない。
   Events.On("capture:failed", (event: { data: string }) => {
     showError(event.data);

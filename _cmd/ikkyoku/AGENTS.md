@@ -12,7 +12,7 @@ Service は `ikkyoku/app`、枠の幾何は `ikkyoku/guide`、画面は `fronten
 
 | 触るもの | 読む文書 |
 |---|---|
-| ウィンドウの生成・起動時に出す窓・Frameless・窓の位置と大きさ（`main.go` / `window.go`）・**メイン画面が真っ黒になる**・**起動で黙って消えない**（`fatal.go` / `issues.go`） | `_docs/cmd-windows.md` |
+| ウィンドウの生成・起動時に出す窓・Frameless・窓の位置と大きさ（`windowsetup.go` / `windowhooks.go` / `window.go`）・**メイン画面が真っ黒になる**・**起動で黙って消えない**（`fatal.go` / `ikkyoku/app` の `startupissues.go`） | `_docs/cmd-windows.md` |
 | 枠の透過・素通し・移動とリサイズ・**キャプチャ領域（物理ピクセル・HWND）**・**枠の下の帯**（`SetFrameFooter`）（`native_windows.go` / `capture_windows.go` / `captureservice.go` の `captureRegion`） | `_docs/cmd-frame.md`（寸法と幾何は `guide/AGENTS.md`） |
 | 撮る・中継を追う（枠の札）・画像ファイル・撮った画像のパス・ホットキー（`captureservice.go`）。ふるい・速い経路・録画は `followcam/`（同じ文書） | `_docs/cmd-capture.md`（調整とデバッグはスキル `ikkyoku-follow`） |
 
@@ -53,7 +53,7 @@ CLI は無い。**
     `dialog.go`）と `AnalyzeService.Emit`（イベント。`app.Event.Emit` の薄い包み）。
     ⚠️ **どちらも nil で動くこと**（設計原則3。ダイアログが無くてもパスは手で打てるし、
     イベントを捨てても解析は進む）
-  - ⚠️ **ファイルダイアログの結果は必ず `dialogPath`（`main.go`）を通すこと**（2026-11-15）。
+  - ⚠️ **ファイルダイアログの結果は必ず `dialogPath`（`dialog.go`）を通すこと**（2026-11-15）。
     Wails v3.0.0 は Windows だけ取り消しを「cancelled by user」のエラーで返すので、
     通さないと取り消しただけで画面にエラーが出る。`FilePicker` の約束は「取り消し = 空文字・nil」
   - ⚠️ **`CaptureService` だけが残っているのは、ウィンドウと HWND を触るから**
@@ -65,7 +65,12 @@ CLI は無い。**
 
 | `_cmd/ikkyoku/` のファイル | 役割 |
 |---|---|
-| `main.go` | ウィンドウ 2 枚の生成・**Service の登録**・フック登録・起動時の自動フィット・終了時の後始末。⚠️ **`main()` は手順を関数で並べただけ**（2026-11-13 に割った。`initLog` → `newIssues` → `newServices` → `newApp` → `newAppWindows` → `wireWails` → `openKifuDBAtStartup` → `openStudyStore` → `wireCapture` → `newQuit` → `registerHooks` → `startRecognizer` → `watchMainReveal` → `app.Run`）。⚠️ **呼ぶ順番を変えない**（フックの差し込みと起動時の設定の流し込みは、順番が変わると黙って効かなくなる）。⚠️ **Service の実体は `ikkyoku/app`**（`application.NewService()` は任意のパッケージの値を取れる）。⚠️ **import は別名にしてある** —— パッケージ名 `app` が `application.App` の変数 `app` とぶつかる。**main しか使わない小物も畳んである**（`/shinte-web/` の配信・ホットキーのアクセラレータ変換・ファイル選択ダイアログ） |
+| `main.go` | **起動の手順（`main()`）と Service の登録（`newApp`）だけ**（2026-12-06。ほかは下の `wire.go` などへ、Wails の要らないものは `ikkyoku/app`（`startup.go` / `startupissues.go`）・`ikkyoku/log`（`appinit.go`）・ルートの `hotkey.go` へ移した）。⚠️ **ロジックをここへ戻さない** —— ここに置くのは実行と Wails の実装だけ。⚠️ **`main()` は手順を関数で並べただけ**（2026-11-13 に割った。`log.InitApp` → `app.NewStartupIssues` → `newServices` → `newApp` → `newAppWindows` → `wireWails` → `OpenKifuDB` → `OpenStudyStore` → `wireCapture` → `newQuit` → `registerHooks` → `startRecognizer` → `watchMainReveal` → `app.Run`）。⚠️ **呼ぶ順番を変えない**（フックの差し込みと起動時の設定の流し込みは、順番が変わると黙って効かなくなる）。⚠️ **Service の実体は `ikkyoku/app`**（`application.NewService()` は任意のパッケージの値を取れる）。⚠️ **import は別名にしてある** —— パッケージ名 `app` が `application.App` の変数 `app` とぶつかる |
+| `wire.go` | **Service と Wails の口・`CaptureService` を繋ぐ**（`newServices` / `wireWails` / `wireCapture` / `newQuit` / `startRecognizer` / `watchMainReveal`）。Service の組み立て・棚と控えを開く・終了の後始末の中身は `ikkyoku/app` の `Services`（`startup.go`）。⚠️ **繋ぐ順番を変えない**（起動時の設定を入れてから `applyClickThrough` を呼ぶ、など）。⚠️ **終了は窓の位置を保存してから `Services.Close`** |
+| `windowsetup.go` / `windowhooks.go` | ウィンドウ 5 枚の生成（`newAppWindows` / `new*Window`）と、フック（`register*Hooks`・起動時の自動フィット `startupFit`・位置の保存 `saveWindowState`・ホットキー `registerHotkey`。表記の変換は `ikkyoku.HotkeyAccelerator`）。制約は `_docs/cmd-windows.md` |
+| `filedrop.go` | **メイン画面に落とされたファイル**を落ちた群で振り分ける（棋譜 / 画像。`registerFileDrop`）。`_docs/cmd-capture.md` |
+| `dialog.go` | ファイル選択ダイアログ（`pickFile`。`app` へ `FilePicker` として差し込む）と、⚠️ **取り消しを空文字に揃える `dialogPath`** |
+| `assets.go` | 埋め込んだフロントのバンドルと、`/shinte-web/`（core/web の共有資産をコピーせずに配る）の配信 |
 | `captureservice.go` | Wails にバインドする Service。**ウィンドウと HWND を触るのでここに残っている**。⚠️ **型は 1 つのまま、メソッドを役割ごとのファイルに分けてある**（2026-11-13。⚠️ **複数の Service に割らない**（フロントの API になっている）・⚠️ **`mu` は 1 つ**）。このファイルは型・`NewCaptureService`・撮る（`Capture`）・**画像ファイルの読み込み `OpenImage`**・撮る範囲（`captureRegion`）。⚠️ **撮る（`Capture`）と読み込む（`loadImage`）は `deliver` で合流する** —— そこから先（サムネイル・`capture:shot` / `capture:done`・認識）は 1 本だけ。⚠️ **寸法と幾何は `ikkyoku/guide`**（`captureRegion` はそれを使って HWND の矩形から領域を出すだけ） |
 | `capture_recognizer.go` | `CaptureService` のうち**認識器の設定と読み直しの口**（`ReloadRecognizer` / `Recognizer` / `apply*`）。⚠️ **3 段のどれを使うかを決めて読むのは `recognize.LoadSources`**（2026-11-13 に移した）。ここは設定の 3 つと直近の結果を持って渡すだけ。`RecognizerStatus` は `recognize` の型エイリアス |
 | `capture_windows.go` | `CaptureService` のうち**ウィンドウ**（枠とメイン画面を出す・隠す・終了(`Quit`)・メイン画面の塗り潰し・素通しの見張り `watchCursor`・**枠の下の帯** `SetFrameFooter`）。制約は `_docs/cmd-windows.md` / `_docs/cmd-frame.md` |
@@ -74,8 +79,7 @@ CLI は無い。**
 | `enginepriority.go` | **追っているあいだ盤の読みを優先する**（設定 `followFirst`。2026-10-07）の判断。外部エンジンの優先度を下げる・戻す（Win32 は `native_windows.go` の `setEnginePriority`）。制約は `_docs/cmd-capture.md` |
 | `window.go` | ウィンドウの位置・サイズ。**永続化**（`app-window.json`・既定値・画面内へのクランプ）と**追跡**（動くたびに記録。⚠️ **終了時には `Position()` を読めない**）の 2 つ。⚠️ **5 枚ぶん**（枠・メイン画面・**評価値グラフ**・**候補手**・**手順**）。⚠️ **古いファイルには `graph` / `side` / `moves` が無い**ので既定に倒すこと（倒さないと大きさ 0 の窓が出る） |
 | `native_windows.go` | **Win32 の直呼び**（`golang.org/x/sys/windows` の LazyProc。**cgo を使わないための層**）。①ウィンドウの矩形 ②枠の素通し（`WS_EX_TRANSPARENT`）とカーソル ③画像を CF_DIB でクリップボードへ ④**メッセージボックス**（`fatal.go` が使う。WebView2 にも Wails にも頼らない）。⑤**重なりの順**（`placeBehind`。切り離した窓をメイン画面のすぐ後ろへ回す。`registerPaneRaise`）。⚠️ **ここに判断を書かないこと** —— 付け外しの判断は `captureservice.go` の `watchCursor`、寸法は `ikkyoku/guide` |
-| `fatal.go` | **続けられなくなったときの最後の口**（2026-10-04）。Wails の致命的なエラー（`Options.ErrorHandler`）と main の panic を**OS のメッセージボックス**で出してから終わる。⚠️ **箱にするのは `*application.FatalError` だけ**（致命的でないエラーも同じ口に来る）。⚠️ **起動はできるが足りないものはここに来ない**（`issues.go` → ⚠）。`_docs/cmd-windows.md` の「起動で黙って消えない」 |
-| `issues.go` | **起動はできたが足りないもの**を `app.IssueService` へ載せる（認識器・棋譜データベース。設定・ログ・異常終了・控え・メイン画面の保険は `main.go` が直に載せる）。⚠️ **直ったら消すこと**・⚠️ **ホットキーの登録失敗は載せない**（2026-08-10 の決定）・⚠️ **文言に「棚」と書かない** |
+| `fatal.go` | **続けられなくなったときの最後の口**（2026-10-04）。Wails の致命的なエラー（`Options.ErrorHandler`）と main の panic を**OS のメッセージボックス**で出してから終わる。⚠️ **箱にするのは `*application.FatalError` だけ**（致命的でないエラーも同じ口に来る）。⚠️ **起動はできるが足りないものはここに来ない**（`ikkyoku/app` の `startupissues.go` → ⚠）。`_docs/cmd-windows.md` の「起動で黙って消えない」 |
 | `native_other.go` | 上のスタブ（Windows 以外）。**呼ばれたらエラーを返すだけ。** ⚠️ **関数を足したら両方に足すこと** |
 | `embedmodel_on.go` / `embedmodel_off.go` / `model/` | **認識器の焼き込み**（2026-10-04 に `recognize` から移した）。`-tags embedmodel` のときだけ `model/`（手元のモデル）を `go:embed` し、`main` が `recognize.SetEmbedded` で渡す。`model/` の中身は suteme の配布用の書き出し（`go run ./_cmd/suteme-training -export -gzip -out <ここの model>`）。⚠️ **`model/` はフォルダごと git に入れない**（`.gitignore`）・⚠️ **ビルドで suteme を見ない**（入れ替えは suteme で書き出すか `build:embed MODEL_DIR=`。`build/model.ps1`）。理由は `_docs/design-capture.md` の「決定: 認識器は 3 段」 |
 | `version` | **アプリのバージョン（唯一の正）**。`main.go` が `//go:embed` で焼き込み、起動時にログへ出す。⚠️ **手で書き換えない** —— ルートで `go run _cmd/version.go` を使う（`config.yml` と `package.json` へも伝播させる。手順はスキル `ikkyoku-build`） |
@@ -96,7 +100,7 @@ CLI は無い。**
   **今の根を採った 1 枚のときだけ使うこと**・**撮ったあとに枠が動いていたら使わないこと**・
   **盤の取れなかった 1 枚を採ったら前の 1 枚の盤を使わないこと**
 - `fatal_test.go` — **続けられないときの箱の文面**（`fatalMessage`）と **⚠ の合わせ方**
-  （`syncRecognizerIssue` / `syncKifuDBIssue`）。⚠️ 歯止めは —— **WebView2 が原因なら
+  （2026-12-06 に ⚠ の合わせ方 `SyncRecognizerIssue` / `SyncKifuDBIssue` のテストは `app/startupissues_test.go` へ移した）。⚠️ 歯止めは —— **WebView2 が原因なら
   名指しすること**（利用者が自分で直せる唯一のもの）・**panic のスタックを箱に全部載せない
   こと**・**直ったら ⚠ から消えること**・**帯の判定データは駒種の推論器と別の問題として
   出すこと**（直す場所を間違えないように）

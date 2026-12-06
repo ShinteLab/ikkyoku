@@ -1,6 +1,6 @@
 # _cmd/ikkyoku: 撮る・追う（枠の札・ふるい・録画・画像ファイル・ホットキー）
 
-**`captureservice.go` の撮る / 画像ファイル・ホットキーの登録（`main.go`）と、`followcam/`（中継を追うときの撮る側。ふるい・速い経路・録画。2026-11-13 に `CaptureService` から移した）を触るときに読む。** `_cmd/ikkyoku/AGENTS.md` から分けた**制約**（「⚠️ …しないこと」）で、
+**`captureservice.go` の撮る / 画像ファイル・ホットキーの登録（`windowhooks.go`）と、`followcam/`（中継を追うときの撮る側。ふるい・速い経路・録画。2026-11-13 に `CaptureService` から移した）を触るときに読む。** `_cmd/ikkyoku/AGENTS.md` から分けた**制約**（「⚠️ …しないこと」）で、
 ⚠️ **自動では読まれないので、触る前に必ずここを開くこと**（索引は `_cmd/ikkyoku/AGENTS.md`）。
 
 ## 中継を追っているかは枠に出す（2026-09-15）
@@ -197,7 +197,7 @@
   撮る条件にするもので、**ファイルにはその話が無い**
 - ⚠️ **PNG 以外は PNG にして控える** —— この先は `Path` を「撮った PNG」として扱う口が
   2 つある（学習への還元・画像のコピー）
-- **ドラッグ＆ドロップも `loadImage` に合流する**（2026-11-15。`main.go` の `registerFileDrop`）。
+- **ドラッグ＆ドロップも `loadImage` に合流する**（2026-11-15。`filedrop.go` の `registerFileDrop`）。
   受けるのは入力タブの「画像ファイルを読み込む」の群（`#image-drop` = `imageDropTarget`）だけで、
   読むのは最初の 1 つ。⚠️ **認識は listener の外（goroutine）で走らせる**（数秒かかる）。
   ⚠️ **読めなかったときは `capture:failed` ではなく `image:drop-failed`**（あちらは「キャプチャに失敗しました」と出る。
@@ -209,7 +209,7 @@
   画像ファイルを読み込んだときの変換が入る（PNG はコピーせず元のファイルをそのまま使う）。理由は `_docs/design-capture.md` の
   「撮った画像は一時ディレクトリに 1 週間だけ置く」
 - ⚠️ **中継の録画（`follow`）と同じディレクトリにしないこと**
-- **1 週間より古いものは起動時に消す**（`ikkyoku.RemoveOldCaptures`。`main.go`）
+- **1 週間より古いものは起動時に消す**（`ikkyoku.RemoveOldCaptures`。`wire.go`）
 
 ## ⚠️ 撮った画像のパスは「認識詳細情報」だけに出す（2026-08-18）
 
@@ -246,10 +246,10 @@ UI のどこにも書かない。理由は 2 つ:
 残してある（出す先が要るときのために）。**フロントに listener は無い。**
 
 既定 `Alt+S`。実際の登録は `golang.design/x/hotkey` ではなく **Wails 標準の
-`app.GlobalShortcut.Register`** を使っている(`main.go`)。理由は `hotkey.go` のコメントに
+`app.GlobalShortcut.Register`** を使っている(`windowhooks.go`)。理由は `hotkey.go` のコメントに
 書いてあるとおり、GlobalShortcut はウィンドウが非フォーカスでも確実に発火する経路として
 wails3 skill(`tray-hotkey.md`)で保証されており、二重にホットキー実装を持ち込むと
 競合のリスクがあるため。一方で「alt+s」のような文字列の妥当性検証・既定値の一元化は
 既存の `ikkyoku.ParseHotkey` / `ikkyoku.DefaultHotkey` を単一のソースとして再利用し
-(`hotkeyAccelerator` 関数)、「有効なホットキー文字列」の定義をルートパッケージに
+(ルートの `ikkyoku.HotkeyAccelerator`)、「有効なホットキー文字列」の定義をルートパッケージに
 一本化してある。

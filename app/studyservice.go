@@ -43,13 +43,13 @@ type StudyService struct {
 	src *PositionService
 
 	// Emit は**局面が変わったこと**をフロントへ知らせる口（`study:changed`）。
-	// 形は `AnalyzeService.Emit` と同じで、`main.go` が起動時に 1 度だけ入れる。
+	// 形は `AnalyzeService.Emit` と同じで、`_cmd/ikkyoku/wire.go` が起動時に 1 度だけ入れる。
 	//
 	// ⚠️ **nil でも動くこと**（設計原則3）。イベントを捨てても、**呼んだ窓は
 	// 戻り値で描ける**ので今までどおり動く。効かなくなるのは**別の窓との連動**だけ。
 	Emit EventEmitter
 
-	// Camera は**中継を追うときの撮る側**（`followsession.go`。2026-10-11）。`main.go` が `followcam.Camera`（`CaptureService.follow`）を
+	// Camera は**中継を追うときの撮る側**（`followsession.go`。2026-10-11）。`_cmd/ikkyoku/wire.go` が `followcam.Camera`（`CaptureService.follow`）を
 	// 起動時に 1 度だけ入れる。⚠️ **nil なら中継は追えない**（`StartFollow` が断る。ほかは今までどおり動く）。
 	// ⚠️ **公開フィールドで差し込む**（メソッドにすると bindings に出る。`app/AGENTS.md`）。
 	Camera FollowCamera

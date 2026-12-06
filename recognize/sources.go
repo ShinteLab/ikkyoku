@@ -34,7 +34,7 @@ type RecognizerStatus struct {
 	Mode string `json:"mode"`
 	// Skipped は**置いてあるのに使えなかった段**とその理由(2026-10-04)。読めた段より
 	// 上にあったものが入る。**置かれていない段は入れない**(既定の置き場所が空なのは普通)。
-	// 空でなければ画面の ⚠ に「指定した認識器を使えない」と出る(`_cmd/ikkyoku` の issues.go)。
+	// 空でなければ画面の ⚠ に「指定した認識器を使えない」と出る(`app/startupissues.go`)。
 	Skipped []string `json:"skipped"`
 	// ModelDir は配布モデルを探した場所(設定が空なら既定の置き場所)。設定タブに出す。
 	ModelDir string `json:"modelDir"`
@@ -67,7 +67,7 @@ type Sources struct {
 //
 // **見る順は recognizerOrder**（設定 SutemeSource は「どの段から見始めるか」）。
 // **置かれていない段は黙って飛ばし、置いてあるのに読めなかった段は Skipped に残して
-// 下へ落とす**（画面の ⚠ に出る。issues.go）。どの段も読めなければ認識器を外す
+// 下へ落とす**（画面の ⚠ に出る。app/startupissues.go）。どの段も読めなければ認識器を外す
 // （Clear。⚠️ suteme 既定の探索には落とさない）。
 //
 // ⚠️ **駒種の推論器と盤の縁の判定器は同じ段から 1 組で差し替える**（Set.Use）。
