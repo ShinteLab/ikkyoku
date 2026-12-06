@@ -2544,6 +2544,12 @@ html.is-main #app {
   color: var(--info);
 }
 
+/* 「対局開始」は手前のボタン（表示の切り替え）と間を空ける（2026-12-06。並びの gap 6px に足して 14px）。
+   押し間違えると局面が動き始めるので、続けて並べない。 */
+#study-play {
+  margin-bottom: 8px;
+}
+
 /* 対局中の「対局を中止」。押すと対局が終わるので、危ない操作の色にする。 */
 .view-flip.is-playing {
   color: var(--danger);

@@ -145,9 +145,12 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
           <span id="study-live-kifu" class="live-badge is-kifu" hidden
                 title="棋譜の URL を取り直して、新しい手に付いていきます">棋譜を自動更新中</span>
           <!-- エンジンと対局する（2026-12-03）。札は中継の札と同じ形（⚠️ 押せない）。
-               入口と中止は 1 つのボタン（対局中は「対局を中止」に替わる。セルに要素を増やさない）。 -->
+               入口と中止は 1 つのボタン（対局中は「対局を中止」に替わる。セルに要素を増やさない）。
+               2026-12-06: 文字は「対局開始」（「エンジンと対局」は駒台の幅で省略された）。
+               表示の切り替え（手前）ではなく局面を動かし始める操作なので色付き（is-primary）で、
+               手前のボタンとは間を空ける。 -->
           <span id="study-live-play" class="live-badge is-play" hidden>対局中</span>
-          <button id="study-play" class="ghost-btn view-flip" type="button" hidden>エンジンと対局</button>
+          <button id="study-play" class="ghost-btn view-flip is-primary" type="button" hidden>対局開始</button>
           <button id="study-flip" class="ghost-btn view-flip" type="button" hidden></button>
         </div>
         <div id="study-hand-white-slot" class="hand-slot" hidden></div>
@@ -1400,8 +1403,10 @@ ${st.turnLabel}${n}`;
   const paintPlayButton = () => {
     const playing = studyPlayInfo !== null;
     studyPlayBtn.hidden = !playLoaded;
-    studyPlayBtn.textContent = playing ? "対局を中止" : "エンジンと対局";
+    studyPlayBtn.textContent = playing ? "対局を中止" : "対局開始";
     studyPlayBtn.classList.toggle("is-playing", playing);
+    // 始める前は色付き（is-primary）、対局中は危ない操作の色（is-playing）。両方は付けない。
+    studyPlayBtn.classList.toggle("is-primary", !playing);
     studyPlayBtn.disabled = !playing && isFollowing();
     studyPlayBtn.title = playing
       ? "対局をやめます（指した手は枝として残ります）"
