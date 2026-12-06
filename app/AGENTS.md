@@ -145,7 +145,7 @@
 | `viewpoint_test.go` | `_docs/app-viewpoint.md` |
 | `settings_test.go` / `analyzeservice_test.go` | `_docs/app-engines.md` |
 | `handsfixed_test.go` / `mateengine_test.go` | `_docs/app-handicap-mate.md` |
-| `followstudy_test.go` | `_docs/app-follow.md` |
+| `followstudy_test.go` / `followprobe_test.go` / `followcells_test.go` / `followpromo_test.go` | `_docs/app-follow.md` |
 | `studyservice_test.go`（`PlayLine`）・`studyplay_test.go`・`evalgraph_test.go` / `evalgraph_end_test.go`・`players_test.go` | `_docs/app-study.md` |
 | `studystore_test.go` / `studyexport_test.go` / `studykey_test.go` / `resign_test.go` | `_docs/app-studystore.md` |
 | `kifunote_test.go`（棋譜の消費時間とコメント） | `_docs/position-study.md` |

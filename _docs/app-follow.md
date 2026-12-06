@@ -473,7 +473,8 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
 
 ⚠️ **ここに書いてあるのは「何の歯止めか」。消すときはその歯止めが要らなくなったのかを先に確かめること。**
 
-- `followstudy_test.go` — **撮った盤面を本譜の先へ繋ぐ**（2026-09-14。Phase 6）。
+- `followstudy_test.go` / `followprobe_test.go` / `followcells_test.go` / `followpromo_test.go` — **撮った盤面を本譜の先へ繋ぐ**（2026-09-14。Phase 6。
+  2026-12-06 に 4 つに分けた: `FollowAuto` / 下見と据える・何手も写った 1 枚 / 速い経路 / 成・不成の見た目。手助けの `following` / `probe` / `shot` は `followstudy_test.go`）。
   ⚠️ **下見は訂正タブを通さず、撮った 1 枚を `followFrame` → `followProbe` に直に渡して見る**
   （テストの `probe` / `shot`）。
   ⚠️ **一番の要点は「順番が決められないときに 1 本選ばないこと」** ——
