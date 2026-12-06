@@ -19,7 +19,7 @@
 
 | 触るもの | 読む文書 |
 |---|---|
-| `StudyService.LoadKifu` / `LoadKifuURL` / `ReloadKifu` / `FollowKifu`・`kifufetch.go`・`kifufile.go` | `_docs/app-kifu-load.md`（棋譜を読む・ファイル・URL・再読み込み・自動更新） |
+| `StudyService.LoadKifu` / `LoadKifuURL` / `ReloadKifu` / `FollowKifu`（`studykifu.go` / `studyreload.go`）・`kifufetch.go`・`kifufile.go` | `_docs/app-kifu-load.md`（棋譜を読む・ファイル・URL・再読み込み・自動更新） |
 | `StudyService.NewGame`・`PositionService.LoadHandicap` / `LoadEmpty` / `SetHandsFixed` / `SetMateProblem` | `_docs/app-handicap-mate.md`（新規対局・手合割・詰将棋。全体像はスキル `ikkyoku-handicap-mate`） |
 | `kifuservice.go`（棚・カード・仮の一覧） | `_docs/app-shelf.md` |
 | `PositionService.SetViewpoint` / `adoptPosition`（目線） | `_docs/app-viewpoint.md` |
@@ -41,7 +41,7 @@
 |---|---|
 | `settings.go` | 設定(`config.json`)の読み書きを担う Service。起動時に読んで配る役でもある。**エンジンの登録一覧**（追加・削除・名前・「解析に使う」・参照ダイアログ）もここ。⚠️ **ダイアログそのものは持たない** —— `PickFile`（`app.FilePicker`）を`_cmd/ikkyoku/dialog.go` が差し込む。⚠️ **エンジンの option の値**（`SetEngineOption` / `ResetEngineOptions`）もここだが、**宣言を控えるのは `AnalyzeService.CheckEngine`**（繋がないと分からないため）。**棋譜データベースの場所**（`SetKifuDBPath` / `BrowseKifuDB`）もここだが、⚠️ **開くのは `KifuService`**（フック 1 本で繋いである。SettingsService は棚を持たない） |
 | `positionservice.go` | **訂正タブ**の局面を持つ Service。自由編集（未決・不正でよい）。操作のたびに `EditState` を丸ごと返す。⚠️ **撮った盤の目線**（`SetViewpoint`）もここ —— 盤は 1 マスも動かさず、**解析へ渡すときに回す**（`adoptPosition`）。⚠️ **手番は「対局としての先後」で出し入れし、中では「見た目の手番」で持つ**（翻訳はこのファイルの中だけ。`SeenTurn` は駒台の ▲/△ 用） |
-| `studyservice.go` | **解析タブ**の局面を持つ Service。訂正タブから**写しを採る**（`Adopt`）か、**棋譜を読み込む**（`LoadKifu` / `LoadKifuURL`）か、**新しく対局を始める**（`NewGame`）。**URL から読んだものは取り直せる**（`ReloadKifu`。⚠️ **食い違ったところから先だけを差し替え、それより前の評価値は残す**。判断は `mergeReloadLocked` の 1 か所）。⚠️ **後ろの 2 つは訂正タブを経由しない入口**（どちらも局面が既に確定しているため）。⚠️ **PositionService とは別の局面**で、繋がるのは `Adopt` の 1 か所だけ。**手順は `position.Study`**（`Play`/`AddLine`/`GoTo`/`DropFrom`。**木**）。解析には**根 + 手順**を渡す（`analyzeTarget`）。⚠️ **変えたら `study:changed` を出す**（2026-09-08。別ウィンドウとの連動の土台。**失敗したときは出さない**・**ロックの外で出す**・**`StudyState.Rev` で古いイベントを弾く**） |
+| `studyservice.go`（状態・`Adopt`・`state` / `publish`）と `studykifu.go`（棋譜を入れる・新規対局）/ `studyreload.go`（取り直し）/ `studymoves.go`（手の操作）/ `studyeval.go`（評価値・`analyzeTarget`）。2026-12-06 に 5 枚へ分けた | **解析タブ**の局面を持つ Service。訂正タブから**写しを採る**（`Adopt`）か、**棋譜を読み込む**（`LoadKifu` / `LoadKifuURL`）か、**新しく対局を始める**（`NewGame`）。**URL から読んだものは取り直せる**（`ReloadKifu`。⚠️ **食い違ったところから先だけを差し替え、それより前の評価値は残す**。判断は `mergeReloadLocked` の 1 か所）。⚠️ **後ろの 2 つは訂正タブを経由しない入口**（どちらも局面が既に確定しているため）。⚠️ **PositionService とは別の局面**で、繋がるのは `Adopt` の 1 か所だけ。**手順は `position.Study`**（`Play`/`AddLine`/`GoTo`/`DropFrom`。**木**）。解析には**根 + 手順**を渡す（`analyzeTarget`）。⚠️ **変えたら `study:changed` を出す**（2026-09-08。別ウィンドウとの連動の土台。**失敗したときは出さない**・**ロックの外で出す**・**`StudyState.Rev` で古いイベントを弾く**） |
 | `evalgraph.go` | **評価値グラフの記録**（`EvalPoint`/`EvalSeries`/`EvalGraph` と `evalStore`）。⚠️ **鍵は手順ツリーの節点 id**（手数ではない。枝があると同じ手数が何本もある）。⚠️ **エンジンごとに別の折れ線**（合成しない）。**持ち主は `StudyService`** —— 記録は局面ではなく**手順**に紐づくので、捨てる判断は手順を持っている側にしか書けない |
 | `kifuservice.go` | **棋譜データベース（棚）**の Service（`Status` / `List` / `Search` / `Count` / `Get` / `Delete` / `Fetch` / `Refresh` / `Save` / `ImportKIF` / `ImportURL` / `SendToStudy` / `SendToStudyGame` / **`Annotate`**（棋戦名を直す・備考。⚠️ **取得した値は書き換えない**）/ **`GameFlags` / `FlagGame` / `Children`**（棋譜の印。2026-11-19。⚠️ **kicho の値をそのまま運ぶ**））＋**仮の一覧**（`Watches` / `Watch` / `Unwatch` / `UnwatchAll`。⚠️ **棋譜本文は持たない** —— 覚えるのは「どのサイトのどの棋譜か」だけ。⚠️ **`WatchEntry` を別に持つこと**（`GameDetail` で返すと「取れている」ように見える）。⚠️ **既に無いものを外すのは失敗にしない**）。**中身は `kicho.Library` を呼ぶだけ**で、取得も保存も検索もあちらの実装。⚠️ **棚が開けていなくてもアプリは動く**（`library()` が理由を返すだけ。設計原則3）。⚠️ **ServerService は移していない**（ikkyoku は HTTP サーバを持たない）。⚠️ **取り直せる URL かの判断は `RefetchableURL`（kicho 側）**（読売は .kif を置いていないので渡さない）。⚠️ **エラーは sentinel で見分けて ikkyoku 側の直し方を足す**（`describeKifuError` / `describeOpenError`。**kicho の文言を書き写さない**） |
 | `trainingservice.go` | 訂正した局面を suteme へ登録する Service（`Status` / `Send`）。**状態を持たない**（送るものはフロントが渡す） |
@@ -146,7 +146,7 @@
 | `settings_test.go` / `analyzeservice_test.go` | `_docs/app-engines.md` |
 | `handsfixed_test.go` / `mateengine_test.go` | `_docs/app-handicap-mate.md` |
 | `followstudy_test.go` / `followprobe_test.go` / `followcells_test.go` / `followpromo_test.go` | `_docs/app-follow.md` |
-| `studyservice_test.go`（`PlayLine`）・`studyplay_test.go`・`evalgraph_test.go` / `evalgraph_end_test.go`・`players_test.go` | `_docs/app-study.md` |
+| `studymoves_test.go`（`PlayLine`）・`studyplay_test.go`・`evalgraph_test.go` / `evalgraph_end_test.go`・`players_test.go` | `_docs/app-study.md` |
 | `studystore_test.go` / `studyexport_test.go` / `studykey_test.go` / `resign_test.go` | `_docs/app-studystore.md` |
 | `kifunote_test.go`（棋譜の消費時間とコメント） | `_docs/position-study.md` |
 
