@@ -119,7 +119,7 @@ Claude Code でスキルとして使いたい人は、各自の `.claude/skills/
 | スキル **`ikkyoku-cloud`**（`_docs/skills/`） | **クラウド（Linux コンテナ）で組む・テストする 1 コマンド**（`cloud.sh test` / `check`）と、使用量を抑える約束。⚠️ **`CLAUDE_CODE_REMOTE=true` のときだけ読む**（手元では要らない） | クラウドで動いているとき（**手探りで準備する前に**） |
 | スキル `wails3` | Wails3 全般。⚠️ **alpha2.117 前提なので v3.0.0 と食い違う** | Wails の API で詰まったとき |
 | **各パッケージの `AGENTS.md`** | **そのコードを触るときの制約**（`recognize` / `position` / `analyze` / `app` / `guide` / `piecefont` / `training` / `legal` / `usi` / `followcam` / `_cmd/ikkyoku`）。**テストが何の歯止めか**も、それぞれの「テスト」節 | そのディレクトリを触るとき（自動で読まれる） |
-| `_cmd/ikkyoku/frontend/src/AGENTS.md` | **画面（フロント）の地図と、崩さないこと 12 箇条** | フロントを触るとき（自動で読まれる） |
+| `_cmd/ikkyoku/frontend/src/AGENTS.md` | **画面（フロント）の地図と、崩さないこと 15 箇条**。ファイルごとの制約は `_docs/ui/files-*.md`（索引から引く） | フロントを触るとき（自動で読まれる） |
 | **`_docs/app-*.md` / `cmd-*.md` / `position-*.md`** | **大きすぎたパッケージの制約を話題ごとに分けたもの**（`app` = 棋譜を読む・**棋譜の誤記を直す**・手合割と詰将棋・棚・目線・エンジン・追従・指し継ぎ・控え / `cmd` = `_cmd/ikkyoku` のウィンドウ・枠・撮る / `position` = `Connect`・手の木）。⚠️ **自動では読まれない** —— 各パッケージの `AGENTS.md` の索引で引く | そのパッケージを触るとき（**触る前に開く**） |
 | `_docs/ui/*.md` | **画面の作りの全部**（寸法・訂正・手順と分岐・解析の面・評価値グラフ・切り離し・タブ） | 上の表が指したとき |
 | **`_docs/design-*.md`** | **Phase ごとの「なぜそう決めたか」**（`capture` = Phase 0〜2 / `position` = 3/5 / `engine` = 4/5 / `follow` = 6） | 下の「崩さないこと」を覆すとき |
@@ -132,6 +132,7 @@ Claude Code でスキルとして使いたい人は、各自の `.claude/skills/
 **例外は `app` / `_cmd/ikkyoku` / `position` の 3 つ**（2026-09-28）—— どれもパッケージを割れないまま
 1 枚が 500〜1,600 行になったので、**そのパッケージの `AGENTS.md` を索引にし、そこから引く形**で
 `_docs/<接頭辞>-*.md` に分けた（`app-` / `cmd-` / `position-`）。**索引には、どこを触っても効く制約だけを残す。**
+画面（`_cmd/ikkyoku/frontend/src/AGENTS.md`）も同じ形で、ファイルごとの制約を `_docs/ui/files-*.md` に分けた（2026-12-06。1 枚が 34KB になったため）。
 
 
 ## 崩さないこと（Phase ごとの決定）
