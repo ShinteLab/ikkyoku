@@ -1,6 +1,6 @@
 # app: エンジンの登録・option・AnalyzeService
 
-**`settings.go`（エンジンの登録）・`analyzeservice.go` を触るときに読む。** `app/AGENTS.md` から分けた**制約**（「⚠️ …しないこと」）で、
+**`settingsengines.go`（エンジンの登録）・`settingsengineoptions.go`（option）・`analyzeservice.go` を触るときに読む。** `app/AGENTS.md` から分けた**制約**（「⚠️ …しないこと」）で、
 ⚠️ **自動では読まれないので、触る前に必ずここを開くこと**（索引は `app/AGENTS.md`）。
 
 ## エンジンの登録（設定タブ）— **複数登録できる**（2026-08-11）
@@ -202,7 +202,7 @@
 
 ⚠️ **ここに書いてあるのは「何の歯止めか」。消すときはその歯止めが要らなくなったのかを先に確かめること。**
 
-- `settings_test.go` — **折れ線の色**（`SetEngineColor`。2026-08-14）と
+- `settingsengines_test.go` — **折れ線の色**（`SetEngineColor`。2026-08-14）と
   **エンジンの並べ替え**（`MoveEngine`）。色は**エンジンの登録に紐づく**ので、
   ⚠️ **並べ替えても色が付いてくること**を見ている（動くと、前に見ていた線と
   同じ色が別のエンジンを指す）。ほかは保存されること・空で既定に戻ること・
