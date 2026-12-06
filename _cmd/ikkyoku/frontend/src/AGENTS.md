@@ -16,11 +16,11 @@
 | 触るファイル | 先に読む |
 |---|---|
 | `mainscreen.ts`（タブの切り替え・各タブを繋ぐところ） | `_docs/ui/screens.md` |
-| `edittab.ts`（訂正タブ・撮った結果の表示） | `_docs/ui/editor.md` + `_docs/ui/screens.md`（撮ることと認識することを分ける） |
+| `edittab.ts` と `edittab*.ts`（訂正タブ・撮った結果の表示） | `_docs/ui/editor.md` + `_docs/ui/screens.md`（撮ることと認識することを分ける） |
 | `studytab.ts` と `studytabmarkup.ts` / `studyhands.ts` / `studytoprow.ts` / `studykeys.ts` / `studyplay.ts`（解析タブの盤・盤の周り） | **`_docs/ui/layout.md`** + `_docs/ui/layout-toprow.md`（勝率バー・隠せる・投了）+ `_docs/ui/flip.md`（表示視点）+ `_docs/ui/screens.md` |
 | `studylayout.ts`（寸法・スプリットバー・折り畳み・切り離し） | **`_docs/ui/layout.md`** + `_docs/ui/layout-splitbar.md` + `_docs/ui/layout-collapse.md` + `_docs/ui/detach.md` |
 | `public/css/*.css`（2026-12-06 に `style.css` を画面ごとに分けた。**読み込む順番＝重ね順は `index.html`**。トークンは `base.css`） | **`_docs/ui/layout.md`**（`--board-size` の式は `main.css`。行を増やしたら引き算も直す） |
-| `editor.ts` | **`_docs/ui/editor.md`** + `_docs/ui/layout.md`（グリッドの測り方） |
+| `editor.ts` と `editor*.ts` | **`_docs/ui/editor.md`** + `_docs/ui/layout.md`（グリッドの測り方） |
 | `study.ts` / `movelist.ts` | **`_docs/ui/moves.md`** |
 | `sidepane.ts` と `sidepane*.ts` | **`_docs/ui/study-pane.md`** + `_docs/ui/layout.md` |
 | `evalgraph.ts` / `evalgraphpane.ts` | **`_docs/ui/evalgraph.md`** |
@@ -106,7 +106,9 @@
 | `library.ts` | 棋譜タブ（棚） |
 | `kifumarks.ts` | 棋譜の印 |
 | `edittab.ts` | 訂正タブ（撮った結果を描く） |
+| `edittabmarkup.ts` / `edittabref.ts` / `edittabdetails.ts` | `edittab.ts` から分けたもの（markup・盤の左の撮った画像・認識の詳細情報） |
 | `editor.ts` | 訂正タブの中身（盤に重ねるグリッド・駒箱・手番・手数） |
+| `editorgrid.ts` / `editorhands.ts` / `editordrag.ts` | `editor.ts` から分けたもの（グリッドと視点・足りない駒と駒台・ドラッグと連続で置く） |
 | `trainsend.ts` | 訂正データの送信 |
 | `settingstab.ts` | 設定タブ |
 | `settingsmarkup.ts` / `settingsfont.ts` / `settingsengines.ts` | `settingstab.ts` から分けたもの（markup・駒の字・解析エンジンの一覧） |
