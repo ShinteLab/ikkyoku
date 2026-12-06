@@ -84,7 +84,7 @@ Step 1 の同梱エンジン（`usi/`）は Step 2 が入るまでの足場の�
 
 | 参照 | 中身 |
 |---|---|
-| `_docs/ui/layout.md` | **盤と駒台の寸法**・スプリットバー 3 本・勝率バー・グリッドの位置合わせ |
+| `_docs/ui/layout.md` | **盤と駒台の寸法**・グリッドの位置合わせ（スプリットバーは `layout-splitbar.md` / `layout-collapse.md`、勝率バーは `layout-toprow.md`） |
 | `_docs/ui/study-pane.md` | 右の列（候補手・エンジンのカード・連続解析・矢印） |
 | `_docs/ui/evalgraph.md` | 評価値グラフ |
 | `_docs/ui/detach.md` | ペインの切り離しと窓をまたぐ連動 |

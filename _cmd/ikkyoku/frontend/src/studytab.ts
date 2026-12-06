@@ -6,7 +6,7 @@
 // 中身の HTML（`studytabmarkup.ts`）・駒台と手番のマークと**投了**（`studyhands.ts`）・
 // **勝率バー**と**対局者名**と黒地の右クリック（`studytoprow.ts`）・十字キー（`studykeys.ts`）・
 // **エンジンと対局**（`studyplay.ts`）。⚠️ **局面を描く `showStudy` と、描き方の控え（`studyRev` / `studyLoaded` など）はここに残す。**
-// **先に `_docs/ui/layout.md` を読むこと**（盤の大きさの式・投了のボタン・隠せる）。
+// **先に `_docs/ui/layout.md`（盤の大きさの式）と `_docs/ui/layout-toprow.md`（投了のボタン・隠せる）を読むこと**。
 //
 // ⚠️ **受け渡しは `StudyTabOptions` / `StudyTabHandle` だけ**（`sidepane.ts` と同じ型）。
 // ⚠️ **訂正タブとは別の局面**（Go 側も PositionService / StudyService に分かれている）。
