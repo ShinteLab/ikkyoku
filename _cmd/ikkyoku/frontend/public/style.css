@@ -4781,6 +4781,14 @@ html.is-graph #app {
   background: var(--danger);
 }
 
+/* 区切り線（2026-12-06。`PopupItem.separator`）。押せない 1 本。 */
+.popup-sep {
+  flex: none;
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
 /* 見出し（押せない 1 行。連続解析の範囲など）。
    ⚠️ **一覧が中でスクロールしても残す**（sticky。2026-10-10）—— 窓が低いと秒数の一覧は
    ボタンの真下でスクロールになり、見出しが流れると何を選んでいるのか読めなくなる。

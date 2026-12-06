@@ -824,7 +824,7 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
     // 「解析を閉じる」は局面があるときだけ（中継を追っているあいだは出さない。止めてから閉じる）。
     const closeItems =
       studyLoaded && !isFollowing()
-        ? [{ label: "解析を閉じる", onPick: () => askCloseStudy(x, y) }]
+        ? [{ label: "解析を閉じる", separator: true, onPick: () => askCloseStudy(x, y) }]
         : [];
     openPopup(x, y, {
       label: "盤の表示",

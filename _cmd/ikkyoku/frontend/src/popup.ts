@@ -40,6 +40,9 @@ export interface PopupItem {
   //
   // ⚠️ **label を消さないこと**（「成 / 不成」。成った字を知らない人の手掛かりで、読み上げの名前）。
   piece?: string;
+  // separator は**この行の上に区切り線を引く**（2026-12-06。表示の切り替えと操作を分けるとき）。
+  // ⚠️ **線は押せない別の要素**（矢印キーの巡回に入れない。行の枠線にすると塗った行の中に線が入る）。
+  separator?: boolean;
   onPick(): void;
 }
 
@@ -178,7 +181,15 @@ function open(at: Anchor, dx: number, preferBelow: boolean, opts: PopupOptions):
     head.textContent = opts.title;
     box.appendChild(head);
   }
-  box.append(...buttons);
+  opts.items.forEach((item, i) => {
+    if (item.separator && i > 0) {
+      const sep = document.createElement("div");
+      sep.className = "popup-sep";
+      sep.setAttribute("role", "separator");
+      box.appendChild(sep);
+    }
+    box.appendChild(buttons[i]);
+  });
   // メニューの上の右クリックで webview の既定メニューを重ねない。
   box.addEventListener("contextmenu", (e) => e.preventDefault());
 
