@@ -1,6 +1,6 @@
 # app: 撮った盤面を本譜の先へ繋ぐ・中継を追う
 
-**`followstudy.go`（`followProbe` / `followApply` / `FollowAuto`） を触るときに読む。** `app/AGENTS.md` から分けた**制約**（「⚠️ …しないこと」）で、
+**`followstudy.go`（`followApply` / `FollowAuto`）・`followprobe.go`（`followProbe`）・`followcells.go`（`FollowCells`）・`followpending.go`・`followpromo.go` を触るときに読む**（4 つは 2026-12-06 に `followstudy.go` から分けた）。 `app/AGENTS.md` から分けた**制約**（「⚠️ …しないこと」）で、
 ⚠️ **自動では読まれないので、触る前に必ずここを開くこと**（索引は `app/AGENTS.md`）。
 ⚠️ **追従の「崩さないこと」の細目は `_docs/design-follow.md` の冒頭**（2026-12-06 にルートの `AGENTS.md` から移した）。
 
