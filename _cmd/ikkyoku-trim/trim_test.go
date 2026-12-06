@@ -247,7 +247,7 @@ func TestScanKeepsOnlyGameBoard(t *testing.T) {
 	}
 	var stdout bytes.Buffer
 	boardImage := filepath.Join(t.TempDir(), "rec-trim-board.png")
-	o := options{fps: 4, threshold: defaultThreshold, scene: defaultScene, before: time.Second, after: time.Second,
+	o := options{fps: 4, cell: defaultCell, settle: defaultSettle, scene: defaultScene, before: time.Second, after: time.Second,
 		switchKeep: time.Second, ffmpeg: "ffmpeg", detect: boxDetector, boardImage: boardImage, stdout: &stdout}
 	p, err := scan(o, inputs)
 	if err != nil {
@@ -310,6 +310,69 @@ func TestGameBoardShowsWithoutDetection(t *testing.T) {
 	}
 	if g.shows(paint(color.RGBA{20, 20, 20, 255}, board)) {
 		t.Errorf("盤の部分が丸ごと変わったのに、映っていると言いました")
+	}
+}
+
+// ⚠️ **1 つ前のコマとの差を変化にせず、「落ち着いた盤から、マスの中身が変わったまま落ち着いた」ときだけを変化にすること**
+// （2026-12-07。実物の盤を撮った中継では、手・袖・影・照明でほぼ毎コマ変わり、何も詰まらなかった）。
+//
+// 盤（90×90・マス 10px）の上で、手が掛かって離れる・盤全体が明るくなる、では変化にならず、駒が動いて落ち着いたら
+// 動いたマスだけを変化にする（時刻は変わり始めたコマ）。
+func TestBoardWatchSettles(t *testing.T) {
+	board := image.Rect(10, 10, 100, 100)
+	cell := func(i int) image.Rectangle { // 0〜80
+		x, y := board.Min.X+i%9*10, board.Min.Y+i/9*10
+		return image.Rect(x, y, x+10, y+10)
+	}
+	// frame は盤の地の明るさ base に、駒（地より 100 暗い）を置いたマスと、手（白）が掛かったマスを描いたコマ。
+	frame := func(base uint8, pieces, hand []int) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 120, 120))
+		draw.Draw(img, img.Bounds(), &image.Uniform{color.RGBA{base, base, base, 255}}, image.Point{}, draw.Src)
+		for _, i := range pieces {
+			d := base - 100 // 照明は駒にも同じだけ当たる
+			draw.Draw(img, cell(i).Inset(2), &image.Uniform{color.RGBA{d, d, d, 255}}, image.Point{}, draw.Src)
+		}
+		for _, i := range hand {
+			draw.Draw(img, cell(i), &image.Uniform{color.RGBA{255, 255, 255, 255}}, image.Point{}, draw.Src)
+		}
+		return img
+	}
+	w := newBoardWatch(defaultCell, 2)
+	w.setBoard(board)
+	start := []int{60, 61}
+	frames := []struct {
+		img  *image.RGBA
+		want watchEvent
+	}{
+		{frame(150, start, nil), watchQuiet},
+		{frame(150, start, []int{50, 51}), watchStart}, // 手が盤に掛かる
+		{frame(150, start, []int{40, 41}), watchMoving},
+		{frame(150, start, nil), watchQuiet}, // 何も動かさずに離れた
+		{frame(150, start, nil), watchQuiet},
+		{frame(175, start, nil), watchQuiet}, // 照明で盤全体が明るくなった（露出の揺れは打ち消す）
+		{frame(175, start, nil), watchQuiet},
+		{frame(175, start, []int{60}), watchStart}, // 手が駒を掴む
+		{frame(175, []int{51, 61}, []int{51}), watchMoving},
+		{frame(175, []int{51, 61}, nil), watchMoving},  // 手が離れた（このコマはまだ動いている）
+		{frame(175, []int{51, 61}, nil), watchMoving},  // 止まって 1 コマ
+		{frame(175, []int{51, 61}, nil), watchSettled}, // 止まって 2 コマ
+		{frame(175, []int{51, 61}, nil), watchQuiet},   // 落ち着いた盤はもう今の盤
+	}
+	prev := frame(150, start, nil)
+	w.reset(prev)
+	for i, f := range frames {
+		got := w.step(prev, f.img)
+		if got != f.want {
+			t.Fatalf("%d コマ目 = %d, want %d（違ったマス %v）", i, got, f.want, w.changed)
+		}
+		if got == watchSettled && !slices.Equal(w.changed, []int{51, 60}) {
+			t.Errorf("変わったマス = %v, want [51 60]", w.changed)
+		}
+		prev = f.img
+	}
+	// ⚠️ **比べられないときは変化に倒す**（大きさの違う動画に変わった）。
+	if got := w.step(prev, image.NewRGBA(image.Rect(0, 0, 200, 200))); got != watchLost {
+		t.Errorf("大きさが違うコマ = %d, want watchLost", got)
 	}
 }
 

@@ -11,19 +11,27 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/ShinteLab/ikkyoku"
 	"github.com/ShinteLab/ikkyoku/recognize"
 )
 
-// defaultThreshold は対局の盤の矩形の中で「変わった」と見なす点の割合の既定（`ikkyoku.FrameDiff`）。
+// defaultCell は「そのマスが変わった」と見なす、マスの内側で明るさが変わった画素の割合の既定（`ikkyoku.CellDiff`）。
 //
-// ⚠️ **迷ったら敏感な側に倒すこと** —— 余分に拾っても詰めた動画が数秒長くなるだけだが、見落とした変化は
-// 詰めた動画から消えて戻らない（駒が少し動いた・手が盤に掛かったような小さな変化こそ残したい）。
-// ⚠️ **当て推量**（2026-10-11）。配信の圧縮の揺らぎで毎コマ変化になるなら上げる。JSON の `quiet`
-// （変化と見なさなかったコマの分布）を見て詰める（README.md の「線を詰める」）。
-const defaultThreshold = 0.0005
+// アプリの追従の速い経路（`followcam` の `cellChanged`）と同じ値。録画の実測（2026-10-06）で、指した手のマスは最小 0.72、
+// ほかのマスは最大 0.077 だった。⚠️ **迷ったら敏感な側に倒すこと** —— 余分に拾っても詰めた動画が数秒長くなるだけだが、
+// 見落とした変化は詰めた動画から消えて戻らない。JSON の `quiet`（変化と見なさなかったコマの分布）を見て詰める。
+const defaultCell = 0.3
+
+// defaultSettle は、盤の上の動きが止まってから何秒そのままなら「落ち着いた」と見なすかの既定。
+//
+// ⚠️ **1 つ前のコマとの差を変化にしないこと**（2026-12-07。実機の録画で踏んだ）。実物の盤を上から撮った中継では、
+// 手・袖・影・照明の揺れで、盤の中は指していないあいだもほぼ毎コマ変わる（35 分の録画で 8,500 コマ中 4,745 コマが
+// 「変化」になり、何も詰まらなかった）。変化は「落ち着いた盤から、マスの中身が変わったまま落ち着いた」ときだけにする。
+const defaultSettle = time.Second
 
 // defaultScene は「画面が切り替わったかもしれない」と見なす割合の既定（画面全体か、対局の盤の矩形の中）。
 // 越えたら盤を探し直して、対局の盤がまだ映っているかを確かめる。画面全体には持ち時間の表示や字幕があるので、
@@ -47,14 +55,14 @@ const (
 // 残す（戻ったときは、映っていないあいだに指された手で盤が変わっているので、戻ったあとを `after` ぶん残す）。
 // ⚠️ **最初に見つけた盤を対局の盤にするので、録画の頭が大盤だと誤る**（`-region` で渡す。決めた盤は画像に切り出して残す）。
 //
-// ⚠️ **持つのは 1 つ前のコマと今のコマだけ**（動画を丸ごと展開しない）。
+// ⚠️ **持つのは 1 つ前のコマと今のコマと、盤の部分の写し 2 枚だけ**（動画を丸ごと展開しない）。
 // ⚠️ **1 つ前のコマとの比べは動画の境目をまたいで続ける**（分けて録ったあいだに盤が変わっていれば、それも変化）。
 func scan(o options, inputs []Input) (Plan, error) {
 	if o.stderr == nil {
 		o.stderr = io.Discard
 	}
 	p := Plan{Inputs: inputs, Before: o.before.Seconds(), After: o.after.Seconds(), FPS: o.fps,
-		Threshold: o.threshold, Scene: o.scene, Switch: o.switchKeep.Seconds(), Quiet: newHistogram()}
+		Cell: o.cell, Settle: o.settle.Seconds(), Scene: o.scene, Switch: o.switchKeep.Seconds(), Quiet: newHistogram()}
 	step := 1 / o.fps
 	sw := o.switchKeep.Seconds()
 	var prev *image.RGBA
@@ -62,8 +70,21 @@ func scan(o options, inputs []Input) (Plan, error) {
 	g := gameBoard{detect: o.detect, scene: o.scene}
 	game := &g.sig
 	visible := false
+	// w は対局の盤のマスの見張り。pending は変わり始めて、まだ落ち着いていない変化（無ければ nil）。
+	w := newBoardWatch(o.cell, int(math.Ceil(o.settle.Seconds()*o.fps)))
+	var pending *Change
+	// flush は変わり始めていた変化を、at（つないだ録画の中の秒）まで残すものとして記録する。
+	flush := func(at float64) {
+		if pending == nil {
+			return
+		}
+		pending.After = at - pending.At + p.After
+		p.Changes = append(p.Changes, *pending)
+		pending = nil
+	}
 	if !o.fixed.Empty() && len(inputs) > 0 {
 		*game = recognize.Signature{Frame: image.Rect(0, 0, inputs[0].Width, inputs[0].Height), Board: o.fixed}
+		w.setBoard(o.fixed)
 		visible = true
 		p.Boards = append(p.Boards, BoardNote{File: inputs[0].File, Rect: o.fixed, How: "region"})
 	}
@@ -85,6 +106,7 @@ func scan(o options, inputs []Input) (Plan, error) {
 		if !game.Board.Empty() && !game.Frame.Eq(frame) {
 			*game = recognize.Signature{Frame: frame, Board: scaleRect(game.Board, game.Frame, frame)}
 			g.seen = nil // 前の大きさの画面の盤は比べられない
+			w.setBoard(game.Board)
 			p.Boards = append(p.Boards, BoardNote{File: in.File, Rect: game.Board, How: "scaled"})
 		}
 		lastTry := -redetectEvery
@@ -102,8 +124,9 @@ func scan(o options, inputs []Input) (Plan, error) {
 				pendingRegion = false
 				reportBoard(o, cur, game.Board)
 			}
+			at := in.Offset + t
 			add := func(c Change, before, after float64) {
-				c.File, c.Time, c.At, c.Before, c.After = in.File, t, in.Offset+t, before, after
+				c.File, c.Time, c.At, c.Before, c.After = in.File, t, at, before, after
 				p.Changes = append(p.Changes, c)
 			}
 			// まだ対局の盤を決めていない: 見つけたらそれにする（それまでは何も残さない）。
@@ -114,6 +137,8 @@ func scan(o options, inputs []Input) (Plan, error) {
 				lastTry = t
 				if r, err := o.detect(cur); err == nil {
 					*game, visible = recognize.Signature{Frame: frame, Board: r.Rect}, true
+					w.setBoard(r.Rect)
+					w.reset(cur)
 					p.Boards = append(p.Boards, BoardNote{File: in.File, Time: t, Rect: r.Rect, Confidence: r.Confidence, How: "detect"})
 					prog.logf("  %s: 対局の盤を決めました %v（信頼度 %.2f）\n", seconds(t), r.Rect, r.Confidence)
 					reportBoard(o, cur, r.Rect)
@@ -128,12 +153,14 @@ func scan(o options, inputs []Input) (Plan, error) {
 				lastTry = t
 				if g.shows(cur) {
 					visible = true
+					w.reset(cur) // 戻った盤から比べ直す（映っていないあいだに指された手は、この変化が残す）
 					// 戻ったのは前に探したときより後なので、前は探す間隔ぶん余分に残す。
 					add(Change{Board: -1, Scene: -1, Why: whyBack}, sw+redetectEvery, p.After)
 				}
 				return nil
 			}
 			if prev == nil {
+				w.reset(cur)
 				return nil
 			}
 			c := Change{Board: -1, Scene: -1}
@@ -148,23 +175,44 @@ func scan(o options, inputs []Input) (Plan, error) {
 			if !ok || c.Scene >= o.scene || c.Board >= o.scene {
 				if !g.shows(cur) {
 					visible, lastTry = false, t
+					flush(at) // 変わり始めていたなら、それも残す
 					c.Why = whyHidden
 					add(c, sw, sw)
 					return nil
 				}
 			}
-			if c.Board < 0 || c.Board >= o.threshold {
-				c.Why = whyBoard
+			// マスごとに、落ち着いた盤と比べる（1 つ前のコマとの差は「まだ動いているか」にだけ使う）。
+			c.Why = whyBoard
+			switch w.step(prev, cur) {
+			case watchLost:
+				// ⚠️ **比べられないときは変化に倒す**（大きさの違う動画に変わった）。
+				flush(at)
 				add(c, p.Before, p.After)
-				return nil
+			case watchQuiet:
+				// 落ち着いた盤に戻った（手が掛かって離れただけ）。変わり始めたことは忘れる。
+				pending = nil
+				p.Quiet.add(w.largest)
+			case watchStart:
+				c.File, c.Time, c.At, c.Before = in.File, t, at, p.Before
+				pending = &c
+			case watchSettled:
+				if pending == nil {
+					c.File, c.Time, c.At, c.Before = in.File, t, at, p.Before
+					pending = &c
+				}
+				pending.Cells, pending.Settled = w.changed, at
+				flush(at)
 			}
-			p.Quiet.add(c.Board)
 			return nil
 		})
 		if err != nil {
 			prog.breakLine()
 			return Plan{}, err
 		}
+	}
+	// 変わり始めたまま録画が終わった: 見落とすより残す。
+	if n := len(inputs); n > 0 {
+		flush(inputs[n-1].Offset + inputs[n-1].Duration)
 	}
 	prog.finish()
 	if game.Board.Empty() {
@@ -246,17 +294,138 @@ func (g *gameBoard) shows(img *image.RGBA) bool {
 
 // remember は対局の盤が映っているコマの、盤の矩形の部分を写して持つ（バッファは使い回す）。
 func (g *gameBoard) remember(img *image.RGBA) {
-	r := g.sig.Board.Intersect(img.Bounds())
+	copyRect(&g.seen, img, g.sig.Board)
+}
+
+// copyRect は img の rect の部分を *dst へ写す（*dst の矩形が違えば作り直し、同じならバッファを使い回す）。
+// rect が画面の外なら何もしない。
+func copyRect(dst **image.RGBA, img *image.RGBA, rect image.Rectangle) {
+	r := rect.Intersect(img.Bounds())
 	if r.Empty() {
 		return
 	}
-	if g.seen == nil || !g.seen.Rect.Eq(r) {
-		g.seen = image.NewRGBA(r)
+	if *dst == nil || !(*dst).Rect.Eq(r) {
+		*dst = image.NewRGBA(r)
 	}
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		src := img.Pix[img.PixOffset(r.Min.X, y):img.PixOffset(r.Max.X, y)]
-		copy(g.seen.Pix[g.seen.PixOffset(r.Min.X, y):], src)
+		copy((*dst).Pix[(*dst).PixOffset(r.Min.X, y):], src)
 	}
+}
+
+// boardWatch は対局の盤のマスを見張り、**「落ち着いた盤から、マスの中身が変わったまま落ち着いた」**ときを見つける（2026-12-07）。
+//
+// ⚠️ **1 つ前のコマとの差を変化にしないこと**（`defaultSettle`。実物の盤を撮った中継では、手・袖・影でほぼ毎コマ変わる）。
+// 持つのは**落ち着いた盤の写し 1 枚**（`ref`）だけで、今のコマをそれと**マスごとに**比べる（`ikkyoku.CellDiff`。露出の揺れを
+// 打ち消し、マスの縁は見ない）。1 つ前のコマとの比べは「まだ動いているか」にだけ使う。
+//   - 落ち着いた盤と違うマスが出たら「変わり始めた」（`watchStart`）。変化の時刻はここ（手が盤に掛かった瞬間）
+//   - 違うマスがあるまま、どのマスも need コマ続けて動かなかったら「落ち着いた」（`watchSettled`）。写しを今のコマにする
+//   - 違うマスが無くなったら（手が掛かって離れただけ）、変わり始めたことは忘れる（`watchQuiet`）
+//
+// ⚠️ **違うマスが無いまま落ち着いているあいだは、写しを今のコマに替え続ける**（照明のゆっくりした変化に付いていく）。
+type boardWatch struct {
+	cell  float64
+	need  int
+	board image.Rectangle
+	cells []image.Rectangle
+	ref   *image.RGBA
+	// still はどのマスも動かなかったコマが何コマ続いているか。differs は今、落ち着いた盤と違うマスがあるか。
+	still   int
+	differs bool
+	// changed は直近の step で落ち着いた盤と違ったマス（画面の左上から行ごとに 0〜80）。
+	// largest は直近の step で、落ち着いた盤と比べたマスの割合の最大（`quiet` の材料）。
+	changed []int
+	largest float64
+}
+
+// watchEvent は boardWatch.step の答え。
+type watchEvent int
+
+const (
+	// watchQuiet は落ち着いた盤と同じ。
+	watchQuiet watchEvent = iota
+	// watchMoving は落ち着いた盤と違うマスがあり、まだ動いている（変わり始めたのは前のコマ）。
+	watchMoving
+	// watchStart はこのコマで、落ち着いた盤と違うマスが出た。
+	watchStart
+	// watchSettled は違うマスがあるまま落ち着いた（変化。changed がそのマス）。
+	watchSettled
+	// watchLost は比べられなかった（大きさの違う動画に変わった・写しが無い）。写しは今のコマに替えた。
+	watchLost
+)
+
+// newBoardWatch は、マスの割合 cell 以上を「変わった」、need コマ（1 以上）動かなければ「落ち着いた」と見なす見張りを作る。
+func newBoardWatch(cell float64, need int) *boardWatch {
+	return &boardWatch{cell: cell, need: max(need, 1)}
+}
+
+// setBoard は見張る盤を決める（9×9 に等分してマスにする）。写しは捨てる（次の step は watchLost）。
+func (w *boardWatch) setBoard(board image.Rectangle) {
+	w.board, w.ref = board, nil
+	w.cells = w.cells[:0]
+	for r := range 9 {
+		for c := range 9 {
+			w.cells = append(w.cells, image.Rect(
+				board.Min.X+board.Dx()*c/9, board.Min.Y+board.Dy()*r/9,
+				board.Min.X+board.Dx()*(c+1)/9, board.Min.Y+board.Dy()*(r+1)/9))
+		}
+	}
+}
+
+// reset は今のコマを落ち着いた盤にする（盤を決めた・戻ったとき）。
+func (w *boardWatch) reset(cur *image.RGBA) {
+	copyRect(&w.ref, cur, w.board)
+	w.still, w.differs = 0, false
+}
+
+// step は 1 つ前のコマ prev と今のコマ cur を見て、どうなったかを返す。
+func (w *boardWatch) step(prev, cur *image.RGBA) watchEvent {
+	w.changed, w.largest = nil, 0
+	lost := func() watchEvent {
+		w.reset(cur)
+		return watchLost
+	}
+	if w.ref == nil || !prev.Bounds().Eq(cur.Bounds()) {
+		return lost()
+	}
+	a, b := prev.SubImage(w.board), cur.SubImage(w.board)
+	moved, ok := ikkyoku.CellDiff(a, b, w.cells, w.board)
+	if !ok {
+		return lost()
+	}
+	diff, ok := ikkyoku.CellDiff(w.ref, b, w.cells, w.board)
+	if !ok {
+		return lost()
+	}
+	if slices.ContainsFunc(moved, func(v float64) bool { return v >= w.cell }) {
+		w.still = 0
+	} else {
+		w.still++
+	}
+	for i, v := range diff {
+		w.largest = max(w.largest, v)
+		if v >= w.cell {
+			w.changed = append(w.changed, i)
+		}
+	}
+	settled := w.still >= w.need
+	if len(w.changed) == 0 {
+		w.differs = false
+		if settled {
+			copyRect(&w.ref, cur, w.board)
+		}
+		return watchQuiet
+	}
+	if settled {
+		copyRect(&w.ref, cur, w.board)
+		w.differs = false
+		return watchSettled
+	}
+	if w.differs {
+		return watchMoving
+	}
+	w.differs = true
+	return watchStart
 }
 
 // detector は盤を探す関数（既定は `recognize.DetectRegion`。テストで差し替える）。

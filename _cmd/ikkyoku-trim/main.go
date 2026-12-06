@@ -7,11 +7,13 @@
 //
 // 2 段で動く。⚠️ **動画を丸ごと展開しない**（どちらの段も ffmpeg が流しながら処理し、メモリは長さに関係なく一定）:
 //
-//  1. 変化を探す（`scan.go`）: ffmpeg に 1 秒 4 コマでデコードさせ、1 つ前のコマと比べて変わった時刻を集める。
+//  1. 変化を探す（`scan.go`）: ffmpeg に 1 秒 4 コマでデコードさせ、対局の盤のマスが落ち着いた盤から変わったまま
+//     落ち着いた時刻を集める（1 つ前のコマとの差では手や影で毎コマ変わる）。
 //     残す区間を JSON に書く（`-segments` で、手で直した JSON から 2 段目だけをやり直せる）
 //  2. 切ってつなぐ（`cut.go`）: 区間を ffmpeg の select に渡し、1 本の動画に書き出す
 //
-// ikkyoku から借りるのは `ikkyoku.FrameDiff`（変化を測る）と `recognize.DetectRegion`（盤の矩形を探す）だけ。
+// ikkyoku から借りるのは `ikkyoku.CellDiff`（マスごとの変化を測る）・`ikkyoku.FrameDiff`（盤が映っているかを確かめるきっかけ）・
+// `recognize.DetectRegion`（盤の矩形を探す）だけ。
 // ⚠️ **ffmpeg は外部のコマンドとして呼ぶ**（cgo で繋がない。PureGo の方針）。
 package main
 
@@ -50,7 +52,8 @@ func run(args []string) error {
 	fs.DurationVar(&o.before, "before", 10*time.Second, "変化の前に残す長さ")
 	fs.DurationVar(&o.after, "after", 10*time.Second, "変化の後に残す長さ")
 	fs.Float64Var(&o.fps, "fps", 4, "変化を探すときに 1 秒あたり何コマ見るか")
-	fs.Float64Var(&o.threshold, "threshold", defaultThreshold, "盤の矩形の中で、明るさが変わった点の割合がこれ以上なら変化")
+	fs.Float64Var(&o.cell, "cell", defaultCell, "マスの内側で明るさが変わった画素の割合がこれ以上なら、そのマスが変わった")
+	fs.DurationVar(&o.settle, "settle", defaultSettle, "盤の上の動きがこれだけ止まったら落ち着いたと見なす（変わったマスがあれば変化）")
 	fs.Float64Var(&o.scene, "scene", defaultScene, "画面全体か対局の盤の中で、明るさが変わった点の割合がこれ以上なら、対局の盤がまだ映っているかを確かめる")
 	fs.DurationVar(&o.switchKeep, "switch", 2*time.Second, "対局の盤が映らなくなった・戻ったときに残す長さ（戻ったあとは -after）")
 	fs.StringVar(&o.region, "region", "", "対局の盤の矩形を動画の画素で x,y,w,h と指定する（既定は最初に見つけた盤）")
@@ -138,7 +141,8 @@ type options struct {
 	out           string
 	before, after time.Duration
 	fps           float64
-	threshold     float64
+	cell          float64
+	settle        time.Duration
 	scene         float64
 	region        string
 	segments      string

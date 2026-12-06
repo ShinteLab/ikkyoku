@@ -11,19 +11,21 @@ import (
 // Plan は 1 段目が見つけたものと、2 段目が切ってつなぐ区間（JSON に書く。手で直して `-segments` で渡し直せる）。
 type Plan struct {
 	Inputs []Input `json:"inputs"`
-	// Before / After は変化の前後に残した秒。FPS は変化を探したコマ数。Threshold / Scene は変化と見なした線。
-	Before    float64 `json:"before"`
-	After     float64 `json:"after"`
-	FPS       float64 `json:"fps"`
-	Threshold float64 `json:"threshold"`
-	Scene     float64 `json:"scene"`
+	// Before / After は変化の前後に残した秒。FPS は変化を探したコマ数。
+	// Cell は「そのマスが変わった」と見なした割合、Settle は落ち着いたと見なした秒、Scene は映っているかを確かめた線。
+	Before float64 `json:"before"`
+	After  float64 `json:"after"`
+	FPS    float64 `json:"fps"`
+	Cell   float64 `json:"cell"`
+	Settle float64 `json:"settle"`
+	Scene  float64 `json:"scene"`
 	// Switch は対局の盤が映らなくなった・戻ったときに短く残した秒。
 	Switch float64 `json:"switch"`
 	// Boards は盤の矩形を決めた・決め直した記録（どこを見て変化を測ったか）。
 	Boards []BoardNote `json:"boards"`
 	// Changes は変化と見なしたコマ。
 	Changes []Change `json:"changes"`
-	// Quiet は変化と見なさなかったコマの、盤の矩形の中の割合の分布（線を詰める材料）。
+	// Quiet は落ち着いた盤と同じと見なしたコマの、マスの割合の最大の分布（`-cell` を詰める材料）。
 	Quiet Histogram `json:"quiet"`
 	// Segments は残す区間（動画ごとの秒）。⚠️ **2 段目はこれだけを見る**。
 	Segments []Segment `json:"segments"`
@@ -49,12 +51,16 @@ type Change struct {
 	// Time はその動画の中の秒、At はつないだ録画の中の秒。
 	Time float64 `json:"time"`
 	At   float64 `json:"at"`
-	// Board は対局の盤の矩形の中の割合、Scene は画面全体の割合（どちらも測っていなければ -1）。
+	// Board は対局の盤の矩形の中の割合、Scene は画面全体の割合（どちらも 1 つ前のコマとの差。測っていなければ -1）。
 	Board float64 `json:"board"`
 	Scene float64 `json:"scene"`
-	// Why は "盤"（対局の盤の中が変わった）・"対局の盤が映らなくなった"・"対局の盤が戻った"。
+	// Cells は盤の変化で、落ち着いた盤と違ったまま落ち着いたマス（画面の左上から行ごとに 0〜80。比べられなかったときは無い）。
+	// Settled は落ち着いた時刻（つないだ録画の中の秒。録画の終わりや盤が映らなくなったところで打ち切ったときはその時刻）。
+	Cells   []int   `json:"cells,omitempty"`
+	Settled float64 `json:"settled,omitempty"`
+	// Why は "盤"（対局の盤のマスが変わったまま落ち着いた。時刻は変わり始めたコマ）・"対局の盤が映らなくなった"・"対局の盤が戻った"。
 	Why string `json:"why"`
-	// Before / After はこの変化の前後に残す秒（盤の変化は -before / -after、映らなくなった・戻ったは短い）。
+	// Before / After はこの変化の前後に残す秒（盤の変化は -before と、落ち着くまで ＋ -after。映らなくなった・戻ったは短い）。
 	Before float64 `json:"before"`
 	After  float64 `json:"after"`
 }
@@ -75,7 +81,7 @@ type Histogram struct {
 }
 
 func newHistogram() Histogram {
-	edges := []float64{0, 0.0001, 0.0002, 0.0005, 0.001, 0.0015, 0.003, 0.01, 0.03, 0.1}
+	edges := []float64{0, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3}
 	return Histogram{Edges: edges, Counts: make([]int, len(edges))}
 }
 
