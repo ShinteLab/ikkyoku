@@ -104,4 +104,4 @@ CLI は無い。**
   組み立てられること**。go:embed はファイルがあれば通るので、中身が壊れていても（gzip でない・
   版が違う）ビルドでは気づけない。**配布ビルドの前に `go test -tags embedmodel -skip Clipboard .`**
 - 認識器の 3 段（見る順と落ち方）のテストは **`recognize/sources_test.go` / `sources_internal_test.go` へ移した**
-  （2026-11-13。ルートの `go test ./...` に入る）。歯止めの中身は `recognize/AGENTS.md`
+  （2026-11-13。ルートの `go test ./...` に入る）。歯止めの中身は `_docs/recognize-sources.md`

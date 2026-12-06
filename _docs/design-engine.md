@@ -60,7 +60,7 @@ Step 1 の同梱エンジン（`usi/`）は Step 2 が入るまでの足場の�
 
 合成すると、**「最善手を唯一の答えとして示さない」という構想の側の話**（名前の「それもまた一局」）と
 逆向きの、1 つの答えを作ることになる。**評価値を先手視点に固定してある**のは、エンジンが違っても
-符号の意味を揃えて**並べて読める**ようにするため（`analyze/AGENTS.md`）。
+符号の意味を揃えて**並べて読める**ようにするため（`_docs/analyze-results.md`）。
 
 残っているのは**食い違うところを目立たせる表示**（`TODO.md` 5）で、それも合成ではなく並べ方の話。
 制約は `_docs/app-engines.md`（候補手）と `_docs/ui/evalgraph.md`（折れ線）。
@@ -69,7 +69,7 @@ Step 1 の同梱エンジン（`usi/`）は Step 2 が入るまでの足場の�
 
 | 参照 | 中身 |
 |---|---|
-| `analyze/AGENTS.md` | **案 B の決定・層の分け方・崩さないこと**（`lowerbound` を捨てる / MultiPV の順序 / 先手視点 / `usinewgame` / `go infinite`）・**接続の寿命**・読み筋の日本語表記・勝率の式 |
+| `analyze/AGENTS.md`（索引） | **案 B の決定・層の分け方**・勝率の式・テスト。崩さないことは話題ごとに `_docs/analyze-*.md` —— `analyze-results`（`lowerbound` を捨てる / MultiPV の順序 / 先手視点 / `usinewgame` / `go infinite`）・`analyze-session`（**接続の寿命**）・`analyze-pv`（読み筋の日本語表記）・`analyze-mate`（詰み探索） |
 | `_docs/app-engines.md` | **エンジンの登録と option**（設定タブ）・`AnalyzeService`（複数同時・イベント） |
 | `usi/AGENTS.md` | **同梱エンジンの口**（同一プロセスの `engine` を `io.Pipe` で繋ぐ）と、**消せる条件** |
 
@@ -109,7 +109,7 @@ StudyService ──> position.Study ──> position.Position.ApplyMove   手を
 - ⚠️ **局面が変わったら `study:changed` を出す**（`app/AGENTS.md`）。別ウィンドウとの
   連動の土台で、**変えたのに出し忘れるとそこだけ更新されない**
 - ⚠️ **解析には「根 + 手順」を渡す**（`position sfen <根> moves ...`）。組み立て直した
-  1 つの SFEN にすると千日手と連続王手が判定できない。詳しくは `analyze/AGENTS.md`
+  1 つの SFEN にすると千日手と連続王手が判定できない。詳しくは `_docs/analyze-pv.md`
 - ⚠️ **合法性の判定は `ikkyoku/legal` だけ。** `position.ApplyMove` は合法性を見ない
   （分けてあるので `position` が engine を知らずに済む）。詳しくは `_docs/position-study.md`
 

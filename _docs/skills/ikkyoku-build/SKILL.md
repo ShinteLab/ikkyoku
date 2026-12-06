@@ -125,7 +125,7 @@ wails3 task local:deploy MODEL_DIR=D:/models/x      # local:deploy にも同じ�
   配布ビルドの前に `go test -tags embedmodel -skip Clipboard .`（`_cmd/ikkyoku` で。
   `embedmodel_test.go`）で**実際に認識器として組み立てられること**を確かめる
 
-詳しくは `recognize/AGENTS.md` の「認識器は 3 段」「焼き込みの中身とビルド手順」。
+詳しくは `_docs/recognize-sources.md`（「認識器は 3 段」「焼き込みの中身とビルド手順」）。
 
 ### 配布モデルを置く（2026-10-04。今は手で置く）
 
