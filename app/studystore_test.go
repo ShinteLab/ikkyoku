@@ -198,6 +198,44 @@ func TestStudyStoreWritesAndRestores(t *testing.T) {
 	}
 }
 
+// ⚠️ **「解析を閉じる」で空にして終えたら、次の起動で前の検討を開かないこと**（2026-12-06）。
+// ⚠️ **控えは消さないこと**（同じ棋譜を開き直せば続きが出る）。
+// ⚠️ **局面を戻して終えたら、また開くこと**（印が残ると、閉じたあとで開いた検討まで戻らない）。
+func TestStudyStoreSkipsRestoreAfterClosedEmpty(t *testing.T) {
+	dir := t.TempDir()
+	s := analyzed(t)
+	store := NewStudyStore(dir, s)
+	store.Start()
+	s.Clear()
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if names, _ := store.list(); len(names) != 1 {
+		t.Fatalf("閉じたら控えが消えました: %v", names)
+	}
+	ok, err := NewStudyStore(dir, empty(t)).Restore()
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if ok {
+		t.Fatal("解析タブを閉じて終えたのに、前の検討を開きました")
+	}
+
+	// 局面を戻して終えたら、次の起動ではまた開く。
+	back := empty(t)
+	store = NewStudyStore(dir, back)
+	if _, ok := store.restoreIndexed(func() string { names, _ := store.list(); return names[0] }, "test", ""); !ok {
+		t.Fatal("控えから開き直せません")
+	}
+	store.Start()
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if ok, err := NewStudyStore(dir, empty(t)).Restore(); err != nil || !ok {
+		t.Fatalf("局面を戻して終えたのに開きません: ok=%v err=%v", ok, err)
+	}
+}
+
 // ⚠️ **変わっていなければ書き直さないこと。** 控えた時刻を含めて比べると
 // **毎回「変わった」ことになり、解析のたびにディスクを叩く。**
 func TestStudyStoreSkipsUnchanged(t *testing.T) {

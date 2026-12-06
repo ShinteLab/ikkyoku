@@ -117,8 +117,43 @@ func (t *StudyStore) Close() error {
 	t.once.Do(func() {
 		close(t.done)
 		<-t.closed
+		t.markClosedEmpty()
 	})
 	return nil
+}
+
+// studyStoreClosedEmpty は「**解析タブが空のまま終わった**」の印のファイル名（2026-12-06）。
+// ⚠️ **`.json` にしないこと**（`list` が控えとして数える）。
+const studyStoreClosedEmpty = "closed-empty"
+
+// markClosedEmpty は終わるときに、解析タブが空なら印を置き、局面があれば印を消す（2026-12-06）。
+//
+// **「解析を閉じる」（`StudyService.Clear`）で空にして終えたら、次の起動で前の検討を開かない**ため。
+// 空にしても控えは消さない（その棋譜を開き直せば続きが出る）ので、印が無いと `Restore` が
+// **一番新しい控え＝閉じたはずの検討**をまた開く。
+// ⚠️ **控えを消して代わりにしないこと**（開き直しで続きが出なくなる）。
+// ⚠️ **置けなくても止めない**（設計原則3。次の起動で前の検討が開くだけ）。
+func (t *StudyStore) markClosedEmpty() {
+	path := filepath.Join(t.dir, studyStoreClosedEmpty)
+	if _, ok := t.svc.sessionRecord(); ok {
+		t.clearClosedEmpty()
+		return
+	}
+	// 控えの置き場がまだ無いなら、戻すものも無い（作らない）。
+	if _, err := os.Stat(t.dir); err != nil {
+		return
+	}
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		log.Warn("解析タブを閉じたことを控えられませんでした", "path", path, "error", err)
+	}
+}
+
+// clearClosedEmpty は「空のまま終わった」の印を消す（無ければ何もしない）。
+func (t *StudyStore) clearClosedEmpty() {
+	path := filepath.Join(t.dir, studyStoreClosedEmpty)
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		log.Warn("解析タブを閉じた印を消せませんでした", "path", path, "error", err)
+	}
 }
 
 func (t *StudyStore) loop() {
@@ -177,6 +212,9 @@ func (t *StudyStore) flush() {
 		return
 	}
 	t.last = body
+	// ⚠️ **書けたら「空のまま終わった」の印を消す**（2026-12-06）。終わるときにも見るが、
+	// 落ちて `Close` が走らなかったときに、閉じたあとで開いた検討まで戻らなくなる。
+	t.clearClosedEmpty()
 	t.remember(rec.GameID, rec.SourceKey, rec.ID)
 	t.prune()
 }
@@ -196,12 +234,19 @@ func (t *StudyStore) write(id string, body []byte) error {
 
 // Restore は**一番新しい控え**を戻す（戻せたなら true）。
 //
+// **解析タブを閉じて終えていたら戻さない**（2026-12-06。`markClosedEmpty` の印）。
+//
 // ⚠️ **棚の棋譜から開く側は `RestoreGame`**（あちらは今の検討と入れ替える）。
 //
 // ⚠️ **1 つしか試さない。** 読めなかったときに古いものへ遡ると、
 // **何日も前の検討が黙って開く**ことになる（何が起きたのか画面から読めない）。
 // ⚠️ **戻せなくても起動は通ること**（設計原則3）。
 func (t *StudyStore) Restore() (bool, error) {
+	// ⚠️ **解析タブを閉じて（空のまま）終えていたら戻さない**（2026-12-06。`markClosedEmpty`）。
+	if _, err := os.Stat(filepath.Join(t.dir, studyStoreClosedEmpty)); err == nil {
+		log.Info("前回は解析タブを閉じて終えたので、前の検討を開きません", "dir", t.dir)
+		return false, nil
+	}
 	names, err := t.list()
 	if err != nil || len(names) == 0 {
 		return false, err

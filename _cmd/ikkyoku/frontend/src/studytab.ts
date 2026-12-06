@@ -781,7 +781,51 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
   // **やめる操作がメニューを閉じる操作に化ける。**
   //
   // ⚠️ **`window.confirm` と同じで、押した場所に出すこと**（`popup.ts`）。
+  // closeStudy は解析タブを空に戻す（「解析を閉じる」。2026-12-06。ユーザーの指定）。
+  //
+  // ⚠️ **控えは消さない**（Go の `StudyService.Clear`）。同じ棋譜を開き直せば続きが出る。
+  // 空のまま終えたら次の起動で前の検討を開かない（`StudyStore.markClosedEmpty`）。
+  // ⚠️ **先に解析と対局を止めてエンジンを手放す**（タブを離れるときの `leave` と同じ後始末。
+  // 局面が無くなった盤でエンジンが読み続けない・指し続けない）。
+  const closeStudy = async () => {
+    if (isFollowing()) {
+      return;
+    }
+    if (sidePane.stepping()) {
+      sidePane.cancelBatch();
+    }
+    await stopPlay();
+    sidePane.release();
+    void AnalyzeService.Release();
+    try {
+      showStudy(await StudyService.Clear());
+      sidePane.setStatus("");
+    } catch (err) {
+      sidePane.setStatus(String(err instanceof Error ? err.message : err));
+    }
+  };
+
+  // askCloseStudy は「解析を閉じる」を押した場所で確かめる（`openPopup`。投了と同じ聞き方）。
+  // ⚠️ **初期フォーカスは「やめる」**（Enter の連打で閉じない）。
+  const askCloseStudy = (x: number, y: number) => {
+    openPopup(x, y, {
+      label: "解析を閉じる",
+      title: "解析を閉じますか？",
+      focus: 1,
+      items: [
+        // ⚠️ **danger（赤）にしない** —— 赤は元に戻せない操作の色で、こちらは開き直せば続きが出る。
+        { label: "閉じる", onPick: () => void closeStudy() },
+        { label: "やめる", onPick: () => {} },
+      ],
+    });
+  };
+
   const openBoardMenu = (x: number, y: number) => {
+    // 「解析を閉じる」は局面があるときだけ（中継を追っているあいだは出さない。止めてから閉じる）。
+    const closeItems =
+      studyLoaded && !isFollowing()
+        ? [{ label: "解析を閉じる", onPick: () => askCloseStudy(x, y) }]
+        : [];
     openPopup(x, y, {
       label: "盤の表示",
       // ⚠️ **1 つにまとめないこと**（2026-09-10）。**帯だけ消して名前は残す**
@@ -819,6 +863,8 @@ export function mountStudyTab(root: HTMLElement, opts: StudyTabOptions): StudyTa
             void SettingsService.SetFlipWinRateBar(winrateFlipped);
           },
         },
+        // 2026-12-06。⚠️ **表示の切り替えの後ろに置く**（上の 3 つはチェックの行で、こちらは操作）。
+        ...closeItems,
       ],
     });
   };
