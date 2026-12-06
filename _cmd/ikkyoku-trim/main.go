@@ -1,6 +1,6 @@
 // ikkyoku-trim は録画した動画を「盤が変わった前後だけ」に詰める（2026-10-11）。使い方と仕組みは README.md。
 //
-// 将棋の対局を録画ソフトで録った動画（何時間にもなる）から、盤が変わった前後（既定は 10 秒ずつ）だけを残してつなぎ、
+// 将棋の対局を録画ソフトで録った動画（何時間にもなる）から、盤が変わった前後（既定は 5 秒ずつ）だけを残してつなぎ、
 // 1 本の短い動画にする。動画を詰めるだけの道具で、ikkyoku アプリとは関わらない。
 //
 //	go run ./_cmd/ikkyoku-trim [フラグ] <動画ファイルかディレクトリ>...
@@ -49,8 +49,8 @@ func run(args []string) error {
 	}
 	var o options
 	fs.StringVar(&o.out, "o", "", "書き出す動画（既定は最初の入力の隣の <名前>-trim.mp4。区間の JSON は同じ名前の .json）")
-	fs.DurationVar(&o.before, "before", 10*time.Second, "変化の前に残す長さ")
-	fs.DurationVar(&o.after, "after", 10*time.Second, "変化の後に残す長さ")
+	fs.DurationVar(&o.before, "before", 5*time.Second, "変化の前に残す長さ")
+	fs.DurationVar(&o.after, "after", 5*time.Second, "変化の後に残す長さ")
 	fs.Float64Var(&o.fps, "fps", 4, "変化を探すときに 1 秒あたり何コマ見るか")
 	fs.Float64Var(&o.cell, "cell", defaultCell, "マスの内側で明るさが変わった画素の割合がこれ以上なら、そのマスが変わった")
 	fs.DurationVar(&o.settle, "settle", defaultSettle, "盤の上の動きがこれだけ止まったら落ち着いたと見なす（変わったマスがあれば変化）")
