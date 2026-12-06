@@ -428,7 +428,7 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
 `follow:update`（`FollowUpdate`）を描くだけ。理由は `_docs/design-follow.md`。
 
 - ⚠️ **段取りを画面に戻さないこと**（判断が Go と画面に分かれていた。観点 4）。⚠️ **画面に状態を持たせない**（描くための写しだけ）
-- ⚠️ **撮る側は `FollowCamera` として差し込む**（`StudyService.Camera`。実体は `ikkyoku/followcam` の `Camera` で、`main.go` がそのまま入れる。2026-11-13。それまでは `_cmd/ikkyoku` の `CaptureService` を包んでいた）。
+- ⚠️ **撮る側は `FollowCamera` として差し込む**（`StudyService.Camera`。実体は `ikkyoku/followcam` の `Camera` で、`_cmd/ikkyoku/wire.go` がそのまま入れる。2026-11-13。それまでは `_cmd/ikkyoku` の `CaptureService` を包んでいた）。
   ⚠️ **`FollowShot.Cells` の nil（測っていない）と空（何も変わっていない）を潰さない**
   （`FrameFits` は測った 1 枚なら空でも呼ぶ）
 - ⚠️ **`StopFollow` は走っている 1 周が終わるまで待ってから返す**（`followStopWait` まで）。画面の見張り（`followguard.ts`）は

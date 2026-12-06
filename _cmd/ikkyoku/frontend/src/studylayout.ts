@@ -2,7 +2,7 @@
 //
 // 評価値グラフの高さ（横のスプリットバーと折り畳み）・盤と解析の列の幅（縦のスプリットバー）・
 // 列の折り畳みとアニメーション・評価値グラフと右の列の別ウィンドウへの切り離し。
-// **先に `_docs/ui/layout.md` を読むこと**（ここの ⚠️ はどれも実際に踏んだもの）。
+// **先に `_docs/ui/layout.md` と、スプリットバーは `layout-splitbar.md`・折り畳みは `layout-collapse.md` を読むこと**（ここの ⚠️ はどれも実際に踏んだもの）。
 //
 // ⚠️ **盤の大きさは式で決まる**（`css/main.css` の `--board-size`）。ここが書き換えるのは
 // CSS 変数（`--eval-graph-h` / `--eval-graph-pad` / `--study-side-min` / `--study-side-max`）と

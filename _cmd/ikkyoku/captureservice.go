@@ -32,7 +32,7 @@ type CaptureService struct {
 	wins *appWindows
 	// beforeQuit は枠のメニューの「終了」から呼ぶ後始末（ウィンドウ位置の保存・
 	// エンジンとの接続の close）。**終了の入口が 2 つある**ので、中身は
-	// メイン画面を閉じる経路と同じものを main.go で 1 本にしてある。
+	// メイン画面を閉じる経路と同じものを wire.go の newQuit で 1 本にしてある。
 	beforeQuit func()
 
 	// mu は 1 つだけ（役割ごとのファイルに分けても、ロックは分けない）。
@@ -51,7 +51,7 @@ type CaptureService struct {
 	// recognizerStatus は直近の読み込み結果。表示のためだけに 3.5MB を
 	// 読み直さなくて済むよう覚えておく。
 	recognizerStatus RecognizerStatus
-	// onRecognizer は認識器を読み直すたびに呼ぶ（画面の ⚠ を合わせるため。main.go が差し込む）。
+	// onRecognizer は認識器を読み直すたびに呼ぶ（画面の ⚠ を合わせるため。wire.go が差し込む）。
 	// ⚠️ **起動時だけでなく、設定タブで指し直したときも呼ぶこと** —— 直ったのに ⚠ が残る。
 	onRecognizer func(RecognizerStatus)
 
@@ -121,7 +121,7 @@ type CaptureService struct {
 	// studyTabActive は解析タブを見ているか（フロントが `SetStudyTabActive` で伝える）。
 	studyTabActive bool
 	// onPaneShowFailed は窓を出せなかったときにドックへ戻すための口
-	// （実体は `SettingsService.Set*Detached(false)`。main.go が差し込む）。
+	// （実体は `SettingsService.Set*Detached(false)`。wire.go が `app.Services.DockPane` を差し込む）。
 	//
 	// ⚠️ **落とさないこと**（設計原則3）。出せないまま設定が「切り離し」で残ると、
 	// **中身がどこにも無いうえ戻す入口も無い**（戻す口はその窓の中にある）。

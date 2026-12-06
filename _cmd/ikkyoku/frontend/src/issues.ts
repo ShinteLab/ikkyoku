@@ -11,7 +11,7 @@
 // ⚠️ **吹き出しは `position: fixed` で body に置く**（`.hint-bubble` / `.popup-menu` と同じ理由。
 // ツールバーの中に置くと、ツールバーの移動ハンドル（`--wails-draggable: drag`）の
 // 上に乗って、押せなくなる・選べなくなる）。
-// ⚠️ **文言は Go 側が持つ**（`_cmd/ikkyoku/issues.go`）。ここで言い換えないこと。
+// ⚠️ **文言は Go 側が持つ**（`app/startupissues.go`）。ここで言い換えないこと。
 import { Events } from "@wailsio/runtime";
 import { IssueService } from "../bindings/github.com/ShinteLab/ikkyoku/app";
 import type { IssueReport } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";

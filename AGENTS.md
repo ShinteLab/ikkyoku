@@ -119,8 +119,8 @@ Claude Code でスキルとして使いたい人は、各自の `.claude/skills/
 | スキル **`ikkyoku-cloud`**（`_docs/skills/`） | **クラウド（Linux コンテナ）で組む・テストする 1 コマンド**（`cloud.sh test` / `check`）と、使用量を抑える約束。⚠️ **`CLAUDE_CODE_REMOTE=true` のときだけ読む**（手元では要らない） | クラウドで動いているとき（**手探りで準備する前に**） |
 | スキル `wails3` | Wails3 全般。⚠️ **alpha2.117 前提なので v3.0.0 と食い違う** | Wails の API で詰まったとき |
 | **各パッケージの `AGENTS.md`** | **そのコードを触るときの制約**（`recognize` / `position` / `analyze` / `app` / `guide` / `piecefont` / `training` / `legal` / `usi` / `followcam` / `_cmd/ikkyoku`）。**テストが何の歯止めか**も、それぞれの「テスト」節 | そのディレクトリを触るとき（自動で読まれる） |
-| `_cmd/ikkyoku/frontend/src/AGENTS.md` | **画面（フロント）の地図と、崩さないこと 12 箇条** | フロントを触るとき（自動で読まれる） |
-| **`_docs/app-*.md` / `cmd-*.md` / `position-*.md`** | **大きすぎたパッケージの制約を話題ごとに分けたもの**（`app` = 棋譜を読む・**棋譜の誤記を直す**・手合割と詰将棋・棚・目線・エンジン・追従・指し継ぎ・控え / `cmd` = `_cmd/ikkyoku` のウィンドウ・枠・撮る / `position` = `Connect`・手の木）。⚠️ **自動では読まれない** —— 各パッケージの `AGENTS.md` の索引で引く | そのパッケージを触るとき（**触る前に開く**） |
+| `_cmd/ikkyoku/frontend/src/AGENTS.md` | **画面（フロント）の地図と、崩さないこと 15 箇条**。ファイルごとの制約は `_docs/ui/files-*.md`（索引から引く） | フロントを触るとき（自動で読まれる） |
+| **`_docs/app-*.md` / `cmd-*.md` / `position-*.md` / `analyze-*.md` / `recognize-*.md`** | **大きすぎたパッケージの制約を話題ごとに分けたもの**（`app` = 棋譜を読む・**棋譜の誤記を直す**・手合割と詰将棋・棚・目線・エンジン・追従・指し継ぎ・控え / `cmd` = `_cmd/ikkyoku` のウィンドウ・枠・撮る / `position` = `Connect`・手の木 / `analyze` = 結果の読み方・詰み探索・接続の寿命・読み筋 / `recognize` = 学習データ・認識器の 3 段・分かっていること・`Signature`）。⚠️ **自動では読まれない** —— 各パッケージの `AGENTS.md` の索引で引く | そのパッケージを触るとき（**触る前に開く**） |
 | `_docs/ui/*.md` | **画面の作りの全部**（寸法・訂正・手順と分岐・解析の面・評価値グラフ・切り離し・タブ） | 上の表が指したとき |
 | **`_docs/design-*.md`** | **Phase ごとの「なぜそう決めたか」**（`capture` = Phase 0〜2 / `position` = 3/5 / `engine` = 4/5 / `follow` = 6） | 下の「崩さないこと」を覆すとき |
 | **`_docs/spec-*.md`** | **まだ入っていない機能の仕様**（今は無い）。入れたら `design-*` / `app-*` / `ui/*` へ分けて消す | その機能を作るとき・関わる所を触るとき |
@@ -132,6 +132,8 @@ Claude Code でスキルとして使いたい人は、各自の `.claude/skills/
 **例外は `app` / `_cmd/ikkyoku` / `position` の 3 つ**（2026-09-28）—— どれもパッケージを割れないまま
 1 枚が 500〜1,600 行になったので、**そのパッケージの `AGENTS.md` を索引にし、そこから引く形**で
 `_docs/<接頭辞>-*.md` に分けた（`app-` / `cmd-` / `position-`）。**索引には、どこを触っても効く制約だけを残す。**
+2026-12-06 に、1 枚が 30KB を超えた 3 つも同じ形にした —— `analyze`・`recognize`（`analyze-` / `recognize-`）と、
+画面（`_cmd/ikkyoku/frontend/src/AGENTS.md`。ファイルごとの制約を `_docs/ui/files-*.md`）。
 
 
 ## 崩さないこと（Phase ごとの決定）
@@ -262,8 +264,7 @@ Claude Code でスキルとして使いたい人は、各自の `.claude/skills/
 | `capture.go` / `region.go` / `save.go` / `hotkey.go` | キャプチャの中核・`ParseRegion`・PNG 保存・`ParseHotkey` |
 | `diff.go` | **撮った 2 枚がどれくらい違うか**（`FrameDiff`。追従のふるい）と、**マスごとにどれくらい違うか**（`CellDiff`。追従の速い経路。露出の揺れを打ち消す）。**測るだけ**で、しきい値は呼ぶ側（`_cmd/ikkyoku` の `gate`）。⚠️ **盤の矩形を渡すこと**（画面全体だと秒読みで毎周「変化あり」になる） |
 | `piecesim.go` | **2 つのマスに写った駒の見た目の近さ**（`PieceSimilarity`。明るさの正規化相互相関。成・不成の証拠。2026-10-07）。**測るだけ**で、しきい値と将棋の知識は `app`。⚠️ **測れないとき（一様なマス・はみ出し）は false**（「似ていない」にしない） |
-| `config/` | **設定はすべてここ**（`config/config.go`。2026-11-13 にルートパッケージから移した。標準ライブラリとルートの `Region` のみ。⚠️ **ルートパッケージからは参照しない**・⚠️ **JSON のキーは変えない**）。⚠️ **各項目の約束はフィールドのコメント**。共通の型は 3 つ —— **bool はゼロ値が既定になる向きで持つ**（`Hide...`）・**既定の解決は関数 1 か所**（`ThinkSeconds` / `KifuDB` / `PonanzaConstantOr` など）・**知らない値は読める値に丸めて安全側に倒す**（`NormalizeEvalAxis` / `NormalizeGyoku` / `PieceInk`）。⚠️ **棚の既定は `ikkyoku/kicho.db`**（kicho アプリと同じ SQLite を 2 プロセスから開かない） |
-| `dialog.go` | ファイル選択ダイアログ（`app` へ `FilePicker` として差し込む。Wails の口なのでここ） |
+| `config/` | **設定はすべてここ**（`config/config.go` が型と読み書き。エンジンは `engines.go`・駒の字と色は `piece.go`・選択肢と秒数は `values.go`・置き場所は `paths.go`。2026-12-06 に分けた。2026-11-13 にルートパッケージから移した。標準ライブラリとルートの `Region` のみ。⚠️ **ルートパッケージからは参照しない**・⚠️ **JSON のキーは変えない**）。⚠️ **各項目の約束はフィールドのコメント**。共通の型は 3 つ —— **bool はゼロ値が既定になる向きで持つ**（`Hide...`）・**既定の解決は関数 1 か所**（`ThinkSeconds` / `KifuDB` / `PonanzaConstantOr` など）・**知らない値は読める値に丸めて安全側に倒す**（`NormalizeEvalAxis` / `NormalizeGyoku` / `PieceInk`）。⚠️ **棚の既定は `ikkyoku/kicho.db`**（kicho アプリと同じ SQLite を 2 プロセスから開かない） |
 | `log/` | **ログ**（`log.Info` など。ikkyoku のコードはここで出す）。出口は一時ディレクトリの `ikkyoku`（`%TEMP%\ikkyoku`）の `ikkyoku_<日付>.log`（2 日前より前は `.log.gz` にし、90 日で消す。dev のときはターミナルにも）。全体の既定のレベルは dev で INFO・配る exe で NOTICE（INFO は開発中の参考、NOTICE は常に残すもの）で、設定「ログの細かさ」で変えられる。中継の追従は `log.Follow` で `ikkyoku-follow_<日付>.log` へ、エンジンとの USI は `log.USI` で `ikkyoku-usi_<日付>.log` へ分ける・レベルはパッケージごと。⚠️ **Logger を引数で配らない**（`log/AGENTS.md`） |
 | `recognize/` | 画像 → 盤面（`suteme` を呼ぶだけ）・盤の矩形を探す `DetectRegion`・マスごとの読みの確かさ `CellConfidence`・**認識器の 3 段から 1 組を選んで読む `LoadSources`** |
 | `position/` | **「とある局面」**（訂正の操作・手番・駒台・SFEN・`Rotate180`・手の木 `Study`・棋譜の取り込み・新規対局・`Connect`）。画像を知らない |
@@ -300,7 +301,7 @@ go test ./...
 
 画面キャプチャそのもの（`Capture`）はテストしない（実行環境の画面に依存するため）。
 ルートパッケージのテストは環境に依存しない部分だけ（`region_test.go` / `save_test.go` /
-`hotkey_test.go`）。設定のテストは `config/config_test.go`。⚠️ **`config/config_test.go` が一番の歯止め** ——
+`hotkey_test.go`）。設定のテストは `config/*_test.go`（2026-12-06 に `config_test.go` を同じ分け方で分けた）。⚠️ **`config/` のテストが一番の歯止め** ——
 設定の読み違いは**画面に何も出ないまま**振る舞いが変わる（外部エンジンが黙って同梱に戻る・
 「無制限（0）」が次の起動で既定に戻る・エンジンの ID を使い回して評価値が別のエンジンの
 ものとして読まれる・TTC の書体番号が落ちて別の書体で焼く）。何を見ているかは各テストのコメント。

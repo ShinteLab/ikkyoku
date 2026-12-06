@@ -16,11 +16,11 @@
 | 触るファイル | 先に読む |
 |---|---|
 | `mainscreen.ts`（タブの切り替え・各タブを繋ぐところ） | `_docs/ui/screens.md` |
-| `edittab.ts`（訂正タブ・撮った結果の表示） | `_docs/ui/editor.md` + `_docs/ui/screens.md`（撮ることと認識することを分ける） |
-| `studytab.ts` と `studytabmarkup.ts` / `studyhands.ts` / `studytoprow.ts` / `studykeys.ts` / `studyplay.ts`（解析タブの盤・盤の周り） | **`_docs/ui/layout.md`** + `_docs/ui/screens.md` |
-| `studylayout.ts`（寸法・スプリットバー・折り畳み・切り離し） | **`_docs/ui/layout.md`** + `_docs/ui/detach.md` |
+| `edittab.ts` と `edittab*.ts`（訂正タブ・撮った結果の表示） | `_docs/ui/editor.md` + `_docs/ui/screens.md`（撮ることと認識することを分ける） |
+| `studytab.ts` と `studytabmarkup.ts` / `studyhands.ts` / `studytoprow.ts` / `studykeys.ts` / `studyplay.ts`（解析タブの盤・盤の周り） | **`_docs/ui/layout.md`** + `_docs/ui/layout-toprow.md`（勝率バー・隠せる・投了）+ `_docs/ui/flip.md`（表示視点）+ `_docs/ui/screens.md` |
+| `studylayout.ts`（寸法・スプリットバー・折り畳み・切り離し） | **`_docs/ui/layout.md`** + `_docs/ui/layout-splitbar.md` + `_docs/ui/layout-collapse.md` + `_docs/ui/detach.md` |
 | `public/css/*.css`（2026-12-06 に `style.css` を画面ごとに分けた。**読み込む順番＝重ね順は `index.html`**。トークンは `base.css`） | **`_docs/ui/layout.md`**（`--board-size` の式は `main.css`。行を増やしたら引き算も直す） |
-| `editor.ts` | **`_docs/ui/editor.md`** + `_docs/ui/layout.md`（グリッドの測り方） |
+| `editor.ts` と `editor*.ts` | **`_docs/ui/editor.md`** + `_docs/ui/layout.md`（グリッドの測り方） |
 | `study.ts` / `movelist.ts` | **`_docs/ui/moves.md`** |
 | `sidepane.ts` と `sidepane*.ts` | **`_docs/ui/study-pane.md`** + `_docs/ui/layout.md` |
 | `evalgraph.ts` / `evalgraphpane.ts` | **`_docs/ui/evalgraph.md`** |
@@ -77,38 +77,63 @@
 
 ## ファイル
 
+⚠️ **各ファイルの制約は、見出しが指す `_docs/ui/files-*.md` のその行**（2026-12-06 にここから移した）。
+**触る前に開くこと**（上の「先に読む」とは別。あちらは画面の作り、こちらはそのファイルの約束）。
+
 | ファイル | 役割 |
 |---|---|
 | `main.ts` | エントリ。**素の `import "@wailsio/runtime"`** と `?window=` による画面分岐 |
-| `frame.ts` | 枠（ツールバー + ガイド枠 + **下の帯**）。帯は中継の追従の**状態の 1 行**（2026-10-10。`follow:state` の `status`。⚠️ **1 行で切る**・⚠️ **札には「追跡中・n手目待ち」しか出さない**）と**知らせ**（2026-10-07。`follow:notice`）を映すだけ。**人に選んでもらう候補のボタン**も知らせに並ぶ（2026-10-09。打った駒が決まらないとき。押したら `follow:choose` を投げるだけで、足すのは Go の中継セッション。メイン画面が `ChooseFollow` へ渡す）。⚠️ **伸ばすのは Go が先・縮めるのは描き消してから**（逆だと帯が撮る範囲に入る。`_docs/cmd-frame.md` の「枠の下の帯」） |
-| `mainscreen.ts` | メイン画面（5 タブ: 左に 入力 / 訂正 / 解析、右端に 棋譜 / 設定。2026-12-06。理由は `_docs/ui/screens.md` の「タブの分け方」）。**タブの切り替え（`selectTab`）・タイトルバー（枠のトグル・⚠・窓の操作）・各タブを組んで繋ぐところ**だけを持つ。**各タブの中身は別のファイル**（2026-11-13 に割った。`inputtab.ts` / `edittab.ts` / `studytab.ts` / `settingstab.ts`。棋譜タブは前から `library.ts`）。⚠️ **訂正タブ → 解析タブの受け渡し（`adoptToStudy`）はここの 1 か所**（両方のタブに触るため）。設定が効く先へ配るのは `applySettings` の 1 か所。⚠️ **組む順番を変えない**（入力タブ → 訂正タブ（`#status` を借りる）→ 解析タブ → 棋譜タブ → 設定タブ。イベントを聞く順番と起動時の呼び出しの順番がこれで決まっている） |
-| `inputtab.ts` | **入力タブ**（2026-11-13 に `mainscreen.ts` から切り出した。`mountInputTab`）。中身の HTML もここ。**大きなタイル 5 枚**（2026-12-06。画面から撮る（枠を出すだけ）・画像ファイル・**棋譜を読み込む**（**ダイアログ**で貼り付け（`Clipboard.Text`）・ファイル・手入力。どれも URL・KIF・CSA を受けてカードになる。ドロップはタイルへ）・新規対局（**ダイアログ**で手合割・手番・「訂正タブで調整」）・詰将棋）と、**タイルの下の棋譜のカード**（カードの `fetchcards.ts` を組むのもここ）。⚠️ **受け渡しは `InputTabOptions` / `InputTabHandle` だけ**。⚠️ **訂正タブにも解析タブにも直には触れない** —— 局面を出す（`openStudy`）・訂正タブを置き換える（`editHandicap` / `editEmpty`。撮った画像に紐づくものを片付ける `clearShotContext` は `mainscreen.ts`）のは呼び出し側。⚠️ **撮った結果の 1 行（`#status`）は撮る経路と共用**（`captureStatus` で渡す）。⚠️ **`mainscreen.ts` の innerHTML の直後で組むこと**（撮る経路が `#status` を使う） |
-| `trainsend.ts` | **訂正データの送信**（訂正タブの「訂正データを送信」の行。2026-11-13 に `mainscreen.ts` から切り出した。`mountTrainSend`）。⚠️ **送るもの（訂正タブの局面・撮った PNG・盤面矩形）の持ち主は `mainscreen.ts`** で、ここは `current()` で読むだけ（写しを持たない）。⚠️ **自動では送らない**。盤面矩形の型 `ShotRegion` もここ（学習サンプルの切り出しと訂正タブの参照画像の切り取りの両方に使う 1 つの値） |
-| `followcontrol.ts` | **中継を追う（メイン画面の側）**（2026-11-13 に `mainscreen.ts` から切り出した。`mountFollowControl`）。解析タブの「中継を追う」ボタン・視点の上の札・枠の下の帯（状態の行と知らせ。枠が出ていなければ手順の下）を描き、`follow:toggle` / `follow:choose` を Go へ渡す。⚠️ **押して描くだけ** —— 1 周の段取りと状態は Go の中継セッション。`follow:update` を受けて札と帯へ流す（2026-10-11。**段取りを戻さない**）。⚠️ **`follow:update` の型（`FollowUpdate`）は手書き**（Go 側を変えたら直す）。⚠️ **札（text）は「追跡中・n手目待ち」だけ**（周ごとの様子は帯の状態の行）。次に来る手数（`followWaiting`）の持ち主はここで、`showStudy` が `setWaiting` で入れる |
-| `studylayout.ts` | **解析タブの寸法と切り離し**（2026-11-13 に `mainscreen.ts` から切り出した。`mountStudyLayout`）。評価値グラフの高さ（横のスプリットバー・折り畳み）・盤と解析の列の幅（縦のスプリットバー・`settleStudySide` / `lockSide`）・列の折り畳みとアニメーション・評価値グラフと右の列の別ウィンドウへの切り離し。⚠️ **書き換えるのは CSS 変数と `#panel-study` の class だけ**（盤の大きさは `css/main.css` の式から付いてくる。`is-toprow-empty` だけは `mainscreen.ts` の `applyStudyTopRow`）。⚠️ **受け渡しは `StudyLayoutOptions` / `StudyLayoutHandle` だけ** —— 盤・側の列・グラフには測り直しと出す面しか頼まない。⚠️ **右の列・縦のバー・評価値グラフの行を出し入れする式はここ 1 か所**（`showPanes` / `applyPanes` / `applyGraphDetached`）。⚠️ **順番の ⚠️ は `_docs/ui/layout.md`**（遊びを消してから固定する・アニメーション中は測らない、など） |
-| `edittab.ts` | **訂正タブ**（2026-11-13 に `mainscreen.ts` から切り出した。`mountEditTab`）。中身の HTML もここ。**撮った結果を描く**（`capture:shot` / `capture:done` / `capture:failed`。盤・SFEN・警告・撮った画像の参照・「認識詳細情報」（認識の記録。**盤の下**の折りたたみ）・訂正データの送信の行（`trainsend.ts`）を組む）。盤の操作そのものは `editor.ts`。⚠️ **受け渡しは `EditTabOptions` / `EditTabHandle` だけ**。⚠️ **訂正タブ → 解析タブの口（`adoptToStudy`）は持たない**（押されたことを `onConfirm` で知らせるだけ）。⚠️ **撮った結果の 1 行（`#status`）は入力タブのものを借りる**（`captureStatus`）。⚠️ **撮った画像に紐づくものの片付けは `clearShotContext` の 1 か所**（手合割・詰将棋で置き換えるときも `loadHandicap` / `loadEmpty` が呼ぶ）。⚠️ **`<shogi-board>` の読み込みと駒の字の登録（`registerBoardFont`）もここ**（両方の盤に効く。失敗したら訂正タブの盤の場所に出す） |
-| `studytab.ts` | **解析タブ**（2026-11-13 に `mainscreen.ts` から切り出した。`mountStudyTab`）。中身の HTML もここ。**盤の側**を持つ —— 盤・駒台・SFEN・**勝率バー**と**対局者名**（⚠️ **解析タブの黒地の右クリックで別々に隠せる**。`isStudyBackdrop` / `openBoardMenu` / `applyStudyTopRow`。⚠️ **出す条件は `applyStudyTopRow` の 1 か所**。`_docs/ui/layout.md` の「隠せる」）・視点（`applyViewpoint`）・十字キー・**連続解析の幕**・**中継を追う**の配線（中身は `followcontrol.ts`）・切り離した窓からの知らせ（`study:hint` / `study:scores` / `study:busy`）・**「エンジンと対局」の入口・札・モーダル**（2026-12-03。`syncPlay`。⚠️ **始める前の表示視点を覚えて、終わったら戻す**）・**「投了」**（2026-10-09。`studyResignBtns`。⚠️ **駒台の外側の縁、手番のマークの横**（駒台の中は駒を取ろうとして、盤の真ん中寄りは視点のボタンと間違えて押す）・⚠️ **押せるのは手番の側だけ**・押したら確認・中継を追っているあいだは押させない。`_docs/ui/layout.md` の「投了のボタン」）。⚠️ **候補手も手順も持たない**（2026-09-08 に `sidepane.ts` へ。**連続解析の順番を決めているのもあちら**）。⚠️ **局面があるかを他の要素の `hidden` から読まないこと**（`studyLoaded` の 1 つで持つ。切り離すと別の理由で `hidden` になる）。側の列（`sidepane.ts`）・評価値グラフ（`evalgraphpane.ts`）・中継を追う（`followcontrol.ts`）・寸法と切り離し（`studylayout.ts`）を組むのもここ。⚠️ **受け渡しは `StudyTabOptions` / `StudyTabHandle` だけ**。⚠️ **訂正タブ → 解析タブの口（`adoptToStudy`）は持たない**（両方のタブに触るので `mainscreen.ts`）。設定のうち解析タブに効くものは `applySettings`（`mainscreen.ts` の `applySettings` から呼ぶ）|
-| `studytabmarkup.ts` / `studyhands.ts` / `studytoprow.ts` / `studykeys.ts` / `studyplay.ts` | **`studytab.ts` から分けたもの**（2026-12-06。上の行の中身のうち、それぞれ markup・駒台と手番の印と投了・盤の上の 1 行（勝率バー・対局者名）と黒地の右クリック（「解析を閉じる」を含む）・十字キー・エンジンと対局の入口と札とモーダル）。⚠️ **`showStudy` と局面の有無などの状態は `studytab.ts` に残す**（各モジュールは getter と callback で受け取る）。⚠️ **組む順番は元の位置のまま**（リスナーを登録する順番を変えない） |
-| `settingstab.ts` | **設定タブ**（2026-11-13 に `mainscreen.ts` から切り出した。`mountSettingsTab`）。中身の HTML もここ。⚠️ **受け渡しは `SettingsTabOptions` / `SettingsTabHandle` だけ**（`sidepane.ts` と同じ型）。⚠️ **盤にも手順にも触れない** —— 設定が効く先（盤の周り・側の列・評価値グラフ・訂正データの送信）へは `onSettings` で配り、配る中身は `mainscreen.ts` の `applySettings`。⚠️ **認識器の「今どこから読んでいるか」は訂正タブの `showRecognizer` から`showSutemeState` で戻ってくる**（更新の経路を 1 本にする）。駒の字を当てる `applyPieceFont` / `applyPieceStyle` もここ |
-| `settingsmarkup.ts` / `settingsfont.ts` / `settingsengines.ts` | **`settingstab.ts` から分けたもの**（2026-12-06。markup・駒の字（`applyPieceFont` / `applyPieceStyle` はここ）・解析エンジンの一覧）。設定の配り先は今までどおり `settingstab.ts` の `showSettings` 1 本（そこから `enginesUI.show` を呼ぶ） |
-| `editor.ts` | **訂正タブ**の中身（盤に重ねる 9x9 のグリッド・駒箱・手番・手数）。⚠️ **訂正モードのトグルは無い**（タブそのものがモード）。視点は `setFlip`（⚠️ **見た目の位置 → 局面のマス**の読み替えだけ。局面には効かない） |
-| `followguard.ts` | **中継を追っているあいだ、追従を壊す操作を聞いてから通す**（2026-10-05）。根が入れ替わる操作（この局面を解析する・棋譜を読む・新規対局・棚やカードから解析）・本線にする は**OS の確認ダイアログで聞き、はいなら追跡を止めて通す**。本譜の手を消すは**聞くが止めない**（`movelist.ts` の確認に一言添える。消したところから 4 手以内なら追従が繋ぎ直す）。⚠️ **解析タブの盤で駒を動かすのは追っているあいだ許さない**（2026-10-07。`study.ts`。以前は先端で指すなら聞いて通していたが、掴んだ駒が 1 周ごとに落ち、指した瞬間に追従がたいてい違う手を足した。**聞いて通す作りに戻さない**）。入り切りは `onFollowingChange` で知らせる。⚠️ **ロックしない**・⚠️ **止めてから操作を通す**（逆だと走っている 1 周が入れ替えた局面へ手を足す）・⚠️ **状態の持ち主は Go の中継セッション**（2026-10-11。ここは `follow:update` を映すだけ。切り離した窓でも効く）・⚠️ **止めるときは `StudyService.StopFollow` を待ってから操作を通す**（走っている 1 周の終わりを待って返る）・⚠️ **タブを離れただけでは止めない**（訂正タブで学習データを作りながら追う使い方がある）・⚠️ **OS のダイアログのボタンの Label は "Yes" / "No" のまま**（Windows は MessageBox なので付けた文字は出ず、結果を Label と突き合わせる。日本語にすると「はい」を押しても何も起きない。2026-10-07 に実機で踏んだ） |
-| `movelist.ts` | **手順（棋譜）のツリービュー**（2026-09-08 に `study.ts` から切り出した）。左クリックで戻る／右クリックでメニュー（本線にする・分岐にする・以降の手を削除）。**終局の行**（「91 投了」「13 千日手」。2026-10-09。押せない行で、右クリックは「棋譜に登録」「投了を取り消す」。⚠️ **棋譜タブへ登録する口はここだけ**。`_docs/ui/moves.md` の「終局の行」）。⚠️ **盤とは別のモジュールにしてある** —— 解析の列を別ウィンドウへ出すには、**盤の無い窓でも手順が出せる**必要があるため。⚠️ **畳み方だけ画面が持つ**（Go には持たせない。根が変われば捨てる） |
-| `study.ts` | **解析タブの盤の操作**（手を進める UI）。駒をクリック → **動かせない位置が暗くなる** → 動かせる位置をクリックで指す。⚠️ **手順のツリービューは持たない**（2026-09-08 に `movelist.ts` へ）。⚠️ **中継を追っているあいだは駒を動かせない**（2026-10-07。`followingReason`。`followguard.ts`）。**直前の手を盤に出すのもここ**（2026-10-07。居た場所は薄く塗り、動いた場所は枠。`.is-last-from` / `.is-last-to`。⚠️ **座標は Go の `StudyState.lastMove`**）。⚠️ **解析の候補手の重ね表示もここ**（`showHint`。矢印／打ちは薄い駒。⚠️ **USI を解釈せず、今の局面の合法手から引き当てる**）。⚠️ **訂正タブのグリッドを流用していない**（別の盤・別の意味）。視点は `setFlip`（`editor.ts` と同じ読み替え。⚠️ **切り替えたら掴んでいる駒を捨てる**）。⚠️ **盤と駒台の右クリックは「掴んだ駒を離す」のまま**（メニューは出さない。あれは**黒地**の右クリックで、持ち主は `mainscreen.ts`） |
-| `library.ts` | **棋譜タブ（棚）**。一覧・検索・詳細・削除と**「解析する」**、**棋戦名を直す・備考を残す**（2026-10-02。詳細モーダル。⚠️ **表示は `eventEdited || event` をここで選ぶ** —— Go 側は `event` を取得した値のまま返す）。⚠️ **一覧も検索も Go 側（`KifuService`）が持つ**（3 文字未満の案内も `MinSearchLength` を写すだけ）。⚠️ **「棋譜 URL をコピー」は置かない**（渡す先が自分自身）。⚠️ **タブを開くたびに読み直す**（kicho アプリから足した棋譜が見えるように） |
-| `fetchcards.ts` | **中継から取得**（入力タブ）。取得結果をカードに積む。**カードはタイル**（2026-12-06。主な情報だけを出し、押すと詳細のダイアログで操作する。⚠️ **タイルに操作のボタンを置かない**・⚠️ **詳細は開いているカードの鍵だけを持ち、`render` のたびに引き直す**）。**貼り付けた棋譜もカードにする**（2026-11-18。入口は `addText`（URL か本文かは Go の `IsKifuRef`）と `addPasted`（ファイル）。⚠️ **URL の欄は無い**。⚠️ **「更新」を出さない・仮の一覧に載せない**。鍵は Go の `PreviewPaste`）。⚠️ **同じ棋譜を取り直したらカードを増やさない**（key = 取得元:棋譜 ID。位置を保って中身だけ差し替える）。⚠️ **「棋譜に保存」したらカードを削除する**（2026-11-18。仮の一覧からも外す。返事は群の状態の行）。⚠️ **解析タブが取り直して本譜が変わったら同じ棋譜のカードも取り直す**（2026-11-18。`kifu:reloaded`。⚠️ **型は手書き**）。⚠️ **「削除」で消えるのは画面のカードと仮の一覧だけで、棚の棋譜は消えない**（2026-11-18 に「閉じる」から改めた。確認は「削除する」だけ）。⚠️ **起動時に仮の一覧（`watches`）から復元し、描いたあと裏で 1 枚ずつ取り直す**（2026-11-18。⚠️ **待たせない**・その間に人が触ったカードは飛ばす）。**復元しただけのカードは本文が無いので「棋譜に保存」は押せない**（`isRestored`）。⚠️ **「解析する」だけは押せる** —— 復元したカードは先に `Refresh` してから送る（2026-09-09。ラベルは「解析する」のまま。2026-11-18） |
-| `sidepane.ts` | **盤の右の列（解析の面）**（2026-09-08 に `mainscreen.ts` から切り出した）。警告・解析の行・エンジンのカード・候補手・選択・境目のバー・手順の見出し・手順リスト・連続解析・**エンジンと対局の繰り返し**（2026-12-03。`playTick`。`_docs/ui/study-pane.md` の「エンジンと対局」）・**自動で指し継ぐ**（2026-09-14。候補手の右クリック →「手順を指す」。⚠️ **連続解析と同じ骨格を共有**していて、**同時には走らない**（`runActive`）。⚠️ **専用のボタンは無い** ——「どのエンジンに」「どの手から」は右クリックした行が既に答えている）。⚠️ **盤は持たない** —— 盤に効くもの（矢印・勝率バー・幕）は `onHint` / `onScores` / `onBusy` で呼び出し側へ渡す。⚠️ **`setActive(false)` の面は自動解析をしないこと**（切り離すとドック側が隠れたまま生きているので、両方が起こし合う）。⚠️ **中は 2 つの面**（**候補手** / **手順**。2026-09-12）で、**どちらを出すかは `setParts`** —— 別々に切り離せる。⚠️ **連続解析を持っているのは候補手の面だけ**（`setActive`）で、**持ち主でない窓のボタンは `study:batch` / `study:cancel` で頼む**（2 か所が回すと互いの解析を打ち切り合う） |
-| `sidepanemarkup.ts` / `sidepanecomment.ts` / `sidepaneengines.ts` / `sidepanerun.ts` / `sidepaneplay.ts` / `sidepanekifufollow.ts` / `sidepanemate.ts` | **`sidepane.ts` から分けたもの**（2026-12-06。markup・コメント欄・エンジンのカードと候補手と境目のバー・連続解析と途中の手の解析と自動で指し継ぐ（`runActive`。⚠️ **3 つは状態と出口 `stopRun` を共有するので 1 ファイルのまま**）・エンジンと対局の繰り返し（`playTick`）・棋譜の自動更新・詰み探索）。⚠️ **解析の本体（世代と走っているか）は `sidepane.ts` に残す** —— どのモジュールもそれを getter で読む |
-| `studyscreen.ts` | **切り離した候補手／手順の窓**（2026-09-08。`?window=study` と `?window=moves`）。⚠️ **1 ファイルで 2 つの窓をまかなう**（器の作法が同じなので写して分けない。2026-09-12）。持つのは**窓としての体裁**（幕・「ドックに戻す」）と**イベントの配線**だけ。⚠️ **盤に効くものは `Events.Emit` で全部の窓へ送る**（`study:hint` / `study:scores` / `study:busy`）。⚠️ **手順の窓は何も送らない**（連続解析も候補手も持っていない）——**幕は受け取る側** |
-| `analyzeevents.ts` | **解析のイベントのペイロードの型**（2026-09-08 に `mainscreen.ts` から切り出した）。⚠️ **bindings から取れない**（メソッドの戻り値ではないため）。**Go 側を変えたらここも直すこと** |
-| `evalgraphpane.ts` | **評価値グラフのペイン一式**（2026-09-08）。`evalgraph.ts` に**Go から点を取り直す**ぶんを足したもの。⚠️ **ドックしたペインと切り離した窓の両方が使う**（片方だけ直すと、置き場所を変えただけで挙動が変わる）。⚠️ **見えていない側は取り直さない**（`setActive`） |
-| `graphscreen.ts` | **切り離した評価値グラフの窓**（2026-09-08。`?window=evalgraph`）。持つのは**窓としての体裁**（見出しの行・「ドックに戻す」）と**イベントの配線**だけ。⚠️ **局面を持たない** —— 押したら `StudyService.GoTo` を呼ぶだけで、盤も手順も `study:changed` でメイン画面が自分で追随する |
-| `evalgraph.ts` | **評価値グラフを描く**（SVG を手で組む。ライブラリは足さない）。⚠️ **点をここに溜めない**（持ち主は Go 側の `StudyService`）。押すとその局面へ戻る。⚠️ **箱の高さは持たない**（折り畳みとスプリットバーは `mainscreen.ts` が `--eval-graph-h` を書き換えるだけ。ここは `clientHeight` を測って描く側）。⚠️ **縦軸は 3 通り**（2026-09-13。`Axis`。評価値 / **圧縮**（±500 までで上下半分、±30000 まで畳む）/ 勝率。**互いの代わりではないので 1 つに寄せないこと**）で、**位置は -1〜+1 に正規化して渡す** —— 描く側は軸の中身を知らない。⚠️ **勝率をここで計算しないこと**（式もポナンザ定数も `analyze.WinRate`。点の `winRate` はその写し） |
-| `hint.ts` | **設定の説明をホバーで出す**（2026-09-12）。⚠️ **文章を消したのではない** —— マークアップは項目の隣に置いたまま（`.setting-note.is-hint`）、**面積だけ潰して**読み上げに残し、ホバーのときだけ吹き出しに写す。⚠️ **`display: none` にしないこと**（`aria-describedby` で結んでいる）。⚠️ **吹き出しは `position: fixed` で body に置く** —— 設定タブは `overflow: auto` なので、項目の中に絶対配置すると**下のほうの項目で切り落とされる**。⚠️ **「?」の印を消さないこと**（出ると分からなければ誰も触らない）。⚠️ **状態を出す行に `is-hint` を付けないこと**（`#kifudb-note` / `#suteme-source-note` / `.status`。あれは説明ではなく**今どうなっているか**） |
-| `popup.ts` | **押した場所に出すメニュー**（成る/成らず・手順を消す・手順を追加・**折れ線の色**・**解析タブの黒地の右クリックのメニュー**）。⚠️ **形は OS のコンテキストメニューに揃える**（2026-10-02。項目は縦・押した場所が左上の角・はみ出すなら反対側へ・ホバーでフォーカスを移す・上下キー。**横に並べたボタンに戻さないこと**。⚠️ **例外は成る/成らずだけ**（2026-11-25。`row` / `piece` で指したあとの駒の字を横に並べる。文字の項目には使わない。盤で逆さに見える側の駒なら `pieceUpsideDown` で駒の字だけ逆さにする（⚠️ メニューは回さない）。2026-12-06））。⚠️ **モーダルの `<dialog>` の中で聞くときは `container` にその dialog を渡す**（2026-12-06。body に置くとモーダルの下に隠れる。渡すと Esc でメニューだけ閉じる）。⚠️ **`window.confirm` を使わないための共通の入れ物**で、位置決め・Esc・外側クリック・初期フォーカスが 1 か所に閉じている。**次に増やすときもここを使うこと**。⚠️ **入り切りする行は `checked`**（印の場所は入っていなくても空ける） |
-| `asktext.ts` | **押した場所で 1 行の文字を聞く**（2026-11-19。指摘の理由。`askText(x, y, { label, placeholder?, value? })` → 文字か null）。出し方は `popup.ts` に揃える。⚠️ **`<dialog>` の `showModal` で出す**（棋譜タブの詳細はモーダルなので、body に置いた箱はその下に隠れる）・⚠️ **`window.prompt` を使わない** |
-| `kifumarks.ts` | **棋譜の印**（2026-11-19。`⚠ N手目`・`指摘 N`・`訂正版`・`親が更新`・`親は削除済み`・`派生 N`）。棋譜タブの行・詳細とカード（カードは `errorMarks` だけ）。どれも「⚠ N手目」の横に `fixedMark`（`✎ 修正済`。2026-11-25。これだけ ikkyoku の値で、Go に聞いて足す）。⚠️ **kicho の値をそのまま出す**（本文を読んで判定しない）。`_docs/app-shelf.md` の「棋譜の印」 |
-| `veildrag.ts` | **幕（`.veil`）の箱をドラッグで動かせるようにする**（2026-09-14）。⚠️ **3 つの窓が同じ幕を持っている**（メイン画面・切り離した候補手／手順・評価値グラフ）ので、**写して 3 か所に置かないこと**（`popup.ts` と同じ話）。⚠️ **ボタンの上からは掴ませない**（あれは止める口）・⚠️ **幕の外へ出さない**・⚠️ **畳んでいるあいだは収め直さない**（0×0 で覚えた場所が左上へ潰れる）。**置いた場所はその場かぎり**（設定ファイルには持たない）。`_docs/ui/study-pane.md` の「幕」 |
-| `issues.ts` | **ツールバーの ⚠ と、押すと出る一覧**（2026-10-04）。起動はできたが足りないもの（認識器・棋譜データベース・壊れた設定・前回の異常終了など）を写すだけで、**中身も文言も Go 側**（`IssueService` / `_cmd/ikkyoku/issues.go`）。⚠️ **問題が無いときはボタンごと出さない**（`hidden`。いつも出ていると見慣れて気づかれない）・⚠️ **画面で「既読」にして隠さない**（消すのは Go 側が直ったと知らせたとき。`issues:changed`）・⚠️ **吹き出しは `position: fixed` で body に置く**（ツールバーの移動ハンドルの上に乗せない）・⚠️ **`textContent` で入れる**（エラーの文はパスや外部の文言を含む）。⚠️ **タイトルバーにボタンを増やさない決まりの例外**（問題があるときだけ出るため。`_docs/cmd-windows.md`） |
-| `theme.ts` | **配色（ダーク / ライト。2026-10-02）**。`<html data-theme>` を入れるだけで、色の中身は `css/base.css` のトークン。⚠️ **どの窓も同じことをする**ので `main.ts` が窓の種類によらず `mountTheme()` を一度呼ぶ。⚠️ **既定の解決は Go 側**（`NormalizeTheme`）で、ここが決めるのは **"system" をどちらにするか**だけ（OS の設定は `prefers-color-scheme` でしか読めない）。⚠️ **ほかの窓へは `theme:changed`**（設定タブが出す。`settings:changed` に乗せない —— あちらを受けた窓は設定を丸ごと読み直す） |
 | `icon.ts` | `react-icons` のアイコン → SVG 文字列（唯一の React 使用箇所） |
+
+### 窓・メイン画面・共通の部品 — `_docs/ui/files-shell.md`
+
+| ファイル | 役割 |
+|---|---|
+| `frame.ts` | 枠（ツールバー + ガイド枠 + **下の帯**） |
+| `mainscreen.ts` | メイン画面（5 タブ）。タブの切り替えと各タブを繋ぐところ |
+| `popup.ts` | 押した場所に出すメニュー |
+| `asktext.ts` | 押した場所で 1 行の文字を聞く |
+| `veildrag.ts` | 幕（`.veil`）の箱をドラッグで動かす |
+| `issues.ts` | ツールバーの ⚠ と、押すと出る一覧 |
+| `theme.ts` | 配色（ダーク / ライト） |
+
+### 入力・訂正・棋譜・設定タブ — `_docs/ui/files-tabs.md`
+
+| ファイル | 役割 |
+|---|---|
+| `inputtab.ts` | 入力タブ |
+| `fetchcards.ts` | 中継から取得（入力タブのカード） |
+| `library.ts` | 棋譜タブ（棚） |
+| `kifumarks.ts` | 棋譜の印 |
+| `edittab.ts` | 訂正タブ（撮った結果を描く） |
+| `edittabmarkup.ts` / `edittabref.ts` / `edittabdetails.ts` | `edittab.ts` から分けたもの（markup・盤の左の撮った画像・認識の詳細情報） |
+| `editor.ts` | 訂正タブの中身（盤に重ねるグリッド・駒箱・手番・手数） |
+| `editorgrid.ts` / `editorhands.ts` / `editordrag.ts` | `editor.ts` から分けたもの（グリッドと視点・足りない駒と駒台・ドラッグと連続で置く） |
+| `trainsend.ts` | 訂正データの送信 |
+| `settingstab.ts` | 設定タブ |
+| `settingsmarkup.ts` / `settingsfont.ts` / `settingsengines.ts` | `settingstab.ts` から分けたもの（markup・駒の字・解析エンジンの一覧） |
+| `hint.ts` | 設定の説明をホバーで出す |
+
+### 解析タブの盤の側（寸法・盤・手順・中継を追う） — `_docs/ui/files-study.md`
+
+| ファイル | 役割 |
+|---|---|
+| `studylayout.ts` | 解析タブの寸法と切り離し |
+| `studytab.ts` | 解析タブ（盤の側） |
+| `studytabmarkup.ts` / `studyhands.ts` / `studytoprow.ts` / `studykeys.ts` / `studyplay.ts` | `studytab.ts` から分けたもの（markup・駒台・盤の上の 1 行と黒地の右クリック・十字キー・エンジンと対局） |
+| `study.ts` | 解析タブの盤の操作（手を進める UI） |
+| `movelist.ts` | 手順（棋譜）のツリービュー |
+| `followcontrol.ts` | 中継を追う（メイン画面の側） |
+| `followguard.ts` | 中継を追っているあいだ、追従を壊す操作を聞いてから通す |
+
+### 解析の面（盤の右の列）・評価値グラフ・切り離した窓 — `_docs/ui/files-pane.md`
+
+| ファイル | 役割 |
+|---|---|
+| `sidepane.ts` | 盤の右の列（解析の面） |
+| `sidepanemarkup.ts` / `sidepanecomment.ts` / `sidepaneengines.ts` / `sidepanerun.ts` / `sidepaneplay.ts` / `sidepanekifufollow.ts` / `sidepanemate.ts` | `sidepane.ts` から分けたもの（markup・コメント欄・エンジンのカード・連続解析・対局の繰り返し・棋譜の自動更新・詰み探索） |
+| `analyzeevents.ts` | 解析のイベントのペイロードの型 |
+| `evalgraph.ts` | 評価値グラフを描く |
+| `evalgraphpane.ts` | 評価値グラフのペイン一式 |
+| `graphscreen.ts` | 切り離した評価値グラフの窓 |
+| `studyscreen.ts` | 切り離した候補手／手順の窓 |

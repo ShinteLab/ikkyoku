@@ -13,7 +13,7 @@
 **エラーで起動を止めない。**
 
 **起動時に開くかは設定「起動したら前回の検討を開く」**（2026-12-06。`config.Config.SkipStudyResume`。
-外すと `_cmd/ikkyoku/main.go` の `openStudyStore` が `Restore` を呼ばない）。
+外すと `app/startup.go` の `Services.OpenStudyStore` が `Restore` を呼ばない）。
 ⚠️ **止めるのは起動時に開くことだけ** —— 控えは書き続け（`Start`）、棋譜タブの「解析する」（`RestoreGame`）と
 同じ出どころの読み込み直し（`RestoreKey`）は止めない。⚠️ **「控えを残さない」設定にしないこと**
 （積み上げた枝と評価値が、次に同じ棋譜を開いたときに消える。求められるまで作らない）

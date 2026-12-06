@@ -29,11 +29,11 @@
 - ⚠️ **`suteme` の型を包み直さない**（`recognize.Option` / `recognize.Debug` は
   型エイリアス）。同じ形の型を定義し直すと、変換のぶんだけ嘘が入る余地が増える
 
-`recognize/AGENTS.md` にあるのは: **使う API と既定のまま呼ぶ理由** /
-⚠️ **学習データの置き場所**（駒種推論器と**盤の縁の帯の判定器**の 2 つ。片方だけ
-配線して事故った）/ ⚠️ **認識器は 3 段**（学習データ / 配布モデル / 焼き込み。
-`auto` を焼き込み優先にしないこと。下の「決定: 認識器は 3 段」）/ **焼き込みのビルド手順** /
-**分かっていること**（駒数保存則の逆算・`Debug` の使い道）。
+`recognize/AGENTS.md`（索引）にあるのは **使う API と既定のまま呼ぶ理由**。そこから引く `_docs/recognize-*.md` に、
+⚠️ **学習データの置き場所**（`recognize-training`。駒種推論器と**盤の縁の帯の判定器**の 2 つ。片方だけ
+配線して事故った）/ ⚠️ **認識器は 3 段**（`recognize-sources`。学習データ / 配布モデル / 焼き込み。
+`auto` を焼き込み優先にしないこと。下の「決定: 認識器は 3 段」）と **焼き込みのビルド手順** /
+**分かっていること**（`recognize-findings`。駒数保存則の逆算・`Debug` の使い道）。
 
 ### 撮る → 訂正 → 解析、の間にある約束
 
@@ -214,7 +214,7 @@ kicho の UI が持っていた機能（取得 / 登録 / 蔵書）を ikkyoku �
 - **型は `CaptureService` 1 つのまま、メソッドだけをファイルに分けた**（`capture_recognizer.go` / `capture_windows.go` /
   `capture_fit.go` / `capture_panes.go`）。⚠️ **複数の Service に割らない** —— メソッドはフロントの API で、割ると TS の
   呼び出しを全部直すことになり、得るものが少ない。⚠️ **`mu` も 1 つのまま**
-- **`main()` は手順を関数で並べただけにした**（`initLog` → … → `watchMainReveal`）。⚠️ **呼ぶ順番を変えない** ——
+- **`main()` は手順を関数で並べただけにした**（`log.InitApp` → … → `watchMainReveal`。2026-12-06 に Wails の要らないものを `ikkyoku/app` / `ikkyoku/log` へ移した）。⚠️ **呼ぶ順番を変えない** ——
   フックの差し込みと起動時の設定の流し込みは、順番が変わると黙って効かなくなる
 - **3 段のどれを使うかを決めて読む処理（`LoadSources` / `recognizerOrder`）は `recognize` へ出した。** Wails に触れていなかった
   （使っていたのは `config`・`recognize`・ロックだけ）ので、`followcam` と同じ理由で Wails の外に置き、歯止めのテストを
@@ -224,7 +224,7 @@ kicho の UI が持っていた機能（取得 / 登録 / 蔵書）を ikkyoku �
 
 ## 想定される躓き
 
-**認識の精度・学習データの育て方・実盤とCG盤の難易度差は `recognize/AGENTS.md`。**
+**認識の精度・実盤とCG盤の難易度差は `recognize/AGENTS.md`、学習データの育て方は `_docs/recognize-training.md`。**
 ⚠️ **精度が出なくても Phase 2 の失敗ではない。「今どれくらいか」が分かれば成功。**
 
 ## 経緯: なぜ Chrome 拡張ではなくネイティブなのか

@@ -1,7 +1,7 @@
 // 解析タブの駒台（読み取り専用）・手番のマーク・投了（2026-12-06 に `studytab.ts` から切り出した）。
 //
 // **盤の脇の駒台と、その角に付くもの**（手番のマーク・投了のボタン）を組んで描く。
-// 置き場所の理由は `_docs/ui/layout.md` の「投了のボタン」。
+// 置き場所の理由は `_docs/ui/layout-toprow.md` の「投了のボタン」。
 //
 // ⚠️ **受け渡しは `StudyHandsOptions` / `StudyHandsHandle` だけ**（`followcontrol.ts` と同じ型）。
 // ⚠️ **局面の写しを持たない**（frontend/src/AGENTS.md の 5）。持つのは描き方の控え
@@ -69,7 +69,7 @@ export function mountStudyHands(root: HTMLElement, opts: StudyHandsOptions): Stu
     return zone;
   });
   // 投了（2026-10-09）。**駒台の外側の縁、手番のマークの横の角**（奥の駒台なら上、
-  // 手前の駒台なら下。置き場所は css/board.css の `.resign-btn` と `_docs/ui/layout.md` の「投了のボタン」）。
+  // 手前の駒台なら下。置き場所は css/board.css の `.resign-btn` と `_docs/ui/layout-toprow.md` の「投了のボタン」）。
   //
   // **投了すると終局になり、投了の行の右クリックから棋譜タブに登録できる。** 対局の
   // 途中で誤って登録する事故を防ぐため、登録の口は投了の行にしか無い（`movelist.ts`）。

@@ -2,7 +2,7 @@
 // （2026-12-06 に `studytab.ts` から切り出した）。
 //
 // **帯と対局者名を描き、黒地の右クリックで別々に隠す・帯の左右を入れ替える・解析を閉じる。**
-// 理由は `_docs/ui/layout.md` の「隠せる」。
+// 理由は `_docs/ui/layout-toprow.md` の「隠せる」。
 //
 // ⚠️ **受け渡しは `StudyTopRowOptions` / `StudyTopRowHandle` だけ**（`followcontrol.ts` と同じ型）。
 // ⚠️ **ここは盤の側。候補手も手順も持たない** —— エンジンごとの最善手は側の列から `setScores` で来る
