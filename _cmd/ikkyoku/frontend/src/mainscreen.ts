@@ -642,6 +642,22 @@ export function mountMainScreen(root: HTMLElement): void {
     }
   })();
 
+  // **前回の検討が戻っていれば、起動したら解析タブを開く**（2026-12-06。ユーザーの指定）。
+  // 前回の検討は Go がアプリを動かす前に控えから戻している（`openStudyStore` の `Restore`）ので、
+  // ここで取れば答えは決まっている。描くのは `selectTab` → `studyUI.shown` が Go の状態を取り直して行う。
+  // ⚠️ **入力タブに居るときだけ移す**（取れるまでのあいだに人が別のタブを押していたら動かさない）。
+  // ⚠️ **戻っていなければ入力タブのまま**（解析タブは「局面がありません」なので開く意味が無い）。
+  void (async () => {
+    try {
+      const st = await StudyService.State();
+      if (st.loaded && inputTab.classList.contains("is-active")) {
+        selectTab(studyTab);
+      }
+    } catch {
+      /* 取れなければ入力タブのまま（解析タブを押せば描かれる）。 */
+    }
+  })();
+
   // 枠のメニュー(▼ → 設定)からこの画面を呼び出したときに、開いてほしいタブが来る
   // (CaptureService.ShowMain)。**この画面は隠れていてもフロントは動いている**ので、
   // 前面に出る前に届く。知らないタブ名は無視して今のタブのままにする。
