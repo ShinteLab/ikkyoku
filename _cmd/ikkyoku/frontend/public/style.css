@@ -6200,6 +6200,23 @@ html.is-graph #app {
   width: min(420px, calc(100vw - 48px));
 }
 
+/* ダイアログの中の選択（2026-12-06。手合割・対局の相手のエンジン・考える秒数）。
+   **設定タブ・解析の秒数と同じ見た目に揃える** —— 素のままだと白い箱と白い一覧が
+   暗い地に浮く（一覧の色は select の字と地を引き継ぐ）。 */
+.library-modal select {
+  padding: 5px 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.library-modal select:focus {
+  outline: none;
+  border-color: var(--info);
+}
+
 .newgame-row {
   display: flex;
   align-items: center;
