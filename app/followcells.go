@@ -115,6 +115,12 @@ func (f *follower) cellsMask(cells []int) *position.CellMask {
 // ⚠️ **1 枚だけでは足さない**のは同じ（`followPending`）。次の 1 枚が変わっていなければ
 // `FollowConfirm` で足す。⚠️ **比べる相手の 1 枚に至った手のマスは、見た目だけ変わってよい**（色付け）。
 func (f *follower) FollowCells(changed []int, read []followcam.CellPiece, promo []PromoEvidence) (FollowAuto, error) {
+	return f.followCells(changed, nil, read, promo)
+}
+
+// followCells は `FollowCells` の中身。faint は**薄く変わったマス**（撮った画像の向き。`followcam.Shot.Faint`。2026-12-07）で、
+// ⚠️ **打つ手で説明が付いたときだけ使う**（`followFaintMoves`）。
+func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece, promo []PromoEvidence) (FollowAuto, error) {
 	// 控えた差し替えは、この 1 枚が同じ差し替えを言うまで「残しているだけ」にする（`followCellsRewind`）。
 	f.holdRewind()
 	mask := f.cellsMask(changed)
@@ -175,6 +181,8 @@ func (f *follower) FollowCells(changed []int, read []followcam.CellPiece, promo 
 			rests = append(rests, rest)
 		}
 	}
+	// ⚠️ **打つ手で説明が付いたら、薄く変わったマスも動いたかもしれないとして探し直すこと**（2026-12-07。`followFaintMoves`）。
+	rests = f.followFaintMoves(base, since, mask, extra, faint, rests)
 	if len(rests) == 0 && glow {
 		// 空きのマスだけが変わり、打つ手でも説明が付かない（光ったマスが少ないとき）。
 		return f.followLooksOnly(glowN), nil
@@ -337,6 +345,58 @@ func (f *follower) FollowCells(changed []int, read []followcam.CellPiece, promo 
 		a.Pending, a.Reason = true, "確かめています"
 		return a, nil
 	}
+}
+
+// followFaintMoves は、変わったマスの組と合う答え rests に**打つ手が入っていれば**、薄く変わったマス faint（撮った画像の向き）も
+// 「動いたかもしれない」として割り出し直し、増えた答えを足して返す（2026-12-07）。打つ手が無ければ rests をそのまま返す。
+//
+// **実機の症状**（実物の盤を上から撮った中継。高槻）: 歩を 1 マス突いた手で、行き先の変わり方が 0.40、元のマスが 0.29〜0.31 と
+// 「変わった」の線（0.3）をまたいで揺れた。元のマスが線を下回った 1 枚では行き先だけが変わったように見え、その筋には歩が居るので
+// 歩は打てず、合うのは持ち駒の角を打つ手だけ —— ▲1六歩 を ▲1六角打 と読み、行き先を「歩」と読んでいても（先後までしか見ない）
+// そのまま足した。打つ手は 1 マスしか変えないので、動かす手の元のマスを取りこぼすと打つ手に化ける。
+//
+// ⚠️ **答えを差し替えずに並べること**（打つ手も残す）。どちらかは今までどおり違いの出るマスを読んで選ぶ（`followPickByRead`）——
+// 元のマスが空きに読め、行き先がその駒に読めれば動かす手、元のマスに駒が残っていれば打つ手。種類の読みは候補から選ぶためにだけ使う。
+// ⚠️ **打つ手が無ければ使わない**（揺れのマスで答えを増やすと、81 マスを読む周が増えるだけ）。
+func (f *follower) followFaintMoves(base *position.Position, since []string, mask, extra *position.CellMask, faint []int, rests [][]string) [][]string {
+	if len(faint) == 0 || !slices.ContainsFunc(rests, followHasDrop) {
+		return rests
+	}
+	fm := f.cellsMask(faint)
+	wide, wextra := &position.CellMask{}, &position.CellMask{}
+	for r := 0; r < 9; r++ {
+		for c := 0; c < 9; c++ {
+			wide[r][c] = mask[r][c] || fm[r][c]
+			wextra[r][c] = fm[r][c] || (extra != nil && extra[r][c])
+		}
+	}
+	if wide.Count() > followCellsMax {
+		return rests
+	}
+	sols, err := position.ChangedMoves(base, wide, wextra, len(since)+followCellsDepth)
+	if err != nil {
+		return rests
+	}
+	out := slices.Clone(rests)
+	for _, sol := range sols {
+		if len(sol) < len(since) || !slices.Equal(sol[:len(since)], since) {
+			continue
+		}
+		rest := sol[len(since):]
+		if !slices.ContainsFunc(out, func(r []string) bool { return slices.Equal(r, rest) }) {
+			out = append(out, rest)
+		}
+	}
+	if len(out) > len(rests) {
+		log.Follow.Info("打つ手で説明が付きましたが、薄く変わったマスも動いたなら別の手もあります（違いの出るマスを読みます）",
+			"打つ手を含む答え", rests, "答え", out, "薄いマス", len(faint))
+	}
+	return out
+}
+
+// followHasDrop は手順 moves に打つ手が入っているか。
+func followHasDrop(moves []string) bool {
+	return slices.ContainsFunc(moves, func(m string) bool { return len(m) >= 2 && m[1] == '*' })
 }
 
 // followReadMax は「違いの出るマスだけ読む」で読むマスの上限（多ければ 81 マスを読む）。
