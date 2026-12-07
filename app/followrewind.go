@@ -213,6 +213,12 @@ func (f *follower) followCellsRewind(base *position.Position, since []string, ma
 			return FollowAuto{}, false, nil
 		}
 		moves := cands[0]
+		// ⚠️ **新しい手順で駒が来たマスが、今の先端と中身の違うマスを含むこと**（2026-12-07。`followNewArrival`）。
+		if !followNewArrival(anc, old, moves) {
+			log.Follow.Info("差し替えても、駒が来たマスは今の先端と同じです（空いたことだけでは差し替えません）",
+				"元の手", old, "新しい手", moves)
+			continue
+		}
 		arrivals := followArrivals(anc, nil, moves)
 		// ⚠️ **消える手の行き先も読むこと**（2026-10-10。`followGone`）。
 		gone := followGone(anc, old, moves)
@@ -248,6 +254,67 @@ func (f *follower) followCellsRewind(base *position.Position, since []string, ma
 		return a, true, err
 	}
 	return FollowAuto{}, false, nil
+}
+
+// followNewArrival は、anc から元の手 old を指した盤（今の先端）と新しい手順 moves を指した盤を比べ、
+// **moves で駒が来たマス（`followArrivals`）のどれかで中身が違うか**を返す（2026-12-07）。
+//
+// 差し替えの根拠も「駒が来た」こと（足す手と同じ。「空いた」だけを根拠にしない）。来たマスの中身が今の先端と同じなら、
+// 撮った 1 枚でそのマスを読んでも先端と差し替えの見分けは付かず、差し替えを支えるのは空いたマスだけになる。
+// **実機の症状**（実物の盤の中継。高槻）: ▲5四歩 のあと、棋士が 6三 の銀に触れて置き直しただけの 1 枚で、変わったマスが 6三 だけに
+// なった。先端からは説明が付かず、▲5四角打 △同銀 ▲同歩 なら「6三 が空き、5四 に先手の歩」で合うので、5四 を「歩」と読めて
+// 差し替えた（角は盤のどこにも現れていない）。来たマスの 5四 は先端でも先手の歩だった。
+// ⚠️ **種類だけ違うのは「違う」に数える**（△7二角打 を △7二金 に替える形。7二 は角と金で違う）。
+func followNewArrival(anc *position.Position, old, moves []string) bool {
+	tip := followBoard(anc, old, nil)
+	alt := followBoard(anc, nil, moves)
+	if tip == nil || alt == nil {
+		return false
+	}
+	for _, i := range followArrivals(anc, nil, moves) {
+		a, err1 := tip.At(i/9, i%9)
+		b, err2 := alt.At(i/9, i%9)
+		if err1 == nil && err2 == nil && a != b {
+			return true
+		}
+	}
+	return false
+}
+
+// followRewindBreaks は、差し替えた盤 alt が**今の先端の盤 tip では読みと合っていたマスを崩すか**を返す（2026-12-07。
+// 81 マスの読みの差し替え `followRewindProbe` の関門）。崩すならそのマス（「７八」）を添える。
+//
+// 差し替えは先端が読みと食い違うマスを直すためのもので、**合っていたマスを食い違わせてまで差し替えない**。比べは
+// 駒の有無と先後だけ（`followJudge`。種類は見ない —— 種類だけ直す差し替えを止めないため）。skip のマス（先端で成駒が載っている
+// マス）は見ない。
+// **実機の症状**（実物の盤の中継。高槻。68 手目 △2九飛成）: 2九 の竜を先手の歩と読んだ 1 枚で、先端（△6八角成 ▲同金）からは
+// 2三 が空いたことを説明できず、△1三飛 ▲2四飛 △1四飛 ▲同飛 に差し替えた。差し替えると戻した ▲同金 の金が 7八 に残るが、
+// 7八 は空きと読めていた（先端と合っていた）。差し替えの比べ（`followSideCost`）は食い違いの合計なので、実物の盤で確かさの
+// 低い空きの読み（0.14〜0.35 がある。7八 は 0.18）を崩しても安く、**空いたマスを説明するためだけに、盤のどこにも見えていない
+// 駒の動きを作れてしまう**。
+// 合っていたマスを崩さない差し替えは今までどおり通る（△2六歩 ▲同歩 △同銀 が抜けた 1 枚は、2五 が空いたことだけで差し替える。
+// 先端の 2五 は後手の歩で、空きの読みと食い違っていた）。
+func followRewindBreaks(tip, alt, read *position.Board, cost *position.CellCost, skip *position.CellMask) (string, bool) {
+	for r := 0; r < 9; r++ {
+		for f := 0; f < 9; f++ {
+			if skip != nil && skip[r][f] {
+				continue
+			}
+			a, err1 := tip.At(r, f)
+			b, err2 := alt.At(r, f)
+			if err1 != nil || err2 != nil || a == b {
+				continue
+			}
+			o := followObsBoard(read, cost, r, f)
+			va, vb := followJudge(a, o), followJudge(b, o)
+			agreed := va.presence == followAgree && va.side != followDisagree
+			broken := vb.presence == followDisagree || vb.side == followDisagree
+			if agreed && broken {
+				return squareText(r, f), true
+			}
+		}
+	}
+	return "", false
 }
 
 // followRewindProbe は、末尾の推測の手を戻した局面から撮った 1 枚が**もっとよく説明できるか**を探す。
@@ -412,6 +479,12 @@ func (f *follower) followRewindProbe(board *position.Board, cost *position.CellC
 		if reachedFromTip(after) {
 			log.Follow.Info("差し替えても、先端に手を足した局面と同じになります（差し替えません）",
 				"元の手", old, "新しい手", moves, "根拠", why)
+			return "", false
+		}
+		// ⚠️ **先端で読みと合っていたマスを崩す差し替えはしない**（2026-12-07。`followRewindBreaks`）。
+		if sq, broken := followRewindBreaks(tip.Board, after.Board, board, cost, skip); broken {
+			log.Follow.Info("差し替えると、先端では読みと合っていたマスが食い違います（差し替えません）",
+				"元の手", old, "新しい手", moves, "マス", sq, "根拠", why)
 			return "", false
 		}
 		return why, true

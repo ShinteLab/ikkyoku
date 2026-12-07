@@ -86,6 +86,22 @@ description: ikkyoku（一局）の「中継を追う」（Phase 6 の追従）�
 **終わったら消す** —— git に入れない）。⚠️ **認識器は exe と揃えること**（ログの「認識器を読み込みました」の
 `mode` / `source`。`mode=dir` なら設定の `sutemeDataDir`、焼き込みなら同じ版の配布モデル）。
 
+### 動画を追従に流す（2026-12-07）
+
+**録画もログも残していなかった回は、中継の動画を追従に流して手元で再現できる**（`app/followreplay_test.go`。ふだんの
+`go test` では飛ぶ）。1 周の段取りは中継セッションの `followOnce` そのもので、撮る側の `followcam.Camera.Grab` に動画のコマを渡す。
+時刻は動画の中で進めるので実機より速い（35 分の動画が 7 分ほど）。ffmpeg / ffprobe が PATH に要る。
+
+```bash
+IKKYOKU_REPLAY=<動画> IKKYOKU_REPLAY_MODEL=<設定の sutemeDataDir> IKKYOKU_REPLAY_LOG=<ログの置き場所> \
+  GOWORK=off go test ./app/ -run TestFollowReplay -v -timeout 60m
+```
+
+- 平手から始める。途中から流すなら `IKKYOKU_REPLAY_FROM` / `_TO`（秒）と、そこまでの手順 `IKKYOKU_REPLAY_MOVES`（USI を空白区切り）
+- 正しい手順 `IKKYOKU_REPLAY_TRUTH` を渡すと、食い違う手を足したところで直して追い直す（人が手で直したのと同じ）
+- 枠は動画の全体（`IKKYOKU_REPLAY_REGION=x,y,w,h` で変えられる）。追従のログには 1 周ごとに「再生の時刻」が出るので、
+  手の前後の 1 枚は ffmpeg でその時刻を切り出して見る
+
 ## ログの読み方
 
 **追従のログは一時ディレクトリの `ikkyoku`（`%TEMP%\ikkyoku`）の `ikkyoku-follow_<日付>.log`**（dev でも配る exe でも。

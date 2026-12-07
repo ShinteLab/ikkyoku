@@ -345,7 +345,7 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 		cells = pendCells
 	case shot.Fast:
 		// **速い経路**（2026-10-07）。⚠️ **「盤が映っていない」と取り違えないこと**（SFEN が空なのは読んでいないから）。
-		fast, err := f.FollowCells(shot.Cells, nil, nil)
+		fast, err := f.followCells(shot.Cells, shot.Faint, nil, nil)
 		if err != nil {
 			return false, err
 		}
@@ -362,7 +362,7 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 			if len(fast.Compare) > 0 {
 				promo = f.followEvidence(fast.Compare)
 			}
-			if fast, err = f.FollowCells(shot.Cells, read, promo); err != nil {
+			if fast, err = f.followCells(shot.Cells, shot.Faint, read, promo); err != nil {
 				return false, err
 			}
 		}

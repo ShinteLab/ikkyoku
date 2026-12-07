@@ -308,6 +308,10 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
   読めなければ合う」**（`followCellFits`。読めない "?" も合う —— 成駒は学習データに入らないので読めないのが普通）。
   ⚠️ **成っていない駒の候補は、その駒と読めたときだけ合う**（打つ手で "?" なら決めずに 81 マスを読む）。
   ⚠️ **空きに読めたら、どの候補とも合わない**・⚠️ **将棋の見込みで選ばない**。
+  ⚠️ **打つ手で説明が付いたら、薄く変わったマス（`followcam.Shot.Faint`）も動いたかもしれないとして割り出し直し、答えを足す**
+  （2026-12-07。`followFaintMoves`。中継セッションは `followCells` に `Shot.Faint` を渡す。公開の `FollowCells` は薄いマス無し）。
+  ⚠️ **打つ手は残して並べる**（選ぶのは違いの出るマスの読み）・⚠️ **打つ手が無ければ使わない**。
+  `TestFollowCellsFaintSourceIsNotADrop` / `TestFollowCellsFaintKeepsRealDrop` / `TestFollowCellsFaintIgnoredWithoutDrop`
   ⚠️ **その前に、控えた手と合う候補があれば絞ること**（▲3三角成 を控えたあと △同金 で成ったかどうかが盤から消えた 1 枚。
   2026-10-07 に実機で踏んだ）
   ⚠️ **速い経路でも、行き先に指した側の駒を読んでから控える・足すこと**（`followBackedByRead`。2026-10-07 に
@@ -397,6 +401,10 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
     違うのは順番か取られた駒の成・不成だけ。足し済みの手は撮った順と見た目の証拠を持っている）。中継で △5八銀打 ▲5七角 を
     △9六角打 ▲5七角 △5八銀打 に、△9七桂成 ▲同香 を △9七桂不成 ▲同香 △8四桂打 に替えた
     （`TestFollowRewindKeepsOrderWhenTipExtends` / `TestFollowRewindKeepsPromotionWhenTipExtends`）
+  - ⚠️ **先端で読みと合っていたマス（駒の有無と先後）を、食い違わせる差し替えはしない**（2026-12-07。`followRewindBreaks`。
+    食い違いの合計で比べると、確かさの低い空きの読みに駒を置いても安い）。中継で 2九 の竜を先手の歩と読んだ 1 枚で、△6八角成 ▲同金 を
+    △1三飛 ▲2四飛 △1四飛 ▲同飛 に替えた（戻した金が、空きと読めていた 7八 に残る。`TestFollowRewindKeepsAgreedCells`）。
+    ⚠️ **合っていたマスを崩さない差し替えは止めないこと**（空いたことだけで直す △2六歩 ▲同歩 △同銀 は通る。`TestFollowRewindRecoversMissedMove`）
   - ⚠️ **2 枚続けて同じ差し替えで据える**（ユーザーの判断。`TestFollowRewindNeedsTwoFrames`）。変わっていない 1 枚
     （`FollowConfirm`）でも確かめてよい（`TestFollowRewindConfirmsOnUnchangedFrame`）。控えたら**先端から足す手の控えは捨てる**
   - ⚠️ **手や頭が被った 1 枚・費用表の無い 1 枚では試さない**（控えた差し替えも捨てずに待つ。`TestFollowRewindIgnoresCoveredFrame`）
@@ -415,6 +423,9 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
     `TestFollowCellsRewindKeepsMoveWhosePieceIsSeen`）。⚠️ **種類だけ変わるマスの読みが元の盤と合い、新しい盤と合わなければ差し替えないこと**
     （同日。`followKindKeepsOld`。▲5九歩打 を、5八 に手が掛かった 1 枚で ▲5九金 に替えた。5九 は歩と読めていた。
     `TestFollowCellsRewindKeepsDropWhoseKindIsSeen`）。新しい盤と合う読み（△7二角打 → △7二金 で 7二 が金）なら今までどおり替える
+    ⚠️ **新しい手順で駒が来たマスのどれかが、今の先端と中身が違うこと**（2026-12-07。`followNewArrival`。種類だけ違うのも「違う」）。
+    同じなら差し替えを支えるのは空いたマスだけ（駒に触れて置き直した 1 枚で ▲5四歩 を ▲5四角打 △同銀 ▲同歩 に替えた）。
+    `TestFollowCellsRewindNeedsNewArrival`
   - ⚠️ **元の手は消さずに枝に残す**（ユーザーの判断）。差し替えは `GraftGuess`（新しい手を本譜側）、取り消しは `Branch`。
     ⚠️ **見つけたときから本譜が変わっていたら据えない**・⚠️ **控えと速い経路の比べる相手（`cellBase`）は捨てる**（元の先端の話）
   - ⚠️ **黙って差し替えないこと** —— `FollowAuto.Rewound` を立て、`Note` に「〜を〜に差し替えました（元の手は枝に残っています）」
@@ -537,7 +548,8 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
   ⚠️ **成駒の載ったマスの読み違いで取り消さないこと**（`TestFollowRewindIgnoresPromotedPieceMisread`。2026-10-09 の ▲1一角成）・
   ⚠️ **先端に 1 手足せば合う 1 枚で、順番の入れ替えや取られた駒の成・不成だけが違う差し替えをしないこと**
   （`TestFollowRewindKeepsOrderWhenTipExtends` / `TestFollowRewindKeepsPromotionWhenTipExtends`。2026-10-11 の中継。
-  どちらも先端から 1 手の候補が無ければ差し替える形であることを先に確かめている）
+  どちらも先端から 1 手の候補が無ければ差し替える形であることを先に確かめている）・
+  ⚠️ **先端で読みと合っていたマスを崩してまで差し替えないこと**（`TestFollowRewindKeepsAgreedCells`。2026-10-17 の中継の 68 手目を読んだ盤と確信度）
 - `follower_test.go` — **追従を `StudyService` 無しで試せること**（2026-11-13）。偽の `followHost`（手の木は本物の `position.Study`）だけで
   1 手を足せること・版が変わっていたら足さないこと。⚠️ **通らなくなったら、`follower` が口の外に頼り始めている**。
   テストが `StudyService` から直に呼ぶ非公開の追従のメソッドは `follower_forward_test.go` で取り次ぐ（⚠️ **本体のコードに置かない**）

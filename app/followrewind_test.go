@@ -621,3 +621,47 @@ func TestFollowCellsRewindKeepsDropWhoseKindIsSeen(t *testing.T) {
 		t.Fatalf("本譜 = %v, want %v", got, seen)
 	}
 }
+
+// takatsukiLine65 は 2026-10-17 の中継（実物の盤。高槻）の 65 手目 ▲4一角打 までの手順（平手から）。
+var takatsukiLine65 = strings.Fields("2g2f 3c3d 2f2e 2b3c 3i4h 5c5d 5g5f 8b5b 5i6h 5a6b 6h7h 6b7b 7g7f 3a4b 4i5h 3c8h+ 7i8h 4b3c " +
+	"8h7g 5d5e 5f5e 5b5e 5h6h 7b8b 9g9f 9c9d 1g1f 7a7b 7g6f 5e5a 4h5g 4a3b P*5e 3c4d 5g5f 2a3c 4g4f 6c6d 3g3f 1c1d 7h8h " +
+	"7b6c 6i7h 6a7b 8g8f 7c7d 8i7g 1a1b 2e2d 2c2d 2h2d B*1c 2d1d 5a2a P*2d P*1a 4f4e 4d5c 5e5d 5c6b 2d2c+ 2a2c P*2d 1c2d B*4a")
+
+// takatsukiFrame68 / takatsukiFrame68Conf は同じ中継で △2九飛成（68 手目）を指した直後の 1 枚を読んだ盤と確信度。
+// 2九 の竜を**先手の歩**と読み、7八 の空きは確かさ 0.33 と弱い。
+const takatsukiFrame68 = "ln3B2p/1kgs2g1l/1p1s1pn2/p1ppP1p1R/5P3/PPPSS1P1P/2NP5/1K1G5/L6PL"
+
+var takatsukiFrame68Conf = []float64{
+	1.00, 1.00, 0.90, 0.72, 0.98, 1.00, 0.07, 0.95, 1.00,
+	0.82, 1.00, 1.00, 1.00, 0.46, 0.88, 1.00, 0.59, 1.00,
+	0.87, 1.00, 0.78, 1.00, 0.57, 1.00, 1.00, 0.80, 1.00,
+	1.00, 1.00, 1.00, 1.00, 1.00, 0.80, 1.00, 0.98, 1.00,
+	0.97, 0.94, 0.96, 0.86, 1.00, 1.00, 0.19, 1.00, 0.87,
+	1.00, 1.00, 1.00, 1.00, 1.00, 0.71, 1.00, 0.85, 1.00,
+	0.89, 0.82, 1.00, 1.00, 1.00, 0.80, 0.98, 1.00, 0.90,
+	1.00, 1.00, 0.33, 1.00, 0.35, 1.00, 1.00, 0.94, 1.00,
+	1.00, 1.00, 0.96, 0.63, 0.85, 1.00, 0.86, 0.61, 1.00,
+}
+
+// ⚠️ **先端で読みと合っていたマスを崩してまで差し替えないこと**（2026-12-07。`followRewindBreaks`）。
+//
+// **実機の症状**（実物の盤の中継。高槻）: △6八角成 ▲同金 を推測で足したあと △2九飛成 と進んだ 1 枚で、2九 の竜を先手の歩と読んだ。
+// 先端からは 2三 が空いたことを説明できず、△1三飛 ▲2四飛 △1四飛 ▲同飛 に差し替えた（角も飛も盤のどこにも動いていない）。
+// 差し替えると戻した ▲同金 の金が 7八 に残るが、7八 は空きと読めていた（確かさ 0.33 で、食い違いの合計では安い）。
+func TestFollowRewindKeepsAgreedCells(t *testing.T) {
+	s := studyAt(t, "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1", takatsukiLine65...)
+	guessMoves(t, s, "2d6h+")
+	guessMoves(t, s, "7h6h")
+	for i := 0; i < 3; i++ {
+		a, err := s.FollowAuto(takatsukiFrame68, takatsukiFrame68Conf, nil, []PromoEvidence{})
+		if err != nil {
+			t.Fatalf("FollowAuto: %v", err)
+		}
+		if a.Rewound {
+			t.Fatalf("差し替えました: %v", mainLine(s))
+		}
+	}
+	if got := mainLine(s); !slices.Equal(got, []string{"2d6h+", "7h6h"}) && !slices.Equal(got, []string{"2d6h+", "7h6h", "2c2i+"}) {
+		t.Fatalf("本譜 = %v, want [2d6h+ 7h6h] か [2d6h+ 7h6h 2c2i+]", got)
+	}
+}

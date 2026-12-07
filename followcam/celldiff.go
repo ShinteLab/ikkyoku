@@ -34,6 +34,10 @@ const (
 	// cellChanged は「変わったマス」と見なす、マスの内側で変わった画素の割合。
 	// 録画の実測（2026-10-06）で、指した手のマスは最小 0.72、ほかのマスは最大 0.077 だった。
 	cellChanged = 0.3
+	// cellFaint は「薄く変わったマス」（`Shot.Faint`）と見なす割合の下限（2026-12-07）。
+	// 実物の盤を上から撮った中継（高槻）では、歩が 1 マス動いた手で行き先が 0.40・元のマスが 0.29〜0.31 と
+	// `cellChanged` をまたぎ、照明の揺れで動いていないマスが最大 0.18 だった。⚠️ **当て推量**（その 1 局でしか測っていない）。
+	cellFaint = 0.2
 	// cellFastMax は速い経路で手順を割り出す変わったマスの数の上限（2 手で 4 マス + 前の手の色付け 2 マス + 余裕）。
 	// ⚠️ **解析タブ側の `followCellsMax` と同じ値にすること**（あちらが超えた組を 81 マスへ回す）。
 	cellFastMax = 8
@@ -155,6 +159,8 @@ func (s *Camera) CellsUnmoved() {
 // frameCells は**1 枚の、比べる相手から変わったマス**（撮った画像の向きの 81 マスの番号。`cellsOf`。2026-10-07）。
 type frameCells struct {
 	cells []int
+	// faint は薄く変わったマス（`cellFaint` 以上 `cellChanged` 未満。ふるいの「同じ組か」には使わない）。
+	faint []int
 	// ok は比べられたか（比べる相手とマス割りがあり、画像の大きさが同じ）。偽なら cells は nil。
 	ok bool
 	// gen は比べた相手の版（`captureFollow.cellGen`）。
@@ -181,12 +187,16 @@ func (s *Camera) cellsOf(img image.Image) frameCells {
 		return frameCells{}
 	}
 	cells := []int{}
+	var faint []int
 	for i, v := range ratios {
-		if v >= cellChanged {
+		switch {
+		case v >= cellChanged:
 			cells = append(cells, i)
+		case v >= cellFaint:
+			faint = append(faint, i)
 		}
 	}
-	return frameCells{cells: cells, ok: true, gen: gen}
+	return frameCells{cells: cells, faint: faint, ok: true, gen: gen}
 }
 
 // markCellsFailed は fc を**速い経路で決まらなかった組**として覚える（`cellsFailed`）。
@@ -311,7 +321,12 @@ func (s *Camera) fastCells(fc frameCells) bool {
 		for _, i := range fc.cells {
 			names = append(names, cellName(i))
 		}
-		log.Follow.Info("変わったマス（先端と合っていた 1 枚と）", "マス", strings.Join(names, ","), "ふるい", why)
+		faint := make([]string, 0, len(fc.faint))
+		for _, i := range fc.faint {
+			faint = append(faint, cellName(i))
+		}
+		log.Follow.Info("変わったマス（先端と合っていた 1 枚と）", "マス", strings.Join(names, ","), "薄いマス", strings.Join(faint, ","),
+			"ふるい", why)
 	}
 	return true
 }

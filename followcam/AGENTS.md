@@ -11,6 +11,7 @@
   ⚠️ **`app.FollowCamera` に 4 つを戻さないこと**（呼ぶ順と組み合わせを中継セッションが手で守ることになる）
 - ⚠️ **Wails も `app` も import しない**（依存はルート・`recognize`・`log`）。ウィンドウが要るものは
   差し込み口（`Camera.Region` / `Corrected` / `Session` / `BeforeRead` / `AfterAnchor` / `AfterEnd`）で受ける。
+  `Camera.Grab`（2026-12-07）は動画を追従に流すテスト用（`app/followreplay_test.go`）で、アプリは入れない（nil なら画面を撮る）。
   ⚠️ **差し込み口は `Camera.mu` を持たずに呼ぶ**（先で `CaptureService` のロックを取る）・⚠️ **どれも nil で動くこと**
 - ⚠️ **追従の状態を足すなら `captureFollow`**（`BeginFollow` で作り直し、`EndFollow` で丸ごと捨てる）。
   追う前から入るもの（設定 `debug`・差し込み口）は `Camera` に直に持つ

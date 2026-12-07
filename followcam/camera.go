@@ -42,6 +42,10 @@ type Shot struct {
 	// `StudyService.FrameFits` に渡し、合えば比べる相手を今の 1 枚に替える（`SetCellBase`）。
 	// ⚠️ **nil は「測っていない」・空は「何も変わっていない」**（`FrameFits` は測った 1 枚なら空でも呼ぶ。潰さないこと）。
 	Cells []int
+	// Faint は**薄く変わったマス**（`Cells` に入るほどではないが、揺れより大きく変わったマス。2026-12-07。`cellFaint`）。
+	// 実物の盤を上から撮った中継では、歩が 1 マス動いても元のマスの変わり方が「変わった」の線をまたいで揺れ、
+	// 行き先だけが変わったように見えて角打ちと読んだ。受ける側は**打つ手で説明が付いたときだけ**「動いたかもしれない」マスとして使う。
+	Faint []int
 	// SFEN は読んだ盤（盤面部分のみ。読んでいない・盤が無ければ空）。
 	SFEN string
 	// Confidence は盤面検出の信頼度（0.0〜1.0）。
@@ -106,6 +110,9 @@ type Camera struct {
 	AfterAnchor func()
 	// AfterEnd は撮る側の持ち物を捨てたあとに呼ぶ（外部エンジンの優先度を戻す）。
 	AfterEnd func()
+	// Grab は**撮影範囲を画像にする**（nil なら画面を撮る `ikkyoku.Capture`）。2026-12-07。
+	// 録画した動画を追従に流して確かめるためのもの（`app/followreplay_test.go`）。アプリは入れない。
+	Grab func(ikkyoku.Region) (image.Image, error)
 
 	mu sync.Mutex
 	// debug は設定「中継の録画とログを残す（デバッグ）」（2026-10-11。`SetDebug`）。偽なら録画を残さない。
@@ -332,7 +339,11 @@ func (s *Camera) CaptureQuiet() (Shot, error) {
 	if err != nil {
 		return Shot{}, err
 	}
-	img, err := ikkyoku.Capture(region)
+	grab := s.Grab
+	if grab == nil {
+		grab = ikkyoku.Capture
+	}
+	img, err := grab(region)
 	if err != nil {
 		return Shot{}, err
 	}
@@ -354,7 +365,7 @@ func (s *Camera) CaptureQuiet() (Shot, error) {
 	}
 	// ⚠️ **変わったマスだけで済むなら 81 マスを読まない**（速い経路。2026-10-07。`celldiff.go`）。
 	if fc.ok {
-		result.Cells = fc.cells
+		result.Cells, result.Faint = fc.cells, fc.faint
 	}
 	if s.fastCells(fc) {
 		if len(fc.cells) == 0 {
@@ -389,7 +400,7 @@ func (s *Camera) RecognizeQuiet() (Shot, error) {
 	// ⚠️ **ここへ来た組は「速い経路で決まらなかった組」として覚える**（`cellsFailed`。2026-10-07）。
 	// 同じ組が続いても、ふるいはもう「止まった」と見なさない（毎周 81 マスを読み直さない）。
 	if fc := s.cellsOf(img); fc.ok {
-		result.Cells = fc.cells
+		result.Cells, result.Faint = fc.cells, fc.faint
 		s.markCellsFailed(fc)
 	}
 	return s.readQuiet(img, region, result), nil
