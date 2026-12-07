@@ -281,6 +281,42 @@ func followNewArrival(anc *position.Position, old, moves []string) bool {
 	return false
 }
 
+// followRewindBreaks は、差し替えた盤 alt が**今の先端の盤 tip では読みと合っていたマスを崩すか**を返す（2026-12-07。
+// 81 マスの読みの差し替え `followRewindProbe` の関門）。崩すならそのマス（「７八」）を添える。
+//
+// 差し替えは先端が読みと食い違うマスを直すためのもので、**合っていたマスを食い違わせてまで差し替えない**。比べは
+// 駒の有無と先後だけ（`followJudge`。種類は見ない —— 種類だけ直す差し替えを止めないため）。skip のマス（先端で成駒が載っている
+// マス）は見ない。
+// **実機の症状**（実物の盤の中継。高槻。68 手目 △2九飛成）: 2九 の竜を先手の歩と読んだ 1 枚で、先端（△6八角成 ▲同金）からは
+// 2三 が空いたことを説明できず、△1三飛 ▲2四飛 △1四飛 ▲同飛 に差し替えた。差し替えると戻した ▲同金 の金が 7八 に残るが、
+// 7八 は空きと読めていた（先端と合っていた）。差し替えの比べ（`followSideCost`）は食い違いの合計なので、実物の盤で確かさの
+// 低い空きの読み（0.14〜0.35 がある。7八 は 0.18）を崩しても安く、**空いたマスを説明するためだけに、盤のどこにも見えていない
+// 駒の動きを作れてしまう**。
+// 合っていたマスを崩さない差し替えは今までどおり通る（△2六歩 ▲同歩 △同銀 が抜けた 1 枚は、2五 が空いたことだけで差し替える。
+// 先端の 2五 は後手の歩で、空きの読みと食い違っていた）。
+func followRewindBreaks(tip, alt, read *position.Board, cost *position.CellCost, skip *position.CellMask) (string, bool) {
+	for r := 0; r < 9; r++ {
+		for f := 0; f < 9; f++ {
+			if skip != nil && skip[r][f] {
+				continue
+			}
+			a, err1 := tip.At(r, f)
+			b, err2 := alt.At(r, f)
+			if err1 != nil || err2 != nil || a == b {
+				continue
+			}
+			o := followObsBoard(read, cost, r, f)
+			va, vb := followJudge(a, o), followJudge(b, o)
+			agreed := va.presence == followAgree && va.side != followDisagree
+			broken := vb.presence == followDisagree || vb.side == followDisagree
+			if agreed && broken {
+				return squareText(r, f), true
+			}
+		}
+	}
+	return "", false
+}
+
 // followRewindProbe は、末尾の推測の手を戻した局面から撮った 1 枚が**もっとよく説明できるか**を探す。
 //
 // 比べるのは**先後と駒の有無の食い違い**だけ（`followSideCost`。駒の種類は見ない ——
@@ -443,6 +479,12 @@ func (f *follower) followRewindProbe(board *position.Board, cost *position.CellC
 		if reachedFromTip(after) {
 			log.Follow.Info("差し替えても、先端に手を足した局面と同じになります（差し替えません）",
 				"元の手", old, "新しい手", moves, "根拠", why)
+			return "", false
+		}
+		// ⚠️ **先端で読みと合っていたマスを崩す差し替えはしない**（2026-12-07。`followRewindBreaks`）。
+		if sq, broken := followRewindBreaks(tip.Board, after.Board, board, cost, skip); broken {
+			log.Follow.Info("差し替えると、先端では読みと合っていたマスが食い違います（差し替えません）",
+				"元の手", old, "新しい手", moves, "マス", sq, "根拠", why)
 			return "", false
 		}
 		return why, true
