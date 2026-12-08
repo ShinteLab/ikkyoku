@@ -21,6 +21,7 @@ import { CaptureService } from "../bindings/ikkyoku";
 import { KifuService, StudyService } from "../bindings/github.com/ShinteLab/ikkyoku/app";
 import type { StudyState } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
 import { mountFetchCards } from "./fetchcards";
+import { mountOwnCards } from "./owncards";
 import { confirmStopFollow } from "./followguard";
 import { attachHints } from "./hint";
 import { iconMarkup } from "./icon";
@@ -47,6 +48,8 @@ export interface InputTabHandle {
   // ⚠️ **撮る経路と共用する**（撮ったのか読み込んだのかで別の面を作らない）。
   // 書くのは `edittab.ts` の showShot / showResult / showError と、ここの画像ファイルの読み込みの失敗だけ。
   captureStatus: HTMLParagraphElement;
+  // shown は入力タブを開いたとき（自分の棋譜のカードを取り直す。2026-12-08）。
+  shown(): void;
 }
 
 export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTabHandle {
@@ -244,6 +247,9 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
       <!-- カード。**新しいものが先頭。** 同じ棋譜を取り直した・貼り直したときは
            カードを増やさない（取得は key = 取得元:棋譜 ID、貼り付けは本文のハッシュ）。
            ⚠️ **起動時は仮の一覧（DB）から取得したカードだけを復元し、裏で 1 枚ずつ取り直す**（2026-11-18）。 -->
+      <!-- 自分の棋譜のカード（2026-12-08。owncards.ts）。新規対局と、自分で起こした検討で中継を追い始めたときに Go が立てる。
+           ⚠️ **中身は検討の控え**（本文を持たない）。並びは取得・貼り付けたカードの前（今起こしている棋譜が先）。 -->
+      <div id="own-cards" class="fetch-cards"></div>
       <div id="fetch-cards" class="fetch-cards"></div>
     </div>
 
@@ -498,6 +504,14 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
     onSaved: () => opts.onKifuSaved(),
   });
 
+  // 自分の棋譜のカード（2026-12-08。owncards.ts）。⚠️ **状態の行は取得カードのものを借りる**（行は 1 つ）。
+  const ownCards = mountOwnCards(root, {
+    confirmAnalyze: () => confirmStopFollow("自分の棋譜を解析タブで開く"),
+    onAnalyze: (got) => opts.openStudy(got.state),
+    onSaved: () => opts.onKifuSaved(),
+    setStatus: (msg, kind) => cards.setStatus(msg, kind),
+  });
+
   // 棋譜を読み込むダイアログ（2026-12-06。タイルから開く）。**貼り付け・ファイル・手入力のどれもカードを 1 枚出すだけ**で、
   // 出せたら閉じる。⚠️ **失敗はダイアログの中に出して閉じない**（直して出し直せるように）。
   // ⚠️ **やめても書きかけは残す**（手入力で取り込めたときだけ空にする）。
@@ -631,5 +645,5 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
     );
   });
 
-  return { captureStatus: status };
+  return { captureStatus: status, shown: () => void ownCards.refresh() };
 }

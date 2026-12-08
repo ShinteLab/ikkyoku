@@ -50,6 +50,7 @@ const SOURCE_LABELS: Record<string, string> = {
   fuwalete: "ふわりと将棋",
   url: "URL から取り込み",
   paste: "貼り付け",
+  own: "自作",
 };
 
 const formatDate = (rfc3339: string): string => {

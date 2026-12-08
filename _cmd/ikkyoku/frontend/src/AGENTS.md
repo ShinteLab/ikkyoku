@@ -32,7 +32,7 @@
 | `followcontrol.ts`（中継を追う） | `_docs/cmd-frame.md`（枠の下の帯）+ `_docs/app-follow.md`（中継セッション） |
 | `settingstab.ts` と `settings*.ts`（設定タブ） | `_docs/ui/screens.md`（設定タブの節） |
 | `hint.ts`（設定の説明の吹き出し） | `_docs/ui/screens.md`（設定タブの節） |
-| `fetchcards.ts` / `library.ts` / `kifumarks.ts` | `_docs/app-shelf.md`（理由は `_docs/design-capture.md` の「棋譜データベース（棚）」） |
+| `fetchcards.ts` / `owncards.ts` / `library.ts` / `kifumarks.ts` | `_docs/app-shelf.md`（理由は `_docs/design-capture.md` の「棋譜データベース（棚）」） |
 
 （パスはリポジトリ直下から。`_docs/ui/` はここから見ると `../../../../_docs/ui/`）
 
@@ -103,6 +103,7 @@
 |---|---|
 | `inputtab.ts` | 入力タブ |
 | `fetchcards.ts` | 中継から取得（入力タブのカード） |
+| `owncards.ts` | 自分の棋譜のカード（入力タブ。新規対局・中継を追って起こした棋譜） |
 | `library.ts` | 棋譜タブ（棚） |
 | `kifumarks.ts` | 棋譜の印 |
 | `edittab.ts` | 訂正タブ（撮った結果を描く） |

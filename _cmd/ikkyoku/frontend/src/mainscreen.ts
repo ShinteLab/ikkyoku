@@ -440,6 +440,10 @@ export function mountMainScreen(root: HTMLElement): void {
     if (target === libraryTab) {
       libraryUI.reveal();
     }
+    // 入力タブは開くたびに自分の棋譜のカードを取り直す（解析タブで手を足した・新規対局を始めた）。
+    if (target === inputTab) {
+      inputUI.shown();
+    }
     if (target === studyTab) {
       // 盤のグリッド・グラフ・縦のバーの遊びを測り直し、（連続モードなら）解析を始める
       // （中身と順番は studytab.ts の shown）。
