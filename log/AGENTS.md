@@ -31,21 +31,21 @@
   7 日から延ばした —— 圧縮で diag の 3MB が 0.28MB ほどになり、90 日でも 30MB ほど）。dev でも配る exe でも同じ場所（2026-10-11）。
   片付けは wenteasy/log v0.4.0 の `RollingFileWriter`（`tidy`。そのファイルを開いたときに別の goroutine で）。⚠️ **起動時の
   `removeOld` を消さないこと** —— 開かない名前（配る exe の diag・追従を切ってある日の follow）は wenteasy/log の片付けが走らない。
-  ⚠️ **中継の録画と撮った画像の日数（7 日）は `KeepDays` と別**（`_cmd/ikkyoku` の `followRecordKeepDays`・`ikkyoku.CaptureKeepDays`。PNG は圧縮が効かない）
+  ⚠️ **中継の録画と撮った画像の日数（7 日）は `KeepDays` と別**（`followcam` の `followRecordKeepDays`・`ikkyoku.CaptureKeepDays`。PNG は圧縮が効かない）
   それまでは実行ファイルの隣で 14 日残していたが、配る exe の置き場所に記録が溜まるうえ、何日も前の記録を掘って
   デバッグすることは無い。⚠️ **ログの書き出し先を実行ファイルの隣に戻さない**
 - **追従のファイル**（2026-10-10）: `log.Follow.Info(...)` で出したものは
   `ikkyoku-follow_<日付>.log` **だけ**に出す（**コンソールにも本体のファイルにも出さない**。
   中継を追っているあいだ 1 周ごとに何行も出て、ターミナルが埋まったため）。
   ⚠️ **Warn 以上は本体（ファイルとコンソール）にも出す**（追従のファイルはふだん見ないので、警告を見落とさないため）。
-  ⚠️ **追跡を始めた・止めたは本体にも 1 行ずつ出す**（2026-10-10。「中継の追跡を始めました／止めました」。`_cmd/ikkyoku` の
+  ⚠️ **追跡を始めた・止めたは本体にも 1 行ずつ出す**（2026-10-10。「中継の追跡を始めました／止めました」。`followcam` の
   `AnchorBoard` / `EndFollow` が `log.Info` でも出す）—— 本体だけ読んでいて、いつ追っていたかが分からなかった。
   ファイルは書いたときに作る（追わなかった日は無い）。古いものを消すのは本体と同じ。行には `logger=follow` が付く。
   ⚠️ **残すのは設定「中継の録画とログを残す（デバッグ）」（`followDebug`）が入っているときだけ**（2026-10-11。
   `Options.Follow` / `SetFollow`。切り替えたその場で効く。dev でも配る exe でもこの設定だけで決まる）。切ってあるときは
   ファイルを作らず、Warn 以上と始めた・止めたの 1 行だけが本体に出る（始めた・止めたは INFO なので、配る exe の既定では出ない）。⚠️ **切り替えは `switchHandler` で**
   （`log.Follow` は Init より前に作られた Logger で、書くたびに派生する。派生も同じスイッチを見る）
-  **中継の追従（Phase 6）のログは `log.Follow` で出すこと**（`app/follow*.go`・`_cmd/ikkyoku` の追従の周）。
+  **中継の追従（Phase 6）のログは `log.Follow` で出すこと**（`app/follow*.go`・`followcam` の追従の周）。
   `log.Follow` は `*slog.Logger` なので `Infof` や `Trace` は無い（`Info` / `Debug` / `Warn` / `Error`、それ以外の段階は `Log`）。
   振り分けは `setup.go` の `namedRouter`（Named が `WithAttrs` で付ける印で名前のファイルへ）。
   分ける名前を増やすなら `setup.go` の `separated` に足す

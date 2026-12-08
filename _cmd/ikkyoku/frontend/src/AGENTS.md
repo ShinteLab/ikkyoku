@@ -26,7 +26,7 @@
 | `evalgraph.ts` / `evalgraphpane.ts` | **`_docs/ui/evalgraph.md`** |
 | `graphscreen.ts` / `studyscreen.ts` | **`_docs/ui/detach.md`** |
 | `veildrag.ts` | **`_docs/ui/study-pane.md`**（連続解析の幕の節） |
-| `frame.ts` / `main.ts` | `_docs/ui/screens.md` + 親 `AGENTS.md` の「透過と Frameless」（**枠の下の帯**は `_docs/cmd-frame.md`） |
+| `frame.ts` / `main.ts` | `_docs/ui/screens.md` + `_docs/cmd-frame.md` の「透過と Frameless」（**枠の下の帯**も同じ文書） |
 | `inputtab.ts`（入力タブ） | `_docs/ui/screens.md`（タブの分け方の節。入力タブの並び） |
 | `trainsend.ts`（訂正データの送信） | `_docs/ui/editor.md` |
 | `followcontrol.ts`（中継を追う） | `_docs/cmd-frame.md`（枠の下の帯）+ `_docs/app-follow.md`（中継セッション） |

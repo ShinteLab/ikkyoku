@@ -8,7 +8,7 @@
 
 送り口は **`suteme` の `POST /api/register`**（`suteme/training/api.go`）。
 ikkyoku 側は HTTP クライアント（`ikkyoku/training`）と Wails Service
-（`_cmd/ikkyoku/trainingservice.go`）だけを持つ。**サンプルの作り方は書かない**
+（`app/trainingservice.go`）だけを持つ。**サンプルの作り方は書かない**
 （81 マスの切り出しは向こうの `samplesFromRegion`）。
 
 ```
@@ -31,7 +31,7 @@ GET  /api/status     今このサーバに送ってよいか（**/api/health で
   - **scheme を書かずにポートも書かなければ 8080 を補う**（`127.0.0.1` と打って 80 番へ行かないように）。
     scheme を書いたら URL のとおり（リバースプロキシ越しなら 80 / 443 が普通）
   - ⚠️ **組み立てられない URL は保存しない**（`SetTraining` がエラーを返す）。黙って別の宛先へ送らない
-  - 旧形式（`host` / `port`）は読み込みの入口で `url` へ移す（`ikkyoku.migrateTraining`）
+  - 旧形式（`host` / `port`）は読み込みの入口で `url` へ移す（`config.migrateTraining`）
 - **設定の「有効」は送信ボタンを出すかどうかであって、自動送信のスイッチではない。**
   送るのは確定後にボタンを押したときだけ
 - ⚠️ **送るのは `EditState.labelSfen`。`sfen` を送らないこと。**
@@ -91,7 +91,7 @@ GET  /api/status     今このサーバに送ってよいか（**/api/health で
 
 ## ⚠️ 送る SFEN は「手前が先手」の規約に従う
 
-suteme 側の要求（`suteme/CLAUDE.md`「先後の割り当ては『手前が先手』で固定」）。
+suteme 側の要求（`suteme/AGENTS.md`「先後の割り当ては『手前が先手』で固定」）。
 実際の対局で後手が手前に映っていても、**画像に見えているとおり**＝手前側を先手として
 表現した SFEN を送る。規約を外れた SFEN は向き正規化（`if !black { Rotate180 }`）を
 狂わせ、**その出所だけ上下反転したサンプルを作る**。機械には検出できない。

@@ -68,7 +68,7 @@
 性格が違う）—— 盤は 1 つしかなく駒の字も同時に 1 つしか使えないので、
 **2 つに印が付いているという表せてはいけない状態**が作れてしまう。画面はラジオ。
 
-- ⚠️ **family は登録ごとに違う名前**（`ikkyoku.PieceFontFamily` = `ShogiUser-<id>`）。
+- ⚠️ **family は登録ごとに違う名前**（`config.PieceFontFamily` = `ShogiUser-<id>`）。
   **同梱の `ShogiSFEN` とも必ず違うこと** —— 同名で二重に登録すると
   どちらが当たるかがブラウザ任せになり、**同梱に戻せなくなる**
   （`core/web/README.md` の「family 名を揃えないこと」）

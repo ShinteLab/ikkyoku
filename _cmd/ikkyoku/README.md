@@ -23,7 +23,7 @@ task build:embed                  # 配布用: 認識器を焼き込んだ exe
 git worktree では存在しないので、`npm run build` や `tsc` を単独で打つ前に
 一度生成すること（`wails3 build` / `wails3 dev` は自動で生成する）。
 
-## ウィンドウ（4 枚）
+## ウィンドウ（5 枚）
 
 同じフロントを URL クエリで出し分けている（`frontend/src/main.ts`）。
 
@@ -32,7 +32,8 @@ git worktree では存在しないので、`npm run build` や `tsc` を単独�
 | 枠 | `/?window=frame` | 盤に重ねる透過ウィンドウ。**「どこを撮るか」の定義そのもの** |
 | メイン画面 | `/?window=main` | アプリ本体（5 タブ）。**閉じるとアプリが終了する** |
 | 評価値グラフ | `/?window=evalgraph` | 解析タブから切り離したグラフ。**閉じるとドックに戻る** |
-| 解析の列 | `/?window=study` | 解析タブから切り離した候補手・手順。同上 |
+| 候補手 | `/?window=study` | 解析タブから切り離した候補手。同上 |
+| 手順 | `/?window=moves` | 解析タブから切り離した手順。同上 |
 
 ## 設計判断はどこに書いてあるか
 
