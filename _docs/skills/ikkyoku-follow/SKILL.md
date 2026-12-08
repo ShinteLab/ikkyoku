@@ -101,6 +101,29 @@ IKKYOKU_REPLAY=<動画> IKKYOKU_REPLAY_MODEL=<設定の sutemeDataDir> IKKYOKU_R
 - 正しい手順 `IKKYOKU_REPLAY_TRUTH` を渡すと、食い違う手を足したところで直して追い直す（人が手で直したのと同じ）
 - 枠は動画の全体（`IKKYOKU_REPLAY_REGION=x,y,w,h` で変えられる）。追従のログには 1 周ごとに「再生の時刻」が出るので、
   手の前後の 1 枚は ffmpeg でその時刻を切り出して見る
+- `IKKYOKU_REPLAY_DEBUG=1` で録画も残る（ログの置き場所の下の `follow/`）。終わりに標準エラーへ `REPLAY_METRICS {json}` の 1 行
+  （手ごとの時刻・見失いの列・周の数）が出る
+
+### 定数を録画で測る（2026-12-09）
+
+**定数はコンパイル時の値なので、モジュールの写しを作って環境変数で差し替える**（リポジトリは汚さない）:
+
+```bash
+python _docs/skills/ikkyoku-follow/references/replay_tune.py . <空のディレクトリ>/mod
+cd <空のディレクトリ>/mod && GOWORK=off go test -c -o ../replay.exe ./app
+# 1 本ごとに出力先を分け、親ディレクトリ名を「<設定>_<回>」にする
+IKKYOKU_REPLAY=<動画> IKKYOKU_REPLAY_MODEL=<学習データ> IKKYOKU_REPLAY_LOG=<runs/faint025_1> TUNE_cellFaint=0.25 \
+  ../replay.exe -test.run TestFollowReplay -test.v -test.timeout 90m > runs/faint025_1/out.txt 2>&1
+PYTHONIOENCODING=utf-8 python _docs/skills/ikkyoku-follow/references/replay_compare.py <正解の手順> runs/*/out.txt
+```
+
+- 振れる定数は `replay_tune.py` の `TARGETS`。⚠️ **写しはコミット済みの HEAD から作る**（手元の直しは入らない）
+- ⚠️ **同じ定数でも、通る回と崩れる回がある**（高槻の 1 本で、既定のまま 12 回中 5 回）。1 周の時刻が実時間で進むので、
+  回ごとに撮るコマがずれる。**1 設定 6〜9 回は流し、既定も同じ負荷で一緒に流す**。並列は 6 本で 1 本の速さがほぼ落ちなかった（20 コア）
+- ⚠️ **崩れた回は周の数が少なく見えるが、原因ではなく結果**（崩れたあと重い読みが続く）。負荷を疑うなら、崩れる前の時刻までの周で比べる
+- ⚠️ **正解の手順と手の文字列で比べない**（順番の入れ替えや、打ってすぐ取られた歩は盤から見分けられない）。`replay_compare.py` は盤面で比べる
+- ⚠️ `xargs -L 1` で並べるときは**行末に空白を残さない**（次の行と繋がって、別の設定で走る）
+- 2026-12-09 の結果は `references/replay-constants.md`
 
 ## ログの読み方
 
@@ -197,7 +220,7 @@ IKKYOKU_REPLAY=<動画> IKKYOKU_REPLAY_MODEL=<設定の sutemeDataDir> IKKYOKU_R
 | `detectMissMax` | 8 | 同 | 盤が見つからない周が続いたら 1 枚は読む |
 | `DiffSamples` / `DiffLevel` | 160 点 / 差 10 | `diff.go` | 見る点の数・明るさの差 |
 | `followTick` / `followSoon` | 250ms / 50ms | `app/followsession.go` | 撮る間隔 / 追いついていないときの間 |
-| `followLostLimit` | 5 周 | 同 | 「見失っています」と言い出すまで |
+| `followLostLimit` | 5 周 | 同 | 「見失っています」と言い出すまで。**実測済み**（2026-12-09。戻る列は 4 周以内。`references/replay-constants.md`） |
 | `followDeepDepth` | 8 手 | `app/followpending.go` | ぴったり合う手順と、修復より安く合う手順を探す深さ（修復の最初の答えは 4 手まで。2026-10-10）。重さは `BenchmarkConnectDeep` |
 
 - **詰める材料**: 「追跡を止めました」の**省いた割合**（低すぎればふるいが素通し）と、
