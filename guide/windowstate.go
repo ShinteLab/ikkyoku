@@ -34,6 +34,12 @@ const (
 	DefaultGraphHeight = 260
 	MinGraphWidth      = 320
 	MinGraphHeight     = 140
+	// これより小さい評価値グラフの窓は「小さすぎる」として、出す代わりにドックへ戻す
+	// （2026-12-08。`GraphTooSmall`）。既定の 2/3 ほど —— 下限（上の Min）は OS が
+	// リサイズで守るので、縮んだ窓はたいてい下限に張り付いて出てくる。下限ちょうどで
+	// 判定すると、その窓を拾えない。
+	SmallGraphWidth  = 480
+	SmallGraphHeight = 180
 
 	// 候補手の窓（切り離したとき。2026-09-08）。**縦に長いほうが読める**
 	// ——エンジンのカードが縦に積まれる面なので、横に広げても余るだけ。
@@ -160,6 +166,16 @@ func saveWindowStateTo(path string, st WindowState) error {
 		return fmt.Errorf("ikkyoku: ウィンドウ状態の書き込みに失敗しました: %w", err)
 	}
 	return nil
+}
+
+// GraphTooSmall は、切り離した評価値グラフの窓が**読めないほど小さい**かを返す（2026-12-08）。
+// w, h は窓の大きさ（DIP。`WebviewWindow.Size()` の値）。どちらか一方でも下回れば小さい
+// —— グラフは横に 150 手を並べ、縦に評価値の幅を取るので、片方が潰れても読めない。
+//
+// 起動のあと評価値グラフの窓が小さく出ることがあった（条件は分かっていない）。元の大きさを
+// 取り戻すより、**小さければドックに戻して見せる**ことにした（ユーザーの判断）。
+func GraphTooSmall(w, h int) bool {
+	return w < SmallGraphWidth || h < SmallGraphHeight
 }
 
 // SafeFallback は Run() 前(スクリーン情報が使えない段階)での簡易な安全策。

@@ -13,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/ShinteLab/ikkyoku"
+	"github.com/ShinteLab/ikkyoku/guide"
 	"github.com/ShinteLab/ikkyoku/log"
 )
 
@@ -26,6 +27,15 @@ import (
 // これが無いと、**メイン画面のペインが出てこない**（グラフがどこにも無くなる）。
 func (s *CaptureService) applyEvalGraphDetached(detached bool) {
 	s.paneDetached.graph = detached
+	// ⚠️ **人が「切り離す」を押したときは、小さい窓を既定の大きさに戻してから出す**（2026-12-08）。
+	// 小さい窓は `syncPaneWindows` がドックへ戻すので、戻さないと**押しても切り離せない**。
+	// ここに来る true は押したときだけ（起動時は `initPaneDetached`、閉じたときは false）。
+	if detached && s.wins != nil && s.wins.graph != nil {
+		if w, h := s.wins.graph.Size(); guide.GraphTooSmall(w, h) {
+			log.Info("評価値グラフの窓が小さいので、既定の大きさに戻します", "width", w, "height", h)
+			s.wins.graph.SetSize(guide.DefaultGraphWidth, guide.DefaultGraphHeight)
+		}
+	}
 	s.syncPaneWindows()
 	// ⚠️ **前に出すのは人が押したときだけ**（`syncPaneWindows` では呼ばない）。
 	// タブを移っただけでフォーカスを奪うと、**解析タブに戻るたびに
@@ -82,6 +92,12 @@ func (s *CaptureService) SetStudyTabActive(on bool) {
 // **位置も大きさも失う**（枠と同じ扱い）。
 // ⚠️ **中身は隠れていても動いている**ので、出し直しに待ち時間は無い
 // （`studyscreen.ts` / `graphscreen.ts` の「切り離していない窓も動いている」）。
+//
+// ⚠️ **評価値グラフの窓は、小さければ出さずにドックへ戻す**（2026-12-08。`guide.GraphTooSmall`）。
+// 起動のあと小さく出ることがあり（条件は分かっていない）、元の大きさを取り戻すより
+// ドックで見せるほうがよい、という判断。出す前と出した後の両方で見る（出した拍子に
+// 縮む場合もありうる）。⚠️ **候補手と手順には当てていない**（小さく出たという報告が無く、
+// 細長く置く使い方もありうる）。
 func (s *CaptureService) syncPaneWindows() {
 	if s.wins == nil {
 		return
@@ -91,11 +107,24 @@ func (s *CaptureService) syncPaneWindows() {
 		name     string
 		win      *application.WebviewWindow
 		detached bool
+		// tooSmall は出すには小さすぎる窓か（nil なら見ない）。
+		tooSmall func(w, h int) bool
 	}{
-		{"graph", "評価値グラフの窓", s.wins.graph, s.paneDetached.graph},
-		{"side", "候補手の窓", s.wins.side, s.paneDetached.side},
-		{"moves", "手順の窓", s.wins.moves, s.paneDetached.moves},
+		{"graph", "評価値グラフの窓", s.wins.graph, s.paneDetached.graph, guide.GraphTooSmall},
+		{"side", "候補手の窓", s.wins.side, s.paneDetached.side, nil},
+		{"moves", "手順の窓", s.wins.moves, s.paneDetached.moves, nil},
 	} {
+		small := func() bool {
+			if w.tooSmall == nil {
+				return false
+			}
+			ww, hh := w.win.Size()
+			if !w.tooSmall(ww, hh) {
+				return false
+			}
+			log.Info("窓が小さいので、出さずにドックに戻します", "window", w.name, "width", ww, "height", hh)
+			return true
+		}
 		if w.win == nil {
 			continue
 		}
@@ -109,11 +138,23 @@ func (s *CaptureService) syncPaneWindows() {
 		if w.win.IsVisible() {
 			continue
 		}
+		// 小さければ出さない（戻すのは `onPaneShowFailed`。設定もドックに揃い、隠すのは
+		// そこから呼び直される `syncPaneWindows`）。
+		if small() {
+			if s.onPaneShowFailed != nil {
+				s.onPaneShowFailed(w.kind)
+			}
+			continue
+		}
 		w.win.Show()
 		// ⚠️ **出せなかったらドックへ戻すこと**（設計原則3）。設定だけが
 		// 「切り離し」で残ると、**中身がどこにも無いうえ戻す入口も無い。**
 		if !w.win.IsVisible() && s.onPaneShowFailed != nil {
 			log.Warn("窓を出せませんでした。ドックに戻します", "window", w.name)
+			s.onPaneShowFailed(w.kind)
+			continue
+		}
+		if small() && s.onPaneShowFailed != nil {
 			s.onPaneShowFailed(w.kind)
 		}
 	}

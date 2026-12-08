@@ -169,6 +169,30 @@ func TestSafeFallback(t *testing.T) {
 	}
 }
 
+// 小さく出た評価値グラフの窓をドックへ戻す判定。⚠️ **下限（Min）に張り付いた窓を拾うこと**
+// —— OS が下限より小さくさせないので、縮んだ窓はたいてい下限ちょうどで出てくる。
+// 既定の大きさで出た窓をドックへ戻さないことも見ている（切り離せなくなる）。
+func TestGraphTooSmall(t *testing.T) {
+	tests := []struct {
+		name string
+		w, h int
+		want bool
+	}{
+		{"既定は小さくない", DefaultGraphWidth, DefaultGraphHeight, false},
+		{"境目ちょうどは小さくない", SmallGraphWidth, SmallGraphHeight, false},
+		{"下限に張り付いた窓は小さい", MinGraphWidth, MinGraphHeight, true},
+		{"幅だけ足りない", SmallGraphWidth - 1, DefaultGraphHeight, true},
+		{"高さだけ足りない", DefaultGraphWidth, SmallGraphHeight - 1, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := GraphTooSmall(tt.w, tt.h); got != tt.want {
+				t.Errorf("GraphTooSmall(%d, %d) = %v, want %v", tt.w, tt.h, got, tt.want)
+			}
+		})
+	}
+}
+
 // 保存位置が今の画面の外（外したモニタ・解像度の変更）でも、窓が画面の外へ飛ばないための歯止め。
 func TestClampToArea(t *testing.T) {
 	area := Window{X: 100, Y: 50, Width: 1000, Height: 800}
