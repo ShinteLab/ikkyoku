@@ -374,6 +374,24 @@
   gap: 3px;
 }
 
+/* 先手と後手・日付と場所は 2 つずつ横に並べる（2026-12-08。縦に積むとモーダルが窓に収まらない）。 */
+.library-annotate-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+/* 日付と時刻（時刻は空でよい）。 */
+.library-annotate-date {
+  display: flex;
+  gap: 4px;
+}
+
+.library-annotate-date .library-annotate-input {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .library-annotate-input {
   padding: 5px 8px;
   font: inherit;
