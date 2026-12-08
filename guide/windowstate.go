@@ -125,23 +125,20 @@ func loadWindowStateFrom(path string) WindowState {
 	if err := json.Unmarshal(b, &st); err != nil {
 		return def
 	}
-	if st.Frame.Width <= 0 || st.Frame.Height <= 0 {
-		st.Frame = def.Frame
-	}
-	if st.Main.Width <= 0 || st.Main.Height <= 0 {
-		st.Main = def.Main
-	}
-	// ⚠️ **古い app-window.json には graph が無い**（0 で読まれる）ので、
-	// ここで既定に倒すこと。倒さないと**大きさ 0 の窓**が出る。
-	if st.Graph.Width <= 0 || st.Graph.Height <= 0 {
-		st.Graph = def.Graph
-	}
-	if st.Side.Width <= 0 || st.Side.Height <= 0 {
-		st.Side = def.Side
-	}
-	if st.Moves.Width <= 0 || st.Moves.Height <= 0 {
-		st.Moves = def.Moves
-	}
+	// ⚠️ **下限（Min）より小さい保存値も既定に倒す**（2026-12-08。0 以下だけを見ていた）。
+	// OS は人の操作では下限より小さくさせないので、下限を割った値は壊れた記録 ——
+	// 最小化中の窓は Windows が「-32000 の位置に 160×28」という仮の矩形を返し、
+	// それが記録されると**次の起動でタイトルバーだけの窓**が出る（`geometryTracker.record`）。
+	// ⚠️ **古い app-window.json には graph / side / moves が無い**（0 で読まれる）ので、
+	// これで既定に倒れる。倒さないと**大きさ 0 の窓**が出る。
+	// ⚠️ **枠だけは 0 以下しか見ない。** 保存する高さは下の帯のぶんを引いてある
+	// （`saveWindowState` の `frameFooterPx`）ので、下限ちょうどの枠は下限を割って保存される。
+	// 既定に倒すと**中継に合わせた位置ごと失う**。
+	st.Frame = orDefault(st.Frame, def.Frame, 1, 1)
+	st.Main = orDefault(st.Main, def.Main, MinMainWidth, MinMainHeight)
+	st.Graph = orDefault(st.Graph, def.Graph, MinGraphWidth, MinGraphHeight)
+	st.Side = orDefault(st.Side, def.Side, MinSideWidth, MinSideHeight)
+	st.Moves = orDefault(st.Moves, def.Moves, MinMovesWidth, MinMovesHeight)
 	return st
 }
 
@@ -166,6 +163,15 @@ func saveWindowStateTo(path string, st WindowState) error {
 		return fmt.Errorf("ikkyoku: ウィンドウ状態の書き込みに失敗しました: %w", err)
 	}
 	return nil
+}
+
+// orDefault は、保存値の幅か高さが下限を割っていれば既定を返す（位置も既定に戻す ——
+// 壊れた記録の位置は最小化の仮の位置でありうる）。
+func orDefault(w, def Window, minW, minH int) Window {
+	if w.Width < minW || w.Height < minH {
+		return def
+	}
+	return w
 }
 
 // GraphTooSmall は、切り離した評価値グラフの窓が**読めないほど小さい**かを返す（2026-12-08）。

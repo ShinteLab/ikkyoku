@@ -68,6 +68,35 @@ func TestLoadWindowStateNonPositiveSize(t *testing.T) {
 	}
 }
 
+// 最小化の仮の矩形（-32000 に 160×28）が記録されても、次の起動でタイトルバーだけの窓を出さないための歯止め。
+// ⚠️ **枠は 0 以下しか見ない**（保存する高さは帯のぶんを引いてあり、下限を割りうる。倒すと中継に合わせた位置を失う）。
+func TestLoadWindowStateBelowMin(t *testing.T) {
+	path := writeWindowStateFile(t, `{
+  "frame": {"x": 1, "y": 2, "width": 160, "height": 28},
+  "main": {"x": -32000, "y": -32000, "width": 160, "height": 28},
+  "side": {"x": 5, "y": 6, "width": 300, "height": 240},
+  "moves": {"x": 7, "y": 8, "width": 259, "height": 700},
+  "graph": {"x": -32000, "y": -32000, "width": 160, "height": 28}
+}`)
+	got := loadWindowStateFrom(path)
+	def := DefaultWindowState()
+	if want := (Window{X: 1, Y: 2, Width: 160, Height: 28}); got.Frame != want {
+		t.Errorf("Frame = %+v, want %+v", got.Frame, want)
+	}
+	if got.Main != def.Main {
+		t.Errorf("Main = %+v, want %+v", got.Main, def.Main)
+	}
+	if got.Graph != def.Graph {
+		t.Errorf("Graph = %+v, want %+v", got.Graph, def.Graph)
+	}
+	if want := (Window{X: 5, Y: 6, Width: 300, Height: 240}); got.Side != want {
+		t.Errorf("Side = %+v, want %+v（下限ちょうどは残す）", got.Side, want)
+	}
+	if got.Moves != def.Moves {
+		t.Errorf("Moves = %+v, want %+v", got.Moves, def.Moves)
+	}
+}
+
 // 壊れたファイル・無いファイルで起動できなくならない（既定値で開く）ための歯止め。
 func TestLoadWindowStateBroken(t *testing.T) {
 	def := DefaultWindowState()

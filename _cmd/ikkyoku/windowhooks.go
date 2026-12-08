@@ -336,7 +336,10 @@ func saveWindowState(wins *appWindows) {
 		log.Error("ウィンドウ状態の保存に失敗しました", "error", err)
 		return
 	}
-	log.Info("ウィンドウ状態を保存しました", "frame", st.Frame, "main", st.Main)
+	// 切り離した窓の大きさも残す（2026-12-08。評価値グラフの窓が小さく出たとき、
+	// 終了時に何が保存されたかがログから追えなかった）。
+	log.Info("ウィンドウ状態を保存しました", "frame", st.Frame, "main", st.Main,
+		"graph", st.Graph, "side", st.Side, "moves", st.Moves)
 }
 
 // ---- ホットキー -----------------------------------------------------------

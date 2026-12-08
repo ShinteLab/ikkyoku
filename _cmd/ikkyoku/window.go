@@ -92,7 +92,16 @@ func (t *geometryTracker) attach(win *application.WebviewWindow) {
 // record は今のウィンドウの位置・サイズを読んで記録する。
 // 非表示のウィンドウや破棄途中のウィンドウでは不正な値が返りうるので、
 // サイズが正の値のときだけ採用する(不正な値で上書きしない)。
+//
+// ⚠️ **最小化しているあいだは記録しないこと**（2026-12-08）。Windows は最小化した窓に
+// 「-32000 の位置に 160×28」という仮の矩形を返し、最小化でもリサイズのイベントが来る。
+// 記録すると、最小化したまま終了したときに**次の起動でタイトルバーだけの窓**が出る
+// （読み込みの側でも下限を割った値は既定に倒している。`guide.loadWindowStateFrom`）。
 func (t *geometryTracker) record(win *application.WebviewWindow) {
+	if win.IsMinimised() {
+		log.Debug("最小化しているのでウィンドウ位置の記録を見送りました", "window", t.name)
+		return
+	}
 	x, y := win.Position()
 	w, h := win.Size()
 	if w <= 0 || h <= 0 {
