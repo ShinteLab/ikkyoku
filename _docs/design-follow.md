@@ -554,4 +554,4 @@
 **制約は `_docs/position-connect.md`（`Connect`）・`_docs/app-follow.md`（`followProbe` / `FollowAuto`）・
 `_docs/cmd-capture.md`（ふるい・録画・枠の札）。実機での調整とデバッグ（症状から引く表・
 録画とログの読み方・定数の詰め方・実測）はスキル `ikkyoku-follow`。**
-⚠️ **足す前に `TODO.md`「4. 追従の作りを見直す」を読むこと**（今の作りは継ぎ接ぎ）。
+⚠️ **足す前に `TODO.md`「4. 追従（Phase 6）の作りを見直す」を読むこと**（今の作りは継ぎ接ぎ）。

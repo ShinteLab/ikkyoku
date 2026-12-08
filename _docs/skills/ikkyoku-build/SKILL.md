@@ -17,13 +17,13 @@ description: ikkyoku（一局）をビルドする・動かす・配る。go bui
 
 ```powershell
 cd ikkyoku
-go build ./...      # app / guide / position / analyze / recognize / legal / piecefont / training / usi
+go build ./...      # app / config / followcam / guide / log / position / analyze / recognize / legal / piecefont / training / usi
 go vet ./...
 go test ./...
 ```
 
 **普段直すのはこちら側**（Service は `app/`、枠の幾何は `guide/`）。
-`_cmd/ikkyoku` は 7 ファイル・2,745 行しか無い。
+`_cmd/ikkyoku` は 28 ファイル・約 3,800 行（テスト込み）しか無い。
 
 ```powershell
 cd _cmd\ikkyoku

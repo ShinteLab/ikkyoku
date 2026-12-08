@@ -66,7 +66,7 @@
   画面全体だと**消費時間の秒読みで毎周「変化あり」になり素通しになる**。
   ⚠️ **判断できないときは読むほうへ倒すこと**（落とした手は戻らない）。
   ⚠️ **省いた周を見送りとして数えないこと**（`followcam.Shot.Skipped`）——
-  `followLost` も録画も「読んだのに繋がらなかった」ためのもので、混ぜると
+  見失いの数え（`lost` / `followLostLimit`）も録画も「読んだのに繋がらなかった」ためのもので、混ぜると
   **長考のたびに「見失っています」と出る**（ふるいの全体の流れはスキル `ikkyoku-follow`）
   ⚠️ **省き続けたら読むこと**（`gateSkipMax` ＝ 約 10 秒。**実機で踏んだ** ——
   **指したのに「変わっていません」と出続けて 1 手も進まなかった**）。
@@ -90,7 +90,7 @@
   ⚠️ **落としても `OffBoard` として返すこと**（`Skipped` にしない）——
   画面の振る舞いは変えない。⚠️ **`noteQuiet` と受け側は `OffBoard` を先に見ること**
   （この段で落ちた周は**読んでいないので SFEN が空**）
-- **訂正してから追うときのマスタは訂正した 1 枚**（2026-10-09。`AnchorBoard` → `pickAnchor`）。理由は
+- **訂正してから追うときのマスタは訂正した 1 枚**（2026-10-09。`AnchorBoard` → `followcam.PickAnchor`）。理由は
   `_docs/design-follow.md` の「訂正してから追うときのマスタは訂正した 1 枚」。
   `Capture` が撮った 1 枚を控え（`noteShot` → `lastShot`）、フロントが「この局面を解析する」で根を採った直後に
   訂正タブの画像のパスを渡す（`SetFollowShot` → `followShot`。そのときの検討の id を添える）。
@@ -103,9 +103,9 @@
   録画の `master.png` は訂正した 1 枚
 - ⚠️ **録画は設定「中継の録画とログを残す（デバッグ）」（`followDebug`）を入れたときだけ**（2026-10-11。dev でも配る exe でも。
   `startFollowDir` が作らず、`SaveFollowFrame` / `SaveFollowMiss` も追っている途中で切ったら残さない）。
-  置き場所は**ログと同じ一時ディレクトリの `ikkyoku` の `follow`**（`followRecordRoot`。それまでは `%APPDATA%\ikkyoku\captures\follow`
+  置き場所は**ログと同じ一時ディレクトリの `ikkyoku` の `follow`**（`followcam.RecordRoot`。それまでは `%APPDATA%\ikkyoku\captures\follow`
   で、消す仕組みが無く 102 回分・2GB 溜まっていた）。⚠️ **1 週間（`followRecordKeepDays`。ログの `log.KeepDays` とは別）より前の録画は、起動時と追い始めに消す**
-  （`removeOldRecordings`。名前が録画の時刻として読めるディレクトリだけ）
+  （`followcam.RemoveOldRecordings`。名前が録画の時刻として読めるディレクトリだけ）
 - ⚠️ **録画は「追う盤」と「手を決めた 1 枚」だけ**（2026-09-15。
   `<録画の場所>/<開始時刻>/` に `master.png` / `042-7g7f.png`（推測なら `-guess`）/
   繋げなかった周の `x042-choices-1.png`）。誤認識が「手が被った」のか「認識器が弱い」

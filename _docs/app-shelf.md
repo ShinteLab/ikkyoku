@@ -130,7 +130,7 @@ kicho の `store` は接続を 1 本に絞っているので、止まらない�
   **kicho の版を上げてビルドし直せば揃う**（上げ方はスキル `ikkyoku-build`）
 - ⚠️ **存在チェックをしない**（SQLite は無ければ作る）。まだ無い場所を先に書く
   順序が普通にある（エンジンのパスとはそこが違う）
-- ⚠️ **変えたその場で開き直す**（`SettingsService.onKifuDBPath` → `KifuService.open`）。
+- ⚠️ **変えたその場で開き直す**（`SettingsService.OnKifuDBPath` → `KifuService.Open`）。
   **`SettingsService` から DB を直に触らないこと**（棚を持っているのは `KifuService`）
 - **開けているかは設定ではなく状態**なので `KifuService.Status` から取る
   （設定は「どこを開こうとしているか」、状態は「開けたか」）
