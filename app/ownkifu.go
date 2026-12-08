@@ -9,7 +9,7 @@ package app
 //	新規対局 / 中継を追い始めた ─→ own の鍵（`newOwnKey`）＋ カード（`StudyService.card`）
 //	入力タブのカード ─ 解析する（OpenOwn）  … 控えから続きを開く（別の棋譜を開いたあとでも）
 //	                 ─ 棋譜に保存（SaveOwn）… kicho の `SaveOwn`（upsert）。終局していればカードを外す
-//	                 ─ 閉じる（CloseOwn）   … カードを外すだけ（控えも棚の棋譜も消さない）
+//	                 ─ 削除（CloseOwn）     … カードを外すだけ（控えも棚の棋譜も消さない）
 //	投了の行の「棋譜に登録」（SaveStudy）     … 自分で起こした検討は SaveOwn と同じ口を通る
 //
 // ⚠️ **カードの中身は控えから引く**（KIF を持たない）。**控えは棋譜ではない**ので、カードが
@@ -402,7 +402,7 @@ func (s *KifuService) SaveOwn(key string) (GameSummary, error) {
 	return toSummary(rec), nil
 }
 
-// CloseOwn は自分の棋譜のカードを閉じる（2026-12-08）。
+// CloseOwn は自分の棋譜のカードの「削除」（2026-12-08）。
 //
 // ⚠️ **外すのはカードだけ。控えも棚の棋譜も消さない**（保存していれば棋譜タブの「解析する」で
 // 続きが開く）。

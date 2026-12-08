@@ -224,7 +224,7 @@ KifuService.SendToStudy(id)
 新規対局（NewGame）/ 中継を追い始めた（StartFollow） → own の鍵（src:own:<乱数>）＋ カード（StudyService.card）
 カード ─ 解析する  OpenOwn  … RestoreKey で控えから続きを開く（今の検討ならそのまま）
        ─ 棋譜に保存 SaveOwn  … kicho の SaveOwn（upsert）→ 棚の id を結ぶ → 終局していればカードを外す
-       ─ 閉じる    CloseOwn … カードを外すだけ
+       ─ 削除      CloseOwn … カードを外すだけ
 投了の行の「棋譜に登録」（SaveStudy） … 自分で起こした検討なら SaveOwn と同じ口（鍵が無ければ振る。カードは立てない）
 ```
 
