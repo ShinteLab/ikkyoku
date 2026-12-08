@@ -107,6 +107,10 @@ func (s *StudyService) linkGame(key, gameID string) bool {
 		return false
 	}
 	s.gameID = gameID
+	s.mu.Unlock()
+	// 棚の行に人が直した対局者名があれば重ねる（2026-12-08。既にある行に結ぶこともある）。⚠️ **ロックの外で**。
+	s.refreshFlags()
+	s.mu.Lock()
 	// ⚠️ **`changed()` を通すこと** —— 控えを書き直させる（`markDirty`）。
 	st := s.changed()
 	s.mu.Unlock()
@@ -284,6 +288,21 @@ func (s *StudyService) NewGame(handicap string) (load KifuLoad, err error) {
 		summary += "（上手＝後手から指します）"
 	}
 	return KifuLoad{State: st, Summary: summary}, nil
+}
+
+// shownName は画面に出す対局者名（棚で人が直した名前があればそれ、無ければ棋譜の名前。2026-12-08）。
+func shownName(edited, fromKifu string) string {
+	if edited != "" {
+		return edited
+	}
+	return fromKifu
+}
+
+// isGame は今の検討が棚の棋譜 id と結んでいるか（棋譜タブで直した名前をすぐ重ねるため）。
+func (s *StudyService) isGame(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.study != nil && id != "" && s.gameID == id
 }
 
 // handicapLabel は画面に出す手合割名（**平手と未設定は空**）。

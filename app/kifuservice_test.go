@@ -202,7 +202,7 @@ func TestKifuServiceWithoutDatabase(t *testing.T) {
 	if _, err := svc.ImportKIF(testKIF); err == nil {
 		t.Error("ImportKIF がエラーを返しません")
 	}
-	if _, err := svc.Annotate("x", "直した棋戦", "備考"); err == nil {
+	if _, err := svc.Annotate("x", GameAnnotation{EventEdited: "直した棋戦", Note: "備考"}); err == nil {
 		t.Error("Annotate がエラーを返しません")
 	}
 	if _, err := svc.Fetch("abc"); err == nil {
@@ -569,7 +569,7 @@ func TestKifuServiceAnnotate(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 
-	got, err := svc.Annotate(saved.ID, "  第67期王位戦 第1局  ", "  二日目の昼まで  ")
+	got, err := svc.Annotate(saved.ID, GameAnnotation{EventEdited: "  第67期王位戦 第1局  ", Note: "  二日目の昼まで  "})
 	if err != nil {
 		t.Fatalf("Annotate: %v", err)
 	}
@@ -626,7 +626,7 @@ func TestKifuServiceAnnotate(t *testing.T) {
 	}
 
 	// 取得した値と同じ名前は「直していない」になる（備考は残る）。
-	g, err = svc.Annotate(saved.ID, "王位戦", "二日目の昼まで")
+	g, err = svc.Annotate(saved.ID, GameAnnotation{EventEdited: "王位戦", Note: "二日目の昼まで"})
 	if err != nil {
 		t.Fatalf("Annotate（同じ名前）: %v", err)
 	}
@@ -635,10 +635,10 @@ func TestKifuServiceAnnotate(t *testing.T) {
 	}
 
 	// 空で取り消せる（「元に戻す」）。
-	if _, err := svc.Annotate(saved.ID, "第67期王位戦 第1局", ""); err != nil {
+	if _, err := svc.Annotate(saved.ID, GameAnnotation{EventEdited: "第67期王位戦 第1局", Note: ""}); err != nil {
 		t.Fatalf("Annotate: %v", err)
 	}
-	g, err = svc.Annotate(saved.ID, "", "")
+	g, err = svc.Annotate(saved.ID, GameAnnotation{EventEdited: "", Note: ""})
 	if err != nil {
 		t.Fatalf("Annotate（取り消し）: %v", err)
 	}
@@ -647,7 +647,7 @@ func TestKifuServiceAnnotate(t *testing.T) {
 	}
 
 	// 無い id は失敗する（kicho の store.ErrNotFound をそのまま返す）。
-	if _, err := svc.Annotate("no-such-id", "x", ""); !errors.Is(err, store.ErrNotFound) {
+	if _, err := svc.Annotate("no-such-id", GameAnnotation{EventEdited: "x", Note: ""}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("無い id で ErrNotFound が返りません: %v", err)
 	}
 }

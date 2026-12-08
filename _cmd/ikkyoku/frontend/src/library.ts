@@ -219,7 +219,16 @@ export function mountLibrary(
     // （描き直すと欄が保存済みの値に戻るので、控えてから書き戻す）。
     const draft = modalNote.value;
     try {
-      const d = await KifuService.Annotate(cur.id, eventEdited, note);
+      // ⚠️ **全部の欄をまとめて書く口**（2026-12-08。空の欄は「直していない」に戻る）なので、
+      // ここで触らない欄は今の直した値をそのまま渡す（落とすと対局者や日付の直しが消える）。
+      const d = await KifuService.Annotate(cur.id, {
+        eventEdited,
+        note,
+        blackEdited: cur.blackEdited,
+        whiteEdited: cur.whiteEdited,
+        placeEdited: cur.placeEdited,
+        startedAtEdited: cur.startedAtEdited,
+      });
       // 閉じたあと・別の棋譜を開いたあとに返事が届いたら、モーダルは触らない。
       if (openDetail?.id === cur.id) {
         showPreview(d);

@@ -485,19 +485,25 @@ func (s *StudyService) correctionFlagsLocked() []correctionFlag {
 	return out
 }
 
-// refreshFlags は棚の棋譜の指摘を読み直す（**ロックの外で呼ぶこと**。棚を読むため）。
+// refreshFlags は棚の棋譜の指摘と、人が直した対局者名を読み直す（**ロックの外で呼ぶこと**。棚を読むため）。
 func (s *StudyService) refreshFlags() {
 	s.mu.Lock()
-	gid, of := s.gameID, s.flagsOf
+	gid, of, names := s.gameID, s.flagsOf, s.namesOf
 	s.mu.Unlock()
 	var flags []store.Flag
 	errMove := 0
 	if gid != "" && of != nil {
 		flags, errMove = of(gid)
 	}
+	// **人が直した対局者名も一緒に読む**（2026-12-08。勝率バーの名前に重ねる。`shelfBlack`）。
+	black, white := "", ""
+	if gid != "" && names != nil {
+		black, white = names(gid)
+	}
 	s.mu.Lock()
 	if s.gameID == gid {
 		s.fix.flags, s.fix.errorMove = flags, errMove
+		s.shelfBlack, s.shelfWhite = black, white
 	}
 	s.mu.Unlock()
 }
