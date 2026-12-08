@@ -265,16 +265,45 @@ export function mountMainScreen(root: HTMLElement): void {
             </div>
             <ul id="library-modal-children" class="library-list"></ul>
           </div>
-          <!-- 人が書く欄（2026-10-02）。**棋戦名を直す・備考を残す**だけで、
+          <!-- 人が書く欄（2026-10-02。2026-12-08 に先手・後手・日付・場所を足した）。
                ⚠️ **KIF の本文は編集しない**（棚の KIF は原本のまま）。
-               ⚠️ **取得した棋戦名は書き換えない** —— 直した名前は別の欄に入り、
-               取り直して保存しても残る（KifuService.Annotate）。 -->
+               ⚠️ **取得した値は書き換えない** —— 直した値は別の欄に入り、
+               取り直して保存しても残る（KifuService.Annotate）。
+               ⚠️ **手合割・手数・終局は直さない**（本文から決まる）。 -->
           <div class="library-annotate">
             <label class="library-annotate-field">
               <span class="field-label">棋戦名</span>
               <input id="library-modal-event" class="library-annotate-input" type="text"
                      spellcheck="false" autocomplete="off" />
             </label>
+            <div class="library-annotate-row">
+              <label class="library-annotate-field">
+                <span class="field-label">先手</span>
+                <input id="library-modal-black" class="library-annotate-input" type="text"
+                       spellcheck="false" autocomplete="off" />
+              </label>
+              <label class="library-annotate-field">
+                <span class="field-label">後手</span>
+                <input id="library-modal-white" class="library-annotate-input" type="text"
+                       spellcheck="false" autocomplete="off" />
+              </label>
+            </div>
+            <div class="library-annotate-row">
+              <div class="library-annotate-field">
+                <span class="field-label">日付</span>
+                <div class="library-annotate-date">
+                  <input id="library-modal-date" class="library-annotate-input" type="date"
+                         aria-label="日付" />
+                  <input id="library-modal-time" class="library-annotate-input" type="time"
+                         aria-label="時刻" />
+                </div>
+              </div>
+              <label class="library-annotate-field">
+                <span class="field-label">場所</span>
+                <input id="library-modal-place" class="library-annotate-input" type="text"
+                       spellcheck="false" autocomplete="off" />
+              </label>
+            </div>
             <label class="library-annotate-field">
               <span class="field-label">備考</span>
               <textarea id="library-modal-note" class="library-annotate-input is-note"

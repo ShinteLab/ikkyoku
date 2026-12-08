@@ -168,6 +168,16 @@ type StudyService struct {
 	flagsOf func(gameID string) ([]store.Flag, int)
 	// addFlag は棚の棋譜に指摘を付ける口（`KifuService` が入れる。反則手の指摘）。⚠️ **nil でも動くこと**。
 	addFlag func(gameID string, move int, reason, by string) error
+	// namesOf は棚の棋譜で**人が直した対局者名**を読む口（`KifuService` が入れる。2026-12-08）。
+	// ⚠️ **nil でも動くこと**・⚠️ **ロックを持ったまま呼ばないこと**（棚を読む）。
+	namesOf func(gameID string) (black, white string)
+	// shelfBlack / shelfWhite は棚の棋譜で人が直した対局者名（2026-12-08。読むのは `refreshFlags`）。
+	//
+	// **解析タブの勝率バーの名前に重ねるだけ**（`StudyState.Black` / `White`）。⚠️ **`game` に書かないこと** ——
+	// `game` は控えにも KIF の書き出しにも入るので、重ねた名前が本文に入り、自分の棋譜（own）を保存し直すと
+	// 棚の「取得した値」が直した名前になる（直した列が取得した値と同じになり、取り消しても元の名前に戻らない）。
+	// ⚠️ **控えに書かない**（棚が本物。開くたびに読み直す）。根を入れ替えたら捨てる（`newSessionLocked`）。
+	shelfBlack, shelfWhite string
 }
 
 func NewStudyService(src *PositionService) *StudyService {
@@ -606,8 +616,8 @@ func (s *StudyService) state() StudyState {
 		LastMove:    last,
 		Legal:       moves,
 		LegalError:  legalErr,
-		Black:       s.game.Black,
-		White:       s.game.White,
+		Black:       shownName(s.shelfBlack, s.game.Black),
+		White:       shownName(s.shelfWhite, s.game.White),
 		Handicap:    handicapLabel(s.game.Handicap),
 		SourceURL:   s.sourceURL,
 		GameID:      s.gameID,

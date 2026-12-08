@@ -20,6 +20,7 @@ func (s *KifuService) connectStudyFlags() {
 		return
 	}
 	s.study.flagsOf = s.studyFlags
+	s.study.namesOf = s.studyNames
 	s.study.addFlag = func(gameID string, move int, reason, by string) error {
 		lib, err := s.library()
 		if err != nil {
@@ -50,6 +51,23 @@ func (s *KifuService) studyFlags(gameID string) ([]store.Flag, int) {
 		errMove = rec.ErrorMove
 	}
 	return flags, errMove
+}
+
+// studyNames は棚の棋譜で**人が直した対局者名**（2026-12-08。直していなければ空。⚠️ **読めなくても空で返す**）。
+//
+// ⚠️ **取得した名前は返さない**（そちらは解析タブが棋譜の本文から持っている）。重ねるのは直した名前だけ。
+func (s *KifuService) studyNames(gameID string) (black, white string) {
+	lib, err := s.library()
+	if err != nil {
+		return "", ""
+	}
+	ctx, cancel := kifuDBContext()
+	defer cancel()
+	rec, err := lib.Get(ctx, gameID)
+	if err != nil {
+		return "", ""
+	}
+	return rec.BlackEdited, rec.WhiteEdited
 }
 
 // FlagMove は解析タブの本譜の手に指摘を付ける（手順リストの右クリック →「指摘する…」。`By` は "user"）。

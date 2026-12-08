@@ -126,6 +126,10 @@ const cardFromWatch = (w: WatchEntry): FetchCard => {
     // ⚠️ **中継のカードは人が書く欄を持たない**（2026-10-02）。直せるのは
     // 棋譜タブに入った棋譜だけ（`KifuService.Annotate`）で、仮の一覧は対象外。
     eventEdited: "",
+    blackEdited: "",
+    whiteEdited: "",
+    placeEdited: "",
+    startedAtEdited: "",
     note: "",
     // エラーの印は本文から kicho が付ける（取り直すまで無い）。指摘と親子は棚の行の持ち物。
     errorMove: 0,

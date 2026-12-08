@@ -19,6 +19,7 @@ import { fixedMark, flagByLabel, shelfMarks } from "./kifumarks";
 import { openPopup } from "./popup";
 import type {
   FlagEntry,
+  GameAnnotation,
   GameDetail,
   GameSummary,
   KifuLoad,
@@ -83,6 +84,49 @@ const NO_EVENT = "(棋戦名なし)";
 // 埋めた、が一番ありうる使い方なので、空を省くと何を直したのかが読めない）。
 const sourceEvent = (g: GameSummary): string => g.event || "（空）";
 
+// 先手・後手・日付・場所も同じ規則（2026-12-08）。**表示は「直した値 → 取得した値」**で、
+// ⚠️ **選ぶのはここ**（Go 側は `black` などを取得した値のまま返す。棋戦名と同じ理由）。
+const displayBlack = (g: GameSummary): string => g.blackEdited || g.black;
+const displayWhite = (g: GameSummary): string => g.whiteEdited || g.white;
+const displayPlace = (g: GameSummary): string => g.placeEdited || g.place;
+const displayStartedAt = (g: GameSummary): string => g.startedAtEdited || g.startedAt;
+
+// headerEdits は直してある項目（棋戦名を含む 5 つ）と、取得元の値（空は「（空）」）。
+// 一覧の印・詳細の「取得元」・「元に戻す」が同じものを見るように 1 か所にしてある。
+const headerEdits = (g: GameSummary): { label: string; source: string }[] => {
+  const out: { label: string; source: string }[] = [];
+  if (g.eventEdited) out.push({ label: "棋戦名", source: sourceEvent(g) });
+  if (g.blackEdited) out.push({ label: "先手", source: g.black || "（空）" });
+  if (g.whiteEdited) out.push({ label: "後手", source: g.white || "（空）" });
+  if (g.startedAtEdited) out.push({ label: "日付", source: g.startedAt ? formatDateTime(g.startedAt) : "（空）" });
+  if (g.placeEdited) out.push({ label: "場所", source: g.place || "（空）" });
+  return out;
+};
+const anyEdited = (g: GameSummary): boolean => headerEdits(g).length > 0;
+const editsTitle = (g: GameSummary): string =>
+  headerEdits(g)
+    .map((e) => `${e.label}（取得元: ${e.source}）`)
+    .join(" ／ ");
+
+// formatDateTime は詳細に出す日時（時刻が 0:00 なら日付だけ。日付だけで直したものがそう見えるように）。
+function formatDateTime(rfc3339: string): string {
+  const [date, time] = jstParts(rfc3339);
+  if (!date) return "-";
+  const day = date.replace(/-/g, "/");
+  return time ? `${day} ${time}` : day;
+}
+
+// jstParts は RFC3339 を日本時間の日付（YYYY-MM-DD）と時刻（HH:MM。0:00 なら空）に分ける。
+// 詳細の日付・時刻の欄に入れる形で、⚠️ **送るときもこの形**（Go が日本時間として読む）。
+function jstParts(rfc3339: string): [string, string] {
+  if (!rfc3339) return ["", ""];
+  const d = new Date(rfc3339);
+  if (Number.isNaN(d.getTime())) return ["", ""];
+  const iso = new Date(d.getTime() + 9 * 60 * 60 * 1000).toISOString();
+  const time = iso.slice(11, 16);
+  return [iso.slice(0, 10), time === "00:00" ? "" : time];
+}
+
 // 直した印。⚠️ **行ごとに `iconMarkup` を回さない**（一覧は数百行になる）。
 const EDITED_MARK = iconMarkup(FiEdit2);
 
@@ -115,6 +159,12 @@ export function mountLibrary(
   const modalCopy = root.querySelector<HTMLButtonElement>("#library-modal-copy")!;
   // 人が書く欄（2026-10-02）。
   const modalEvent = root.querySelector<HTMLInputElement>("#library-modal-event")!;
+  // 先手・後手・日付（日付と時刻の 2 つ）・場所（2026-12-08）。
+  const modalBlack = root.querySelector<HTMLInputElement>("#library-modal-black")!;
+  const modalWhite = root.querySelector<HTMLInputElement>("#library-modal-white")!;
+  const modalDate = root.querySelector<HTMLInputElement>("#library-modal-date")!;
+  const modalTime = root.querySelector<HTMLInputElement>("#library-modal-time")!;
+  const modalPlace = root.querySelector<HTMLInputElement>("#library-modal-place")!;
   const modalNote = root.querySelector<HTMLTextAreaElement>("#library-modal-note")!;
   const modalStatus = root.querySelector<HTMLParagraphElement>("#library-modal-status")!;
   const modalSave = root.querySelector<HTMLButtonElement>("#library-modal-save")!;
@@ -193,9 +243,35 @@ export function mountLibrary(
   // （押しても何も起きない口を光らせておかない）。
   // 比べるのは前後の空白を落とした値 —— 落とすのは kicho（`Library.Annotate`）で、
   // 空白だけ足したのを「変えた」と見ると、押しても同じものが返ってくる。
+  // 日付の欄の値（送る形。"YYYY-MM-DD" か "YYYY-MM-DDTHH:MM"。日付が空なら時刻があっても空）。
+  const dateValue = (): string => {
+    if (!modalDate.value) return "";
+    return modalTime.value ? `${modalDate.value}T${modalTime.value}` : modalDate.value;
+  };
+  // 直してある日付を同じ形にしたもの（変えたかを比べるため）。
+  const editedDateValue = (d: GameSummary): string => {
+    const [date, time] = jstParts(d.startedAtEdited);
+    if (!date) return "";
+    return time ? `${date}T${time}` : date;
+  };
+
+  // annotationOf は今の欄の値（**5 項目と備考を全部**。`Annotate` は全部の欄をまとめて書く口）。
+  const annotationOf = (): GameAnnotation => ({
+    eventEdited: modalEvent.value,
+    blackEdited: modalBlack.value,
+    whiteEdited: modalWhite.value,
+    placeEdited: modalPlace.value,
+    startedAtEdited: dateValue(),
+    note: modalNote.value,
+  });
+
   const annotationDirty = (): boolean =>
     openDetail !== null &&
     (modalEvent.value.trim() !== openDetail.eventEdited ||
+      modalBlack.value.trim() !== openDetail.blackEdited ||
+      modalWhite.value.trim() !== openDetail.whiteEdited ||
+      modalPlace.value.trim() !== openDetail.placeEdited ||
+      dateValue() !== editedDateValue(openDetail) ||
       modalNote.value.trim() !== openDetail.note);
 
   const syncAnnotateButtons = () => {
@@ -209,17 +285,19 @@ export function mountLibrary(
   // 書いたものから出ているので、読み直さないと**直したのに一覧が古いまま**になる。
   // ⚠️ **整える（空白を落とす・取得した値と同じ名前を「直していない」にする）のは
   // Go 側**。ここで同じ規則を書かないこと（2 か所にすると割れる）。
-  const annotate = async (eventEdited: string, note: string, keepNoteDraft: boolean) => {
+  // ⚠️ **全部の欄をまとめて書く口**（2026-12-08。空の欄は「直していない」に戻る）なので、
+  // 必ず 5 項目と備考を全部渡す（落とすと対局者や日付の直しが消える）。
+  const annotate = async (a: GameAnnotation, keepNoteDraft: boolean) => {
     const cur = openDetail;
     if (!cur || saving) return;
     saving = true;
     syncAnnotateButtons();
     setModalStatus("");
-    // 「元に戻す」は棋戦名だけを戻す操作なので、**書きかけの備考は消さない**
+    // 「元に戻す」は直した項目だけを戻す操作なので、**書きかけの備考は消さない**
     // （描き直すと欄が保存済みの値に戻るので、控えてから書き戻す）。
     const draft = modalNote.value;
     try {
-      const d = await KifuService.Annotate(cur.id, eventEdited, note);
+      const d = await KifuService.Annotate(cur.id, a);
       // 閉じたあと・別の棋譜を開いたあとに返事が届いたら、モーダルは触らない。
       if (openDetail?.id === cur.id) {
         showPreview(d);
@@ -243,11 +321,20 @@ export function mountLibrary(
     modalMeta.replaceChildren();
     // 直してあるときだけ、取得元では何だったかを出す（見出しは直した名前になっている）。
     if (isEdited(d)) addMeta("取得元の棋戦名", sourceEvent(d));
-    addMeta("先手", d.black);
-    addMeta("後手", d.white);
+    // 先手・後手・開始・場所は直した値で出し、直してあれば取得元の値を添える（2026-12-08）。
+    const withSource = (shown: string, edited: string, source: string): string =>
+      edited ? `${shown}（取得元: ${source || "空"}）` : shown;
+    addMeta("先手", withSource(displayBlack(d), d.blackEdited, d.black));
+    addMeta("後手", withSource(displayWhite(d), d.whiteEdited, d.white));
     addMeta("手合割", d.handicap);
-    addMeta("開始", formatDate(d.startedAt));
-    addMeta("場所", d.place);
+    const started = displayStartedAt(d);
+    addMeta(
+      "開始",
+      started
+        ? withSource(formatDateTime(started), d.startedAtEdited, d.startedAt ? formatDateTime(d.startedAt) : "")
+        : "-",
+    );
+    addMeta("場所", withSource(displayPlace(d), d.placeEdited, d.place));
     addMeta("手数", movesText(d));
     addMeta("取得元", SOURCE_LABELS[d.source] ?? d.source);
     addMeta("取得元 URL", d.sourceUrl);
@@ -262,9 +349,19 @@ export function mountLibrary(
     // 中継が後から棋戦名を埋めても**こちらの古い値で隠し続ける**ことになる。
     modalEvent.value = d.eventEdited;
     modalEvent.placeholder = d.event || NO_EVENT;
+    // 先手・後手・場所も同じ（直した値だけを入れ、取得した値は placeholder）。
+    // ⚠️ **日付の欄は placeholder を出せない**（type=date）ので、取得した日付は上の「開始」に出ている。
+    modalBlack.value = d.blackEdited;
+    modalBlack.placeholder = d.black;
+    modalWhite.value = d.whiteEdited;
+    modalWhite.placeholder = d.white;
+    modalPlace.value = d.placeEdited;
+    modalPlace.placeholder = d.place;
+    [modalDate.value, modalTime.value] = jstParts(d.startedAtEdited);
+    modalDate.title = d.startedAt ? `取得元: ${formatDateTime(d.startedAt)}` : "取得元: 空";
     modalNote.value = d.note;
-    modalRevert.hidden = !isEdited(d);
-    modalRevert.title = `取得元の棋戦名（${sourceEvent(d)}）に戻します`;
+    modalRevert.hidden = !anyEdited(d);
+    modalRevert.title = `取得元の値に戻します（${editsTitle(d)}）`;
     modalSave.classList.remove("is-saved");
     setModalStatus("");
     syncAnnotateButtons();
@@ -404,7 +501,7 @@ export function mountLibrary(
     li.className = "library-list-row";
     const date = document.createElement("span");
     date.className = "library-list-sub";
-    date.textContent = formatDate(c.startedAt);
+    date.textContent = formatDate(displayStartedAt(c));
     const name = document.createElement("span");
     name.className = "library-list-main";
     name.textContent = displayEvent(c) || NO_EVENT;
@@ -509,7 +606,9 @@ export function mountLibrary(
       const tr = document.createElement("tr");
       tr.dataset.id = g.id;
 
-      cell(tr, formatDate(g.startedAt));
+      // 日付・先手・後手は**直した値 → 取得した値**（2026-12-08）。並びは Go が直した日付で返す（ここで並べ直さない）。
+      const date = cell(tr, formatDate(displayStartedAt(g)));
+      if (g.startedAtEdited) date.title = `直してあります（取得元: ${g.startedAt ? formatDateTime(g.startedAt) : "空"}）`;
 
       // 棋戦名のリンクが**解析の口**（2026-09-14。それまでは詳細を開いていた）。
       //
@@ -536,11 +635,12 @@ export function mountLibrary(
       // 直してある印。⚠️ **押せるものにしないこと** —— 棋戦名のセルで押せるのは
       // 解析の口（リンク）だけ。直すのは「表示」のモーダルから。
       // ⚠️ **リンクの外に置くこと** —— 中に入れると、長い名前で省略（…）と一緒に切れる。
-      if (isEdited(g)) {
+      // 印は**どの項目を直しても 1 つ**（2026-12-08。先手・後手・日付・場所も）。何を直したかは title。
+      if (anyEdited(g)) {
         const mark = document.createElement("span");
         mark.className = "library-edited";
         mark.innerHTML = EDITED_MARK;
-        mark.title = `棋戦名を直してあります（取得元: ${sourceEvent(g)}）`;
+        mark.title = `直してあります: ${editsTitle(g)}`;
         line.append(mark);
       }
       // 棋譜の印（2026-11-19。kicho の値のまま）。⚠️ **押せるものにしない**（押せるのは棋戦名のリンクだけ）。
@@ -579,8 +679,10 @@ export function mountLibrary(
       view.append(viewBtn);
       tr.append(view);
 
-      cell(tr, g.black || "-");
-      cell(tr, g.white || "-");
+      const black = cell(tr, displayBlack(g) || "-");
+      if (g.blackEdited) black.title = `直してあります（取得元: ${g.black || "空"}）`;
+      const white = cell(tr, displayWhite(g) || "-");
+      if (g.whiteEdited) white.title = `直してあります（取得元: ${g.white || "空"}）`;
       // 一覧の手数は**数値だけ**（2026-10-02）。棚の棋譜は**ほとんど終局している**ので
       // 「（終局）」を全部の行に付けても情報にならない —— 逆に**終局していないものに
       // 「未」だけ**を付ける。⚠️ **印は数値の左に置くこと**（右寄せの数値の桁が揃わなくなる）。
@@ -606,7 +708,7 @@ export function mountLibrary(
       delBtn.title = "棋譜タブから削除します";
       delBtn.addEventListener("click", (e) => {
         // 一覧に出ている名前で聞く（直してあれば直した名前）。
-        askRemove(e, g.id, displayEvent(g) || g.black || g.id);
+        askRemove(e, g.id, displayEvent(g) || displayBlack(g) || g.id);
       });
 
       actions.append(delBtn);
@@ -731,24 +833,30 @@ export function mountLibrary(
     openDetail = null;
     modalCopy.classList.remove("is-copied");
   });
-  for (const el of [modalEvent, modalNote]) {
+  for (const el of [modalEvent, modalBlack, modalWhite, modalDate, modalTime, modalPlace, modalNote]) {
     el.addEventListener("input", syncAnnotateButtons);
   }
   modalSave.addEventListener("click", () => {
-    void annotate(modalEvent.value, modalNote.value, false);
+    void annotate(annotationOf(), false);
   });
-  // 棋戦名の欄は Enter でも保存する（1 行の欄なので改行の用途が無い）。
+  // 1 行の欄は Enter でも保存する（改行の用途が無い）。
   // ⚠️ **変換中の Enter は確定であって保存ではない**（`isComposing`）。
-  modalEvent.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing && !modalSave.disabled) {
-      e.preventDefault();
-      modalSave.click();
-    }
-  });
-  // 「元に戻す」は直した棋戦名だけを取り消す（備考は保存済みの値のまま送り、
+  for (const el of [modalEvent, modalBlack, modalWhite, modalPlace]) {
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing && !modalSave.disabled) {
+        e.preventDefault();
+        modalSave.click();
+      }
+    });
+  }
+  // 「元に戻す」は直した項目（棋戦名・先手・後手・日付・場所）を全部取り消す（備考は保存済みの値のまま送り、
   // 書きかけは欄に残す）。
   modalRevert.addEventListener("click", () => {
-    if (openDetail) void annotate("", openDetail.note, true);
+    if (!openDetail) return;
+    void annotate(
+      { eventEdited: "", blackEdited: "", whiteEdited: "", placeEdited: "", startedAtEdited: "", note: openDetail.note },
+      true,
+    );
   });
   // ⚠️ **クリップボードは Wails ランタイム**（`navigator.clipboard` は secure context
   // 前提で、カスタムスキーム配信のこの webview では当てにできない）。

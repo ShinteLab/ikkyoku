@@ -147,6 +147,8 @@ func newSessionID() string {
 func (s *StudyService) newSessionLocked() {
 	s.evals.reset()
 	s.session = newSessionID()
+	// 棚で人が直した対局者名も捨てる（別の対局の話。読み直すのは `refreshFlags`）。
+	s.shelfBlack, s.shelfWhite = "", ""
 	// ⚠️ **自分の棋譜のカードも落とす**（2026-12-08）。別の対局の話になったので、立てるのは
 	// 呼び出し側（新規対局）が入れ替えたあとで。
 	s.card = false
@@ -229,8 +231,12 @@ func (s *StudyService) adoptSession(rec StudyRecord) (StudyState, error) {
 	}
 	s.saveNow()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.applySessionLocked(rec, study)
+	s.mu.Unlock()
+	// 棚の棋譜なら指摘と人が直した対局者名を読んでおく（2026-12-08。⚠️ **ロックの外で**。棚を読む）。
+	s.refreshFlags()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.changed(), nil
 }
 

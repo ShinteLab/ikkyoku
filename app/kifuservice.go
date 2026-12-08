@@ -293,13 +293,21 @@ type GameSummary struct {
 
 	// ここから下は**人が書く欄**（2026-10-02。`Annotate` で書く）。
 	//
-	// ⚠️ **`Event` は取得した値のまま運ぶこと**（直した値で上書きして渡さない）。
-	// 画面は両方を見て「直してあるか」と「取得元では何だったか」を出すので、
-	// こちらで 1 つにまとめると**取得元の棋戦名が画面から消える**。
-	// 表示に使う名前は `EventEdited || Event`（kicho の `Record.DisplayEvent` と同じ規則）。
+	// ⚠️ **`Event` / `Black` / `White` / `Place` / `StartedAt` は取得した値のまま運ぶこと**
+	// （直した値で上書きして渡さない）。画面は両方を見て「直してあるか」と「取得元では何だったか」を
+	// 出すので、こちらで 1 つにまとめると**取得元の値が画面から消える**。
+	// 表示に使う値は `EventEdited || Event` など（kicho の `Record.DisplayEvent` / `DisplayBlack` と同じ規則）。
+	// 2026-12-08 に棋戦名だけから 5 項目に広げた。⚠️ **手合割・手数・終局は直せない**（本文の指し手から決まる）。
 
 	// EventEdited は人が直した棋戦名。空なら直していない。
 	EventEdited string `json:"eventEdited"`
+	// BlackEdited / WhiteEdited / PlaceEdited は人が直した先手・後手・場所。空なら直していない。
+	BlackEdited string `json:"blackEdited"`
+	WhiteEdited string `json:"whiteEdited"`
+	PlaceEdited string `json:"placeEdited"`
+	// StartedAtEdited は人が直した開始日時（RFC3339。`StartedAt` と同じ形）。空なら直していない。
+	// **一覧の並びと日付の絞り込みはこちらが勝つ**（kicho が並べる。画面で並べ直さない）。
+	StartedAtEdited string `json:"startedAtEdited"`
 	// Note は備考。
 	Note string `json:"note"`
 
@@ -348,8 +356,11 @@ func toSummary(r store.Record) GameSummary {
 		EndMark:   r.EndMark,
 		Finished:  r.Finished(),
 		Moves:     r.Moves,
-		// ⚠️ **`Event` に `DisplayEvent()` を入れないこと**（上の `GameSummary` の約束）。
+		// ⚠️ **`Event` に `DisplayEvent()` を入れないこと**（上の `GameSummary` の約束。対局者・場所・日時も同じ）。
 		EventEdited: r.EventEdited,
+		BlackEdited: r.BlackEdited,
+		WhiteEdited: r.WhiteEdited,
+		PlaceEdited: r.PlaceEdited,
 		Note:        r.Note,
 
 		ErrorMove:     r.ErrorMove,
@@ -365,6 +376,9 @@ func toSummary(r store.Record) GameSummary {
 	}
 	if !r.StartedAt.IsZero() {
 		s.StartedAt = r.StartedAt.Format(time.RFC3339)
+	}
+	if !r.StartedAtEdited.IsZero() {
+		s.StartedAtEdited = r.StartedAtEdited.Format(time.RFC3339)
 	}
 	return s
 }
@@ -407,7 +421,7 @@ func fetchedToDetail(f kicho.Fetched) GameDetail {
 // **諸元（source_url）と手数は `Library.Save` が決め直す**ので、ここでは運ぶだけ。
 // エラーの印も kicho が本文から付け直すので運ばない。
 //
-// ⚠️ **`EventEdited` / `Note` は運ばないこと**（2026-10-02）。`kicho.Fetched` は
+// ⚠️ **`EventEdited` / `BlackEdited` / `WhiteEdited` / `PlaceEdited` / `StartedAtEdited` / `Note` は運ばないこと**（2026-10-02。2026-12-08 に 5 項目）。`kicho.Fetched` は
 // **取得した値**の入れ物で、`Library.Save` はどうせ人が書く欄に触らないが、
 // 運ぶ道を作ると**取得した値の列に人の値が入る経路**ができる（たとえば
 // `Event` に直した名前を詰めて保存すると、取得元の棋戦名が消える）。
@@ -593,23 +607,61 @@ func (s *KifuService) Get(id string) (GameDetail, error) {
 	return recordToDetail(r), nil
 }
 
-// Annotate は保存済みの棋譜に、直した棋戦名と備考を書く（2026-10-02。詳細モーダルの「保存」）。
+// GameAnnotation は棋譜タブの詳細で人が書く欄（2026-12-08。`Annotate` に渡す）。
 //
-// **中継などの外部サービス由来の棋譜は棋戦名が欠けていることがあり、一覧で
-// 見分けられるよう人が埋める**ための口。`eventEdited` を空にすれば直したのを
-// 取り消せる（「元に戻す」）。前後の空白を落とすのも、取得した値と同じ名前を
-// 「直していない」として持つのも kicho（`Library.Annotate`）が決める ——
-// **こちらで整え直さないこと**（2 か所に書くと規則が割れる）。
+// ⚠️ **全部の欄をまとめて書く**（部分的に書く口ではない）。空の欄は「直していない」に戻るので、
+// 画面は変えない欄も今の直した値を入れて渡すこと。JSON の名前は `GameSummary` の直した値と同じ。
+type GameAnnotation struct {
+	EventEdited string `json:"eventEdited"`
+	BlackEdited string `json:"blackEdited"`
+	WhiteEdited string `json:"whiteEdited"`
+	PlaceEdited string `json:"placeEdited"`
+	// StartedAtEdited は直した開始日時。**"YYYY-MM-DD"（日付だけ）・"YYYY-MM-DDTHH:MM"・RFC3339** を受ける。
+	// 時刻の無い形は日本時間（検索の日付と同じ `jst`）として読む。空なら直していない。
+	StartedAtEdited string `json:"startedAtEdited"`
+	Note            string `json:"note"`
+}
+
+// parseEditedDate は直した開始日時を読む（空ならゼロ値）。
+func parseEditedDate(v string) (time.Time, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return time.Time{}, nil
+	}
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t, nil
+	}
+	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02"} {
+		if t, err := time.ParseInLocation(layout, v, jst); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("開始日時の形式が不正です: %s", v)
+}
+
+// Annotate は保存済みの棋譜に、直した棋戦名・先手・後手・場所・開始日時と備考を書く
+// （2026-10-02 に棋戦名と備考で入れ、2026-12-08 に 5 項目へ広げた。詳細モーダルの「保存」）。
 //
-// ⚠️ **取得した値（`Event`）も KIF 本文も書き換えない。** 人が書く欄は別の列に
-// あるので、**取り直して保存しても消えない**（`Library.Save` が触らない）。
-// ⚠️ **外部ツールへの配信（kicho の httpapi）は取得した値のまま**で、直した名前は
-// 棋譜タブの一覧と検索にだけ効く。
+// **中継などの外部サービス由来の棋譜は棋戦名・対局者・日付が欠けていたり誤っていたりすることがあり、
+// 一覧で見分けられるよう人が埋める・直す**ための口。欄を空にすれば直したのを取り消せる（「元に戻す」）。
+// 前後の空白を落とすのも、取得した値と同じ値を「直していない」として持つのも kicho（`Library.Annotate`）
+// が決める —— **こちらで整え直さないこと**（2 か所に書くと規則が割れる）。ここがするのは日時を読むことだけ。
+//
+// ⚠️ **取得した値（`Event` / `Black` / `White` / `Place` / `StartedAt`）も KIF 本文も書き換えない。**
+// 人が書く欄は別の列にあるので、**取り直して保存しても消えない**（`Library.Save` が触らない）。
+// ⚠️ **外部ツールへの配信（kicho の httpapi）は取得した値のまま**で、直した値は棋譜タブの一覧・並び・
+// 検索と、解析タブの対局者名にだけ効く。⚠️ **手合割・手数・終局は直せない**（本文の指し手から決まる）。
 // ⚠️ **対象は棚に入っている棋譜だけ。** 仮の一覧（`watches`）・中継のカードには
 // 書けない（あちらは「どのサイトのどの棋譜か」の写しで、人が書く欄を持たない）。
 //
+// **今その棋譜を解析タブで開いていれば、直した対局者名をすぐ重ねる**（勝率バーの名前。`refreshFlags`）。
+//
 // 返すのは書いたあとの詳細（KIF 本文つき）。画面はこれでモーダルを描き直す。
-func (s *KifuService) Annotate(id, eventEdited, note string) (GameDetail, error) {
+func (s *KifuService) Annotate(id string, a GameAnnotation) (GameDetail, error) {
+	at, err := parseEditedDate(a.StartedAtEdited)
+	if err != nil {
+		return GameDetail{}, err
+	}
 	lib, err := s.library()
 	if err != nil {
 		return GameDetail{}, err
@@ -617,9 +669,16 @@ func (s *KifuService) Annotate(id, eventEdited, note string) (GameDetail, error)
 	ctx, cancel := kifuDBContext()
 	defer cancel()
 
-	r, err := lib.Annotate(ctx, id, kicho.Annotation{EventEdited: eventEdited, Note: note})
+	r, err := lib.Annotate(ctx, id, kicho.Annotation{
+		EventEdited: a.EventEdited, BlackEdited: a.BlackEdited, WhiteEdited: a.WhiteEdited,
+		PlaceEdited: a.PlaceEdited, StartedAtEdited: at, Note: a.Note,
+	})
 	if err != nil {
 		return GameDetail{}, err
+	}
+	if s.study != nil && s.study.isGame(id) {
+		// ⚠️ **ロックの外で**（棚を読む）。別の窓にも知らせる。
+		s.study.flagsChanged()
 	}
 	return recordToDetail(r), nil
 }
