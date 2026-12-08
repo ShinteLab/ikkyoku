@@ -4,8 +4,8 @@
 リポジトリ直下の `AGENTS.md` を読むこと。
 
 **UI は素の DOM 操作で書く（React でアプリを組まない）。** ⚠️ **アイコンのためだけに
-`react` / `react-dom` が入っている**（`icon.ts` が `renderToStaticMarkup` で SVG 文字列に
-するだけ。クライアント側の react-dom ランタイムは読み込まれない）。
+`react` が入っている**（react-icons が要素を組むのに使うだけ。`icon.ts` がその要素の木を
+自前で SVG 文字列に直す）。⚠️ **`react-dom` を戻さない**（理由は `_cmd/ikkyoku/AGENTS.md`）。
 アイコンを増やすときも `iconMarkup()` を通すこと。
 
 ## どのファイルを触るなら、どれを読むか

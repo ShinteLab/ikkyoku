@@ -82,7 +82,7 @@ const NO_EVENT = "(棋戦名なし)";
 // 埋めた、が一番ありうる使い方なので、空を省くと何を直したのかが読めない）。
 const sourceEvent = (g: GameSummary): string => g.event || "（空）";
 
-// 直した印。⚠️ **行ごとに `renderToStaticMarkup` を回さない**（一覧は数百行になる）。
+// 直した印。⚠️ **行ごとに `iconMarkup` を回さない**（一覧は数百行になる）。
 const EDITED_MARK = iconMarkup(FiEdit2);
 
 export function mountLibrary(

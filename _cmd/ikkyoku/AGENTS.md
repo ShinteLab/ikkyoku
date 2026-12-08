@@ -35,11 +35,12 @@ CLI は無い。**
   React 抜きの vanilla TypeScript に手作業で作り直してある。将来 CLI を上げたときは
   この制約が直っているか確認すること
 - **UI は素の DOM 操作で書く（React でアプリを組まない）。** ただしアイコンに
-  `react-icons` を使っており、その描画のためだけに `react` / `react-dom` が入っている。
+  `react-icons` を使っており、それが要素を組むためだけに `react` が入っている。
   react-icons が配るのは React コンポーネントで、SVG 文字列を取り出す公開 API が無いため、
-  `frontend/src/icon.ts` が `react-dom/server` の `renderToStaticMarkup` で
-  **マウント時に一度だけ**静的マークアップへ変換して `innerHTML` に埋める。
-  **React の使用箇所はここだけ**（クライアント側の react-dom ランタイムは読み込まれない）。
+  `frontend/src/icon.ts` がアイコンの返す要素の木を**マウント時に一度だけ**自前で
+  SVG 文字列に直して `innerHTML` に埋める。**React の使用箇所はここだけ**。
+  ⚠️ **`react-dom` を戻さない**（2026-12-08 に外した。`renderToStaticMarkup` のためだけに
+  出力の 4 割近い約 180KB を抱え、vite の 500KB 超えの警告の元だった）。
   アイコンを増やすときも `iconMarkup()` を通すこと
 - Wails 依存は `_cmd/ikkyoku/` にのみ置く（`ikkyoku` 側は触らない）。
   `Capture` / `SavePNG` / `DefaultOutDir` / `ParseHotkey` / `DefaultHotkey` を
