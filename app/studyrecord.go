@@ -102,8 +102,12 @@ type StudyRecord struct {
 	// SourceKey は**出どころの鍵**（2026-09-26。`studykey.go`）。
 	//
 	// **棚に入っていない検討を同じ棋譜に結び直す手掛かり**（中継カードの
-	// 開き直し・保存、貼り付けの登録）。⚠️ **空が普通**（撮った局面・新規対局）。
+	// 開き直し・保存、貼り付けの登録）。⚠️ **空が普通**（撮った局面）。新規対局と中継を追った手順は
+	// 自分の棋譜の鍵（own。2026-12-08。`newOwnKey`）。
 	SourceKey string `json:"sourceKey,omitempty"`
+	// Card は**入力タブに「自分の棋譜」のカードを出すか**（2026-12-08。`ownkifu.go`）。
+	// ⚠️ **立っている控えは `prune` で消さない**（何日もかけて起こす棋譜が上限で消えないように）。
+	Card bool `json:"card,omitempty"`
 	// Evals は評価値の点（木の全部）。**どのエンジンだったかは `EngineID` で引く。**
 	Evals []StudyEvalSeries `json:"evals"`
 
@@ -143,6 +147,9 @@ func newSessionID() string {
 func (s *StudyService) newSessionLocked() {
 	s.evals.reset()
 	s.session = newSessionID()
+	// ⚠️ **自分の棋譜のカードも落とす**（2026-12-08）。別の対局の話になったので、立てるのは
+	// 呼び出し側（新規対局）が入れ替えたあとで。
+	s.card = false
 	// ⚠️ **原本と直しの表も捨てる**（2026-11-19。残っていると別の棋譜に当たる）。
 	s.fix = kifuFixState{}
 }
@@ -177,6 +184,7 @@ func (s *StudyService) sessionRecord() (StudyRecord, bool) {
 		Game:      game,
 		SourceURL: s.sourceURL,
 		SourceKey: s.sourceKey,
+		Card:      s.card,
 		Evals:     s.evals.all(),
 
 		Original:   s.fix.text,
@@ -243,6 +251,7 @@ func (s *StudyService) applySessionLocked(rec StudyRecord, study *position.Study
 	s.game = rec.Game
 	s.sourceURL = rec.SourceURL
 	s.sourceKey = rec.SourceKey
+	s.card = rec.Card
 	// ⚠️ **自動更新は控えから戻さない**（その場かぎり。開き直すたびに外へ取りに
 	// 行き始めると、中継を追っていない日でも通信が走る）。
 	s.kifuFollow = false

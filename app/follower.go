@@ -121,7 +121,13 @@ func (s *StudyService) StartFollow() error {
 	if s.playEngineID() != "" {
 		return errors.New("エンジンと対局しているあいだは中継を追えません")
 	}
-	return s.follow.StartFollow()
+	if err := s.follow.StartFollow(); err != nil {
+		return err
+	}
+	// **自分で起こした検討なら、入力タブに自分の棋譜のカードを出す**（2026-12-08。`ownkifu.go`）。
+	// 中継を追って起こした手順も、途中で保存し直せるように。⚠️ **始められてから**（始まらなければ出さない）。
+	s.openOwnCard()
+	return nil
 }
 
 // StopFollow は**人が中継の追跡を止める**（「追跡を止める」・枠のボタン・追従を壊す操作の確認で「はい」）。

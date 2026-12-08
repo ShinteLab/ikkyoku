@@ -198,7 +198,8 @@ func TestStudyStoreLinkGameStored(t *testing.T) {
 	}
 }
 
-// ⚠️ **撮った局面・新規対局には鍵が付かないこと**（別の棋譜の控えと結ばれる）。
+// ⚠️ **撮った局面・新規対局に前の棋譜の鍵が残らないこと**（別の棋譜の控えと結ばれる）。
+// 新規対局には**新しく振った自分の棋譜（own）の鍵**が付く（2026-12-08。`ownkifu.go`）。
 func TestStudySourceKeyClearedOnNewRoot(t *testing.T) {
 	s, _ := storedStudy(t, t.TempDir())
 	if _, err := s.LoadKifu(keyKifA); err != nil {
@@ -207,7 +208,29 @@ func TestStudySourceKeyClearedOnNewRoot(t *testing.T) {
 	if _, err := s.NewGame(""); err != nil {
 		t.Fatalf("NewGame: %v", err)
 	}
+	first, _ := s.sessionRecord()
+	if first.SourceKey == pasteKeyOf(keyKifA) || !isOwnKey(first.SourceKey) {
+		t.Errorf("新規対局の鍵が自分の棋譜の鍵ではありません: %q", first.SourceKey)
+	}
+	if _, err := s.NewGame(""); err != nil {
+		t.Fatalf("NewGame: %v", err)
+	}
+	if rec, _ := s.sessionRecord(); rec.SourceKey == first.SourceKey {
+		t.Errorf("新規対局に前の対局の鍵が残っています: %q", rec.SourceKey)
+	}
+	if _, err := s.LoadKifu(keyKifA); err != nil {
+		t.Fatalf("LoadKifu: %v", err)
+	}
+	if _, err := s.src.Load(hirateBoard); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if _, err := s.src.SetTurn(1); err != nil {
+		t.Fatalf("SetTurn: %v", err)
+	}
+	if _, err := s.Adopt(); err != nil {
+		t.Fatalf("Adopt: %v", err)
+	}
 	if rec, _ := s.sessionRecord(); rec.SourceKey != "" {
-		t.Errorf("新規対局に前の棋譜の鍵が残っています: %q", rec.SourceKey)
+		t.Errorf("撮った局面に前の棋譜の鍵が残っています: %q", rec.SourceKey)
 	}
 }

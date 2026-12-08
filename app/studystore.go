@@ -66,8 +66,14 @@ type StudyStore struct {
 	// keys は出どころの鍵 → 一番新しい控えのファイル名（2026-09-26。`studykey.go`）。
 	//
 	// **棚に入っていない検討を引くための索引**（中継カードの開き直し・保存、
-	// 貼り付けの登録）。⚠️ **撮った局面・新規対局は載らない**（鍵が無い）。
+	// 貼り付けの登録）。⚠️ **撮った局面は載らない**（鍵が無い）。新規対局と中継を追った手順は
+	// 自分の棋譜の鍵（own。2026-12-08）で載る。
 	keys map[string]string
+	// cards は出どころの鍵 → **その鍵の一番新しい控えにカードが立っているか**（2026-12-08。`ownkifu.go`）。
+	//
+	// 入力タブの「自分の棋譜」のカードを並べる索引。⚠️ **控えの一覧 UI ではない** —— 載るのは
+	// 新規対局と中継を追って起こした手順のうち、保存して終局するか人が閉じるまでのものだけ。
+	cards map[string]bool
 	// indexed は索引を組んだか（**一度だけ全部読む**）。
 	indexed bool
 }
@@ -215,7 +221,7 @@ func (t *StudyStore) flush() {
 	// ⚠️ **書けたら「空のまま終わった」の印を消す**（2026-12-06）。終わるときにも見るが、
 	// 落ちて `Close` が走らなかったときに、閉じたあとで開いた検討まで戻らなくなる。
 	t.clearClosedEmpty()
-	t.remember(rec.GameID, rec.SourceKey, rec.ID)
+	t.remember(rec.GameID, rec.SourceKey, rec.ID, rec.Card)
 	t.prune()
 }
 
@@ -301,7 +307,14 @@ func (t *StudyStore) prune() {
 	if err != nil || len(names) <= studyStoreKeep {
 		return
 	}
+	// ⚠️ **自分の棋譜のカードが立っている控えは消さない**（2026-12-08）。何日もかけて起こす棋譜が、
+	// そのあいだに撮って解析した局面で上限から押し出されて消えないように。カードは保存して
+	// 終局するか人が閉じれば外れるので、溜まり続けはしない。
+	keep := t.cardFiles()
 	for _, n := range names[:len(names)-studyStoreKeep] {
+		if keep[n] {
+			continue
+		}
 		if err := os.Remove(filepath.Join(t.dir, n)); err != nil {
 			log.Warn("古い控えを消せませんでした", "name", n, "error", err)
 		}
@@ -328,6 +341,7 @@ func (t *StudyStore) index() {
 	t.indexed = true
 	t.games = map[string]string{}
 	t.keys = map[string]string{}
+	t.cards = map[string]bool{}
 	names, err := t.list()
 	if err != nil {
 		log.Warn("控えの索引を作れませんでした", "dir", t.dir, "error", err)
@@ -344,6 +358,7 @@ func (t *StudyStore) index() {
 		var head struct {
 			GameID    string `json:"gameId"`
 			SourceKey string `json:"sourceKey"`
+			Card      bool   `json:"card"`
 		}
 		if err := json.Unmarshal(body, &head); err != nil {
 			continue
@@ -353,12 +368,13 @@ func (t *StudyStore) index() {
 		}
 		if head.SourceKey != "" {
 			t.keys[head.SourceKey] = n
+			t.cards[head.SourceKey] = head.Card
 		}
 	}
 }
 
 // remember は索引を更新する（書いたとき）。
-func (t *StudyStore) remember(gameID, key, sessionID string) {
+func (t *StudyStore) remember(gameID, key, sessionID string, card bool) {
 	if gameID == "" && key == "" {
 		return
 	}
@@ -370,6 +386,7 @@ func (t *StudyStore) remember(gameID, key, sessionID string) {
 	}
 	if key != "" {
 		t.keys[key] = sessionID + ".json"
+		t.cards[key] = card
 	}
 }
 

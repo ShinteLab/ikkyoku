@@ -32,6 +32,12 @@ import (
 func (s *StudyService) exportKIF() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.exportKIFLocked()
+}
+
+// exportKIFLocked は `exportKIF` の中身（**ロックを取った状態で呼ぶ**。自分の棋譜の保存が
+// 終局しているかと一緒に読むため。2026-12-08）。
+func (s *StudyService) exportKIFLocked() (string, error) {
 	if s.study == nil {
 		return "", fmt.Errorf("まだ局面がありません")
 	}

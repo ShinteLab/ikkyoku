@@ -1168,6 +1168,12 @@ func (s *KifuService) SaveStudy() (GameSummary, error) {
 	if s.study.correctionPending() {
 		return s.saveCorrection()
 	}
+	// **自分で起こした検討は own として保存し直せる形で入れる**（2026-12-08。`ownkifu.go`）。
+	// 撮った局面・新規対局・中継を追って起こした手順はここ。⚠️ **毎回新しい棋譜にしない**
+	// （`ImportKIF` を通すと、あとでカードから保存し直したときに 2 件になる）。
+	if key := s.study.ownKeyForSave(); key != "" {
+		return s.SaveOwn(key)
+	}
 	text, err := s.study.exportKIF()
 	if err != nil {
 		return GameSummary{}, err

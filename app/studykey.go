@@ -1,9 +1,12 @@
 package app
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+
+	"github.com/ShinteLab/kicho/store"
 )
 
 // 検討の「出どころの鍵」（2026-09-26）。
@@ -64,4 +67,39 @@ func pasteKeyOf(text string) string {
 	}
 	sum := sha256.Sum256([]byte(t))
 	return "kif:" + hex.EncodeToString(sum[:])
+}
+
+// ---- 自分で起こした棋譜の鍵（own。2026-12-08。`ownkifu.go`）----
+//
+// **新規対局・中継を追って起こした手順の鍵。** 中継カードと同じ形（`sourceKeyOf`）で、取得元が
+// kicho の `own`、棋譜 ID が**ここで振る乱数**。そのまま kicho の `SaveOwn` の sourceID になるので、
+// **控え・入力タブのカード・棋譜タブの行が同じ鍵で繋がる**（保存し直しても棚は 1 件のまま）。
+//
+// ⚠️ **検討の id（`session`）を使わない** —— 鍵は棚の行の主キーにもなるので、控えの事情
+// （根を入れ替えると振り直す）と結ばない。
+
+// newOwnKey は自分の棋譜の鍵を新しく振る。
+//
+// ⚠️ **乱数が取れなくても鍵を返すこと**（`newSessionID` と同じ。保存できないより、まず動くほうが大事）。
+func newOwnKey() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return sourceKeyOf(store.SourceOwn, newSessionID())
+	}
+	return sourceKeyOf(store.SourceOwn, hex.EncodeToString(b[:]))
+}
+
+// ownIDOf は自分の棋譜の鍵から棋譜 ID（kicho の sourceID）を取り出す。own の鍵でなければ ok は偽。
+func ownIDOf(key string) (id string, ok bool) {
+	source, sourceID, ok := splitSourceKey(key)
+	if !ok || source != store.SourceOwn {
+		return "", false
+	}
+	return sourceID, true
+}
+
+// isOwnKey は自分の棋譜の鍵か。
+func isOwnKey(key string) bool {
+	_, ok := ownIDOf(key)
+	return ok
 }

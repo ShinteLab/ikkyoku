@@ -110,8 +110,15 @@ type StudyService struct {
 	// 中継カードなら取得元、貼り付けなら本文のハッシュ。**棚に入っていない検討を、
 	// あとから同じ棋譜に結び直す**ための手掛かりで、控えに一緒に書く。
 	// ⚠️ **`sourceURL` を捨てるところでは一緒に捨てること**（撮った局面にも
-	// 新規対局にも出どころは無い。残ると**別の棋譜の控えと結ばれる**）。
+	// 出どころは無い。残ると**別の棋譜の控えと結ばれる**）。新規対局は**新しく振った**
+	// 自分の棋譜の鍵（own。2026-12-08。`newOwnKey`）を持つ —— 前の鍵を残すのとは違う。
 	sourceKey string
+	// card は**入力タブに「自分の棋譜」のカードを出すか**（2026-12-08。`ownkifu.go`）。
+	//
+	// 立つのは新規対局と、自分で起こした検討で中継を追い始めたときだけ（鍵は own。`newOwnKey`）。
+	// 控えに一緒に書く（`StudyRecord.Card`）。⚠️ **根を入れ替えたら落とす**（`newSessionLocked`）——
+	// 残ると、撮った別の局面や読んだ棋譜がカードとして並ぶ。
+	card bool
 	// rev は状態の版（**変えるたびに 1 つ進む**。2026-09-08）。
 	//
 	// **どの窓がどこまで描いたかを揃えるための番号。** `study:changed` は
@@ -641,7 +648,8 @@ func (s *StudyService) registerableLocked() error {
 	switch {
 	case s.study == nil:
 		return fmt.Errorf("まだ局面がありません")
-	case s.gameID != "":
+	case s.gameID != "" && !isOwnKey(s.sourceKey):
+		// ⚠️ **自分の棋譜（own）は断らない**（2026-12-08）—— 同じ棋譜を保存し直すだけ（`KifuService.SaveOwn`）。
 		return fmt.Errorf("この検討は既に棋譜タブの棋譜と結んでいます（棋譜タブの「解析する」で続きから開けます）")
 	case s.sourceURL != "":
 		return fmt.Errorf("URL から読んだ棋譜は入力タブの「保存」で棋譜タブに入れてください")

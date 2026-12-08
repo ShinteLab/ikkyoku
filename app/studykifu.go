@@ -266,9 +266,13 @@ func (s *StudyService) NewGame(handicap string) (load KifuLoad, err error) {
 	// **取り直す先も無い。**
 	s.sourceURL = ""
 	s.kifuFollow = false
-	s.sourceKey = ""
 	s.gameID = ""
 	s.newSessionLocked()
+	// **自分で起こす棋譜なので own の鍵を振り、入力タブにカードを出す**（2026-12-08。`ownkifu.go`）。
+	// 別の棋譜を開いたあとでもカードから続きを開け、終局していなくても棋譜タブに保存し直せる。
+	// ⚠️ **`newSessionLocked` のあとで立てる**（向こうがカードを落とす）。
+	s.sourceKey = newOwnKey()
+	s.card = true
 	st := s.changed()
 	s.mu.Unlock()
 
