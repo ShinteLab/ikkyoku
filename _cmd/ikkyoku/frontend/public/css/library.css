@@ -390,6 +390,8 @@
 .library-annotate-date .library-annotate-input {
   min-width: 0;
   flex: 1 1 auto;
+  /* ⚠️ **暦と時計のマークはテーマに合わせる**（2026-12-08）。外すとダークで黒いマークが背景に沈む。 */
+  color-scheme: var(--control-scheme);
 }
 
 .library-annotate-input {
