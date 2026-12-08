@@ -455,6 +455,12 @@ func (f *follower) FollowAuto(boardSFEN string, cellConfidence []float64, cellHi
 	}
 	k := f.takePendingPrefix(moves)
 	if k == 0 {
+		// ⚠️ **控えと揃わなくても、控えの先から説明が付くなら控えを採る**（2026-12-09。`followPendingExtends`）。
+		// 先端からは盤の同じになる浅い別の手順で説明が付いてしまう 1 枚がある（▲2三歩成 △同飛 ▲2四歩打 と ▲2三角打 △同飛）。
+		if np, n, ok := f.followPendingExtends(p, board, cost, unseen); ok {
+			f.setPending(nil)
+			return f.followConfirmed(np, n, board, cost, unseen, rotated)
+		}
 		// **初めて出た答え。** 控えて、次の 1 枚を待つ。
 		f.setPending(&followPending{tip: f.mainTip(), moves: moves, board: board, cost: cost,
 			unseen: unseen, rotated: rotated})
@@ -490,9 +496,13 @@ func (f *follower) followConfirmed(p FollowProbe, k int, board *position.Board, 
 	if err != nil {
 		return FollowAuto{}, err
 	}
-	f.setPending(&followPending{tip: f.mainTip(), moves: slices.Clone(top.Moves[k:]), board: board,
-		cost: cost, unseen: unseen, rotated: rotated})
-	a := FollowAuto{Kind: p.Kind, Applied: true, Pending: true, Reason: "確かめています",
+	// 続きが無ければ（控えの先がこの 1 枚そのもの。`followPendingExtends`）控え直さない。
+	rest := len(top.Moves) > k
+	if rest {
+		f.setPending(&followPending{tip: f.mainTip(), moves: slices.Clone(top.Moves[k:]), board: board,
+			cost: cost, unseen: unseen, rotated: rotated})
+	}
+	a := FollowAuto{Kind: p.Kind, Applied: true, Pending: rest, Reason: "確かめています",
 		Moves: slices.Clone(top.Moves[:k]), Added: applied.Added,
 		// ⚠️ **順番が決まらずに選んだ手は推測**（`followFrom` と同じ判断）。
 		Guess: p.Guess || p.Kind == FollowChoices,
