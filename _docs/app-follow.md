@@ -279,6 +279,9 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
   揃わなければ `Unsettled`（`Rank` の候補と同じ扱い。`followAddable` が足さない）。先を探しに来ただけ（`arrived` /
   `decided`）なら、`More` と同じく足せない側に数える
 - ⚠️ **速い経路（`FollowCells`）は 1 通りに決まるときだけ控え、次の 1 枚で確かめて足す**（2026-10-07）。
+  **答えが複数でも行き着く局面が全部同じなら 1 本目で控える**（2026-12-09。`followSameEnd`。推測の印）。
+  ⚠️ **控えがあるのに頭が揃う答えが無ければ決めずに 81 マスへ回す**（控えの先から説明するのは `followPendingExtends`。
+  盤の同じになる浅い別の手順に控えを上書きされないため。理由は `_docs/design-follow.md`）。
   受け取るのは**撮った画像の向き**のマスの番号なので、⚠️ **後手目線なら回してから割り出すこと**（`followRotated`）。
   ⚠️ **比べる相手の局面から突き合わせること**（`followBase` / `followFromBase`）。先端が比べる相手より先へ
   進んでいたら（81 マスの読みで手を足した）、足し済みの手順で始まる答えだけを採り、残りを足す。
@@ -534,6 +537,7 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
   なること**（`TestFollowAutoPromotionSecondFrame`）・**比べる相手が無ければ頼まないこと**（`TestFollowAutoNoComparisonWithoutBase`）・
   後手の駒と後手目線（`TestFollowAutoPromotionGoteRotated`。△8七飛成）・⚠️ **速い経路では証拠を読んだマスより先に使うこと**
   （`TestFollowCellsPromotionByLooks`）
+- `followshallow_test.go` — **盤の同じになる浅い手順に控えを取られないこと**（2026-12-09。高槻の中継の 61 手目）。⚠️ **控えの先から説明が付く 1 枚なら控えを採ること**（`TestFollowAutoExtendsPendingOverShallowAnswer`）・**説明が付かなければ控えを捨てること**（`TestFollowAutoIgnoresPendingThatDoesNotExtend`）・**速い経路は控えと頭が揃わなければ決めないこと**（`TestFollowCellsDefersWhenPendingDisagrees`）・**行き着く局面が同じ答えは 1 本目で進むこと**（`TestFollowCellsSameEndGoesWithFirst`）
 - `followdrop_test.go` — **打った駒の種類が決まらないとき**（2026-10-09。`followdrop.go`）。⚠️ 歯止めは ——
   **打つ駒の種類だけで分かれたら、今の 1 枚どうしで見た目を比べるよう頼むこと**・**見た目で決まった種類で、2 枚続けて同じ答えの
   ときに足すこと**・**決まらなければ人に聞き（`DropChoices`）、選ばれた手は推測の印を付けずに足すこと**（`FollowChoose`。

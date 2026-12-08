@@ -4,6 +4,7 @@ package app
 // 2026-12-06 に followstudy.go から分けた。
 
 import (
+	"context"
 	"slices"
 
 	"github.com/ShinteLab/ikkyoku/log"
@@ -106,6 +107,75 @@ func (f *follower) takePendingPrefix(moves []string) int {
 		f.pending = nil
 	}
 	return k
+}
+
+// followPendingExtends は、先端からの答え p が控えと頭から揃わなかった 1 枚を、**控えた手順を指した先の局面から**説明してみる
+// （2026-12-09）。説明が付けば、控えた手順 + 続きを答えにした下見と、2 枚で揃った手数（控えの長さ）を返す。
+//
+// **実機の症状**（高槻の中継・録画で再現。61 手目）: ▲2三歩成 △同飛 の 1 枚で控えたあと、▲2四歩打 まで進んだ 1 枚が来た。
+// この 3 手のあとの盤は ▲2三角打 △同飛 の 2 手のあとの盤とまったく同じで（違うのは手番と持ち駒だけ）、先端から探すと
+// 浅い 2 手のほうが一意に繋がる。控えと頭が揃わないので控えを上書きし、手番が 1 つずれて、その先が盤に無い手順で埋まった。
+// 控えの先からなら ▲2四歩打 の 1 手で説明が付く。
+//
+// ⚠️ **控えはヒントであって動作条件ではない**（設計原則1）。無ければ今までどおり。⚠️ **採るのは、この 1 枚を先端からの答えより
+// 悪くなく説明できるときだけ**（`position.MatchCost`）—— 1 枚だけの読み違いの控えは、次の 1 枚が説明しないので採られない。
+// ⚠️ **続きは一意か、行き着く局面が同じときだけ**（`followSameEnd`。並べきれない・揃わないなら採らない）。
+// ⚠️ **手や頭が被った 1 枚・費用表の無い 1 枚では試さない**（読みの崩れた 1 枚に、控えを裏付けさせない）。
+// 採った手は推測（先端からの答えと盤の上では区別が付かない）。足すのは控えた手だけで、続きは控え直して次の 1 枚で確かめる
+// （`followConfirmed`。2 枚目にしか無い手は足さない）。
+func (f *follower) followPendingExtends(p FollowProbe, board *position.Board, cost *position.CellCost, unseen *position.CellMask) (FollowProbe, int, bool) {
+	pend := f.pendingMoves()
+	if len(pend) == 0 || len(p.Candidates) == 0 || board == nil || cost == nil || unseen.Count() > 0 {
+		return FollowProbe{}, 0, false
+	}
+	f.smu.Lock()
+	if f.tree() == nil {
+		f.smu.Unlock()
+		return FollowProbe{}, 0, false
+	}
+	_, tip, err := f.tree().MainTip()
+	main, rootSfen := f.tree().MainLine(), rootSFEN(f.tree())
+	f.smu.Unlock()
+	if err != nil {
+		return FollowProbe{}, 0, false
+	}
+	after := followPosition(tip, pend)
+	answered := followPosition(tip, p.Candidates[0].Moves)
+	if after == nil || answered == nil {
+		return FollowProbe{}, 0, false
+	}
+	opt := position.ConnectOptions{Unseen: unseen, DeepDepth: followDeepDepth, Cost: cost, Tolerance: position.DefaultTolerance}
+	ctx, cancel := context.WithTimeout(context.Background(), followTimeout)
+	defer cancel()
+	r, err := position.Connect(ctx, after, board, opt)
+	if err != nil {
+		return FollowProbe{}, 0, false
+	}
+	var rest []string
+	switch {
+	case r.Stop == position.StopSame:
+	case r.Stop == position.StopFound && !r.More && len(r.Solutions) > 0 && (r.Unique || followSameEnd(after, r.Solutions)):
+		rest = r.Solutions[0]
+	default:
+		return FollowProbe{}, 0, false
+	}
+	end := followPosition(after, rest)
+	if end == nil {
+		return FollowProbe{}, 0, false
+	}
+	mine, theirs := position.MatchCost(end.Board, board, opt), position.MatchCost(answered.Board, board, opt)
+	if mine > theirs {
+		log.Follow.Info("控えの先からも説明できますが、先端からの答えのほうがよく合います（控えを捨てます）",
+			"控え", pend, "続き", rest, "先端からの答え", p.Candidates[0].Moves, "控えの先", mine, "先端から", theirs)
+		return FollowProbe{}, 0, false
+	}
+	moves := append(slices.Clone(pend), rest...)
+	log.Follow.Info("控えの先からこの 1 枚を説明しました（控えた手を足します）",
+		"控え", pend, "続き", rest, "先端からの答え", p.Candidates[0].Moves, "控えの先", mine, "先端から", theirs)
+	np := p
+	np.Kind, np.Guess, np.Fixed = FollowChoices, true, followFixes(r.Fixed)
+	np.Candidates = []FollowChoice{{Moves: moves, Text: followText(rootSfen, main, moves)}}
+	return np, len(pend), true
 }
 
 // mainTip は本譜の先端の節点 id（局面が無ければ -1）。

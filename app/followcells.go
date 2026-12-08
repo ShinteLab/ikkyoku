@@ -202,6 +202,17 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 		a.NoMoves = followOccupied(base, since, mask, extra) <= 1
 		return a, err
 	}
+	// ⚠️ **控えた手と頭が揃う答えが 1 つも無ければ、ここでは決めない**（2026-12-09。`followPendingExtends`）。
+	// 控えは前の 1 枚の答えで、この 1 枚はその先へ進んだだけかもしれない。速い経路は比べる相手の局面からしか探さないので、
+	// 先端から浅く説明できる別の答えを採ってしまう（▲2三歩成 △同飛 を控えたあと ▲2四歩打 が指された 1 枚を、
+	// 盤の同じになる ▲2三角打 △同飛 で説明して控えを上書きし、手番がずれた）。81 マスを読めば、控えの先から説明を試せる。
+	if pend := f.pendingMoves(); len(pend) > 0 && len(since) == 0 && !slices.ContainsFunc(rests, func(r []string) bool {
+		n := min(len(r), len(pend))
+		return n > 0 && slices.Equal(r[:n], pend[:n])
+	}) {
+		log.Follow.Info("控えた手と頭が揃う答えがありません（81 マスを読んで、控えの先から説明します）", "控え", pend, "答え", rests)
+		return unclear(len(rests), nil)
+	}
 	// why は**この手順に決めた根拠**（手を足したときのまとめの 1 行に出す。2026-10-08。`logAdded`）。
 	var why []string
 	if len(rests) > 1 {
@@ -219,6 +230,18 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 			if len(keep) > 0 {
 				rests = keep
 			}
+		}
+	}
+	// ⚠️ **答えが複数でも、行き着く局面が同じなら 1 本目で進む**（2026-12-09。`followSameEnd`。81 マスの読みの
+	// `FollowChoices` と同じ約束で、速い経路の手はいつも推測の印が付く）。取られた駒の成・不成だけが違う答え
+	// （▲2三歩成 △同飛 と ▲2三歩不成 △同飛）は、盤にも見た目にも違いが残らないので決めようが無い。決めずに 81 マスへ
+	// 回すと同じ 2 つが出るだけで、そのあいだに次の手が指されると、この 1 枚の答えを控えられないまま落とす
+	// （高槻の中継で次の ▲2四歩打 のあとの 1 枚から ▲2三角打 △同飛 と説明され、手番がずれた）。
+	if len(rests) > 1 {
+		if from := followPosition(base, since); from != nil && followSameEnd(from, rests) {
+			why = append(why, fmt.Sprintf("行き着く局面が同じ %d 通りから 1 本目", len(rests)))
+			log.Follow.Info("変わったマスの答えは行き着く局面が同じです（1 本目で進みます）", "答え", rests)
+			rests = rests[:1]
 		}
 	}
 	if len(rests) > 1 {
@@ -628,13 +651,22 @@ func cellPieceUp(cp followcam.CellPiece) (up, readable bool) {
 
 // followBoard は base から since と rest を指した盤を返す（指せなければ nil）。
 func followBoard(base *position.Position, since, rest []string) *position.Board {
+	p := followPosition(base, append(slices.Clone(since), rest...))
+	if p == nil {
+		return nil
+	}
+	return p.Board
+}
+
+// followPosition は base から moves を指した局面を返す（組めなければ nil）。base は変えない。
+func followPosition(base *position.Position, moves []string) *position.Position {
 	p := base.Clone()
-	for _, m := range append(slices.Clone(since), rest...) {
+	for _, m := range moves {
 		if p.ApplyMove(m) != nil {
 			return nil
 		}
 	}
-	return p.Board
+	return p
 }
 
 // followDiffCells は候補ごとに**行き着く盤が違うマス**（解析の向きの 81 マスの番号）を返す。

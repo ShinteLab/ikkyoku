@@ -13,12 +13,18 @@ package app
 //	IKKYOKU_REPLAY_TRUTH=<usi ...>      正しい手順（平手から）。食い違う手を足したら、人が直したのと同じく
 //	                                    正しい手に直して追い直す（ログに「食い違いました」）
 //	IKKYOKU_REPLAY_LOG=<ディレクトリ>   追従のログ（ikkyoku-follow_<日付>.log）の置き場所（既定は一時ディレクトリ）
+//	IKKYOKU_REPLAY_DEBUG=1              録画（設定「中継の録画とログを残す（デバッグ）」と同じ）を LOG の下の follow/ に残す
+//
+// 終わりに標準エラーへ **`REPLAY_METRICS {json}` の 1 行**を出す（2026-12-09）。中身は本譜の手順（`moves`）・
+// 手ごとに今の手が入った動画の時刻（`at`。秒）・見失いの列（`lostRuns`。繋がらない周が続いた数と、手が足されて戻ったか）・
+// 直した回数・周の数。定数を録画で測るときにこれを集める（スキル `ikkyoku-follow` の「定数を録画で測る」）。
 //
 // ⚠️ **時刻は動画の中の時刻で進める**（1 周ごとに「次の 1 周までの間」と、その周にかかった時間だけ進む）。
 // 実機より速く回せるが、1 周の段取りは `followOnce` そのもの。
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"image"
 	"io"
@@ -162,6 +168,9 @@ func TestFollowReplay(t *testing.T) {
 	}
 	s := NewStudyService(NewPositionService())
 	s.Camera = cam
+	if os.Getenv("IKKYOKU_REPLAY_DEBUG") == "1" {
+		cam.SetDebug(true)
+	}
 	truth := strings.Fields(os.Getenv("IKKYOKU_REPLAY_TRUTH"))
 	start := strings.Fields(os.Getenv("IKKYOKU_REPLAY_MOVES"))
 
@@ -198,7 +207,9 @@ func TestFollowReplay(t *testing.T) {
 	}
 	given := restart(start)
 	shown := len(s.study.MainLine())
+	m := newReplayMetrics(s.study.MainLine())
 	for {
+		m.Cycles++
 		began := time.Now()
 		log.Follow.Info("再生の時刻", "t", replayClock(now))
 		soon, err := s.follow.followOnce(gen, given)
@@ -208,6 +219,10 @@ func TestFollowReplay(t *testing.T) {
 			break
 		}
 		main := s.study.MainLine()
+		s.follow.mu.Lock()
+		lost, status := s.follow.lost, s.follow.status
+		s.follow.mu.Unlock()
+		m.cycle(now, main, lost, status)
 		if len(main) != shown {
 			t.Logf("%s 手順 %d 手: %s", replayClock(now), len(main), strings.Join(main[max(0, len(main)-4):], " "))
 			shown = len(main)
@@ -222,6 +237,7 @@ func TestFollowReplay(t *testing.T) {
 					t.Logf("%s 食い違いました: %d 手目 %s（正しくは %s）", replayClock(now), i+1, mv, truth[i])
 					log.Follow.Info("再生: 食い違いました（直して追い直します）", "手数", i+1, "足した手", mv, "正しい手", truth[i],
 						"動画の時刻", replayClock(now))
+					m.Corrections++
 					given = restart(truth[:i+1])
 					shown = i + 1
 					break
@@ -237,6 +253,82 @@ func TestFollowReplay(t *testing.T) {
 			break
 		}
 	}
+	cam.EndFollow()
+	m.finish(now)
+	if b, err := json.Marshal(m); err == nil {
+		fmt.Fprintf(os.Stderr, "REPLAY_METRICS %s\n", b)
+	}
 	t.Logf("手順（%d 手）: %s", len(s.study.MainLine()), strings.Join(s.study.MainLine(), " "))
 	t.Logf("ログ: %s", logDir)
+}
+
+// replayMetrics は 1 回流した結果の数字（`REPLAY_METRICS` の 1 行）。
+type replayMetrics struct {
+	Moves       []string        `json:"moves"`
+	At          []float64       `json:"at"` // 手ごとに、今の手が入った動画の時刻（秒）。差し替えた手はその時刻
+	LostRuns    []replayLostRun `json:"lostRuns"`
+	Corrections int             `json:"corrections"`
+	Cycles      int             `json:"cycles"`
+	End         float64         `json:"end"`
+
+	lost  int // 今続いている繋がらない周の数
+	run   replayLostRun
+	shown int
+}
+
+// replayLostRun は**繋がらない周が続いた 1 列**（`follower.lost` が 0 に戻るまで）。
+type replayLostRun struct {
+	From   float64 `json:"from"`
+	To     float64 `json:"to"`
+	Cycles int     `json:"cycles"`
+	// Recovered は列が終わった周に手が足された（追いついて戻った）。偽なら「変わっていない」などで数え直しただけか、終わりまで続いた。
+	Recovered bool `json:"recovered"`
+	// Status は「見失っています」を出していたらその文（`followLostLimit` に届いた列だけ）。
+	Status string `json:"status,omitempty"`
+}
+
+func newReplayMetrics(main []string) *replayMetrics {
+	m := &replayMetrics{}
+	m.track(0, main)
+	m.shown = len(main)
+	return m
+}
+
+// track は本譜の手順を写し、変わったところから先の手に今の時刻を付ける。
+func (m *replayMetrics) track(now float64, main []string) {
+	i := 0
+	for i < len(main) && i < len(m.Moves) && main[i] == m.Moves[i] {
+		i++
+	}
+	m.At = m.At[:i]
+	for ; i < len(main); i++ {
+		m.At = append(m.At, now)
+	}
+	m.Moves = append([]string(nil), main...)
+}
+
+// cycle は 1 周の終わりの様子を数える。
+func (m *replayMetrics) cycle(now float64, main []string, lost int, status string) {
+	grew := len(main) > m.shown
+	m.track(now, main)
+	m.shown = len(main)
+	if lost > 0 && m.lost == 0 {
+		m.run = replayLostRun{From: now}
+	}
+	if lost >= followLostLimit {
+		m.run.Status = status
+	}
+	if lost == 0 && m.lost > 0 {
+		m.run.To, m.run.Cycles, m.run.Recovered = now, m.lost, grew
+		m.LostRuns = append(m.LostRuns, m.run)
+	}
+	m.lost = lost
+}
+
+func (m *replayMetrics) finish(now float64) {
+	m.End = now
+	if m.lost > 0 {
+		m.run.To, m.run.Cycles = now, m.lost
+		m.LostRuns = append(m.LostRuns, m.run)
+	}
 }
