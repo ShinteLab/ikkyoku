@@ -24,7 +24,7 @@
 | `kifuservice.go`（棚・カード・仮の一覧） | `_docs/app-shelf.md` |
 | `PositionService.SetViewpoint` / `adoptPosition`（目線） | `_docs/app-viewpoint.md` |
 | `settingsengines.go`（エンジンの登録）・`settingsengineoptions.go`（option）・`analyzeservice.go` | `_docs/app-engines.md` |
-| `follower.go`（追従の型 `follower` と手の木への口 `followHost`・公開メソッドの取り次ぎ）・`followstudy.go`（`followApply` / `FollowAuto`）・`followprobe.go`（`followProbe`）・`followcells.go`（速い経路 `FollowCells`）・`followpending.go`（2 枚続けての控え・`followFrom`）・`followpromo.go`（成・不成と打った駒の見た目。4 つは 2026-12-06 に `followstudy.go` から分けた）・`followsession.go`（中継セッション）・`followbase.go`・`followjudge.go` | `_docs/app-follow.md`（調整とデバッグはスキル `ikkyoku-follow`）。⚠️ **「崩さないこと」の細目は `_docs/design-follow.md` の冒頭** |
+| `follower.go`（追従の型 `follower` と手の木への口 `followHost`・公開メソッドの取り次ぎ）・`followstudy.go`（`followApply` / `FollowAuto`）・`followprobe.go`（`followProbe`）・`followcells.go`（速い経路 `FollowCells`）・`followpending.go`（2 枚続けての控え・`followFrom`）・`followpromo.go`（成・不成と打った駒の見た目。4 つは 2026-12-06 に `followstudy.go` から分けた）・`followsession.go`（中継セッション）・`followrestart.go`（見失ったら今の盤から読み直す。2026-12-09）・`followbase.go`・`followjudge.go` | `_docs/app-follow.md`（調整とデバッグはスキル `ikkyoku-follow`）。⚠️ **「崩さないこと」の細目は `_docs/design-follow.md` の冒頭** |
 | `StudyService.PlayLine`・`studyplay.go`（エンジンと対局）・`evalgraph.go` | `_docs/app-study.md` |
 | `studystore.go` / `studyrecord.go` / `studykey.go` / `studyexport.go` / `ownkifu.go`（自分の棋譜のカードと保存し直せる保存） | `_docs/app-studystore.md`（検討の控え・棚と結ぶ・出どころの鍵・自分の棋譜） |
 | `kifufix.go` / `kifufixshelf.go` / `kifufixcard.go`（棋譜の誤記を直す・指摘する・訂正版の登録・⚠ の修正済）と、それを通る `loadKifuFrom` / `reloadKifu` / `graftKifu` | `_docs/app-kifu-fix.md` |
