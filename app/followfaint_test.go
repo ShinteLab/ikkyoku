@@ -82,8 +82,8 @@ func TestFollowCellsFaintIgnoredWithoutDrop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("followCells: %v", err)
 	}
-	// 1 通りに決まったので、頼むのは行き先（7六）だけ。
-	if want := cellIdx("7f"); !slices.Equal(a.ReadCells, want) {
+	// 1 通りに決まったので、頼むのは行き先（7六）と駒が抜けた 7七 だけ。
+	if want := cellsSorted("7f", "7g"); !slices.Equal(a.ReadCells, want) {
 		t.Fatalf("頼んだマス = %v、want %v（%+v）", a.ReadCells, want, a)
 	}
 }

@@ -265,7 +265,7 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 				want = slices.Clone(diff)
 			}
 			for _, r := range rests {
-				for _, i := range followArrivals(base, since, r) {
+				for _, i := range followMoveCells(base, since, r) {
 					if !slices.Contains(want, i) {
 						want = append(want, i)
 					}
@@ -309,19 +309,26 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 	// ⚠️ **行き先に指した側の駒が読めてから控える・足すこと**（2026-10-07。`followBackedByRead`）。
 	// 変わったマスの組だけで決めると「駒が来た」ことを確かめないまま手を足す。確かめは控える周にも
 	// 確かめの周（もう一度ここへ来たとき）にも掛かる。読むのは数マスなので数ミリ秒。
-	arrivals := followArrivals(base, since, moves)
+	// ⚠️ **駒が抜けたマスも一緒に読むこと**（2026-12-09。`followVacatedByRead`）。
+	cells := followMoveCells(base, since, moves)
 	// looks は**成らない手の、動く前と動いた先のマス**（見た目が同じ駒かを確かめる。2026-10-08。`followLookPairs`）。
 	var looks []followcam.CellPair
 	if fromBase {
 		looks = followLookPairs(since, moves, rotated)
 	}
-	if !followReadCovers(read, arrivals, rotated) {
-		idx := followImageCells(arrivals, rotated)
+	if !followReadCovers(read, cells, rotated) {
+		idx := followImageCells(cells, rotated)
 		log.Follow.Info("変わったマスで手を割り出しました（行き先を読んで確かめます）", "moves", moves, "読むマス", len(idx),
 			"見た目を比べる組", len(looks))
 		// ⚠️ **見た目の比べも同じ 1 回で頼むこと**（中継セッションが読むのは 1 回だけ）。
 		return FollowAuto{Kind: FollowChoices, Reason: "行き先のマスを読みます", ReadCells: idx, Compare: looks,
 			State: f.State()}, nil
+	}
+	// ⚠️ **駒が抜けたはずのマスに駒が読めたら足さない**（2026-12-09。`followVacatedByRead`）。⚠️ **見た目の証拠で覆さないこと**
+	// （下の `followBackedByLooks` は行き先の話。抜けたマスに駒があるのは、次の手がもう指されている印）。
+	if ok, bad, got := followVacatedByRead(base, since, moves, read, rotated); !ok {
+		log.Follow.Info("駒が抜けたはずのマスに駒が読めます（次の手がもう指されています。81 マスを読みます）", "moves", moves, "マス", bad, "読んだ駒", got)
+		return FollowAuto{Kind: FollowUnreachable, Reason: "駒が抜けたはずのマスに駒が読めます", State: f.State()}, nil
 	}
 	if ok, bad, got := followBackedByRead(base, since, moves, read, rotated); !ok {
 		// ⚠️ **読めなくても、動く前の駒と見た目が同じなら「駒が来た」証拠にする**（2026-10-08。`followBackedByLooks`）。
@@ -596,6 +603,62 @@ func followArrivals(base *position.Position, since, moves []string) []int {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// followDepartures は**手順 moves で駒が抜けて、指し終えた盤で空いているマス**（解析の向きの 81 マスの番号。昇順）を返す（2026-12-09）。
+// 打つ手には無い。抜けてまた駒が来たマス（取り返された・別の駒が入った）は見ない（指し終えた盤で空いていない）。
+func followDepartures(base *position.Position, since, moves []string) []int {
+	final := followBoard(base, since, moves)
+	if final == nil {
+		return nil
+	}
+	var out []int
+	for _, mv := range moves {
+		if len(mv) < 4 || mv[0] < '1' || mv[0] > '9' || mv[1] < 'a' || mv[1] > 'i' {
+			continue // 打つ手
+		}
+		r, f := int(mv[1]-'a'), 9-int(mv[0]-'0')
+		if c, err := final.At(r, f); err != nil || !c.IsEmpty() {
+			continue
+		}
+		if i := r*9 + f; !slices.Contains(out, i) {
+			out = append(out, i)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// followMoveCells は速い経路で読むマス —— 行き先（`followArrivals`）と駒が抜けたマス（`followDepartures`）。昇順。
+func followMoveCells(base *position.Position, since, moves []string) []int {
+	out := followArrivals(base, since, moves)
+	for _, i := range followDepartures(base, since, moves) {
+		if !slices.Contains(out, i) {
+			out = append(out, i)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// followVacatedByRead は**手順 moves で駒が抜けたマス（`followDepartures`）に、駒が読めていないか**を返す（2026-12-09）。
+// 偽なら、駒が読めたマス（「６二」）と読んだ駒（"駒/向き"）を添える。
+//
+// **実機の症状**（2026-12-09。ゲーム画面の CPU 対局）: △5三同銀（6二→5三）のすぐあとに CPU が ▲6二銀打 を指し、撮った 1 枚に
+// 2 手とも写っていた。変わったマスは 6二 と 5三 だけで、速い経路は △5三同銀 と割り出し、行き先の 5三 だけを読んで足した ——
+// 6二 には先手の銀が居た。その 1 枚が比べる相手になり、以後どのマスも変わらないので、▲6二銀打 はふるいの保険の読み（40 周に 1 回）まで
+// 見えず、足すまで 23 秒かかった。**抜けたマスに入るのは次の手**（打つ手なら変わったマスは増えない）なので、空いていることも読んで確かめる。
+//
+// ⚠️ **食い違いにするのは駒と読めたときだけ**（`followJudge` の駒の有無。弱い駒の読み・読めない "?" は何も言わない）。
+// 外れたら 81 マスを読むだけ（遅くなるが間違えない）。
+func followVacatedByRead(base *position.Position, since, moves []string, read []followcam.CellPiece, rotated bool) (ok bool, bad, got string) {
+	for _, i := range followDepartures(base, since, moves) {
+		if followJudge(position.Cell{}, followObsRead(read, i, rotated)).presence == followDisagree {
+			cp, _ := followReadAt(read, i, rotated)
+			return false, squareText(i/9, i%9), cp.Piece + "/" + cp.Side
+		}
+	}
+	return true, "", ""
 }
 
 // followBackedByRead は**手順 moves の行き先（`followArrivals`）に、指した側の駒が読めているか**を返す

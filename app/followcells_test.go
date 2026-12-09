@@ -21,6 +21,22 @@ func cellIdx(sq ...string) []int {
 	return out
 }
 
+// cellsSorted は cellIdx を昇順にしたもの（速い経路が頼むマスは昇順）。
+func cellsSorted(sq ...string) []int {
+	out := cellIdx(sq...)
+	slices.Sort(out)
+	return out
+}
+
+// vacant は撮った画像の向きのマス sq を**空きと読んだ**ことにする（速い経路は駒が抜けたマスも読む。2026-12-09）。
+func vacant(sq ...string) []followcam.CellPiece {
+	var out []followcam.CellPiece
+	for _, i := range cellIdx(sq...) {
+		out = append(out, followcam.CellPiece{Cell: i, Piece: ""})
+	}
+	return out
+}
+
 // readAfter は**平手から moves を指した盤を撮った 1 枚**の、マス idx（撮った画像の向き）を読んだことにする
 // （`followcam.Camera.ReadCells` の代わり）。rotated は後手目線（撮った画像は解析の向きを 180 度回したもの）。
 // 撮った画像の向きなので、手前側の駒が大文字で `Side` が up になる。
@@ -378,15 +394,16 @@ func TestFollowCellsReadsTheCellToDecidePromotion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FollowCells: %v", err)
 	}
-	if a.Applied || a.Pending || len(a.ReadCells) != 1 || a.ReadCells[0] != cellIdx("2b")[0] {
-		t.Fatalf("2二 だけを読むよう頼むはず: %+v", a)
+	// 違いの出る 2二 と、駒が抜けた 8八（2026-12-09）。
+	if a.Applied || a.Pending || !slices.Equal(a.ReadCells, cellsSorted("2b", "8h")) {
+		t.Fatalf("2二 と 8八 だけを読むよう頼むはず: %+v", a)
 	}
 	// 空きに読めたら決めない（手が被っているなど別の事情）。
-	if a, _ := s.FollowCells(changed, []followcam.CellPiece{{Cell: cellIdx("2b")[0], Piece: ""}}, nil); a.Applied || a.Pending {
+	if a, _ := s.FollowCells(changed, append([]followcam.CellPiece{{Cell: cellIdx("2b")[0], Piece: ""}}, vacant("8h")...), nil); a.Applied || a.Pending {
 		t.Fatalf("空きに読めたのに決め打ちしました: %+v", a)
 	}
 	// 角（成っていない姿）と読めたら ▲2二角不成。
-	if a, err := s.FollowCells(changed, []followcam.CellPiece{{Cell: cellIdx("2b")[0], Piece: "B"}}, nil); err != nil || !a.Pending {
+	if a, err := s.FollowCells(changed, append([]followcam.CellPiece{{Cell: cellIdx("2b")[0], Piece: "B"}}, vacant("8h")...), nil); err != nil || !a.Pending {
 		t.Fatalf("角と読めたのに控えていません: %+v（%v）", a, err)
 	}
 	if a, err := s.FollowConfirm(); err != nil || !a.Applied || a.Moves[0] != "8h2b" {
@@ -407,7 +424,7 @@ func TestFollowCellsPromotesWhenNotTheMovedPiece(t *testing.T) {
 			t.Fatalf("followApply: %v", err)
 		}
 		changed := cellIdx("8h", "2b")
-		if a, err := s.FollowCells(changed, []followcam.CellPiece{{Cell: cellIdx("2b")[0], Piece: read, Side: recognize.SideUp}}, nil); err != nil || !a.Pending {
+		if a, err := s.FollowCells(changed, append([]followcam.CellPiece{{Cell: cellIdx("2b")[0], Piece: read, Side: recognize.SideUp}}, vacant("8h")...), nil); err != nil || !a.Pending {
 			t.Fatalf("%q と読めたとき、成りで控えていません: %+v（%v）", read, a, err)
 		}
 		if a, err := s.FollowConfirm(); err != nil || !a.Applied || a.Moves[0] != "8h2b+" {
@@ -458,8 +475,8 @@ func TestFollowCellsRejectsPhantomRecapture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FollowCells: %v", err)
 	}
-	if a.Applied || a.Pending || !slices.Equal(a.ReadCells, cellIdx("2d")) {
-		t.Fatalf("前提: [2c2d 2h2d] に決まり、行き先の 2四 を読むよう頼むはず: %+v", a)
+	if a.Applied || a.Pending || !slices.Equal(a.ReadCells, cellsSorted("2c", "2d", "2h")) {
+		t.Fatalf("前提: [2c2d 2h2d] に決まり、行き先の 2四 と駒が抜けた 2三・2八 を読むよう頼むはず: %+v", a)
 	}
 	// 撮った 1 枚は △2四同歩 のあと（2四 は後手の歩）。
 	read := readAfter(t, false, a.ReadCells, append(slices.Clone(played), "2c2d")...)
@@ -478,6 +495,41 @@ func TestFollowCellsRejectsPhantomRecapture(t *testing.T) {
 	}
 }
 
+// ⚠️ **駒が抜けたはずのマスに駒が読めたら、控えも足しもしないこと**（2026-12-09 に実機で踏んだ。`followVacatedByRead`）。
+//
+// **実機の症状**（ゲーム画面の CPU 対局）: △5三同銀 のすぐあとに CPU が ▲6二銀打 を指し、撮った 1 枚に 2 手とも写っていた。
+// 変わったマスは 6二 と 5三 だけなので速い経路は △5三同銀 と割り出し、行き先だけ読んで足した —— 抜けたはずの 6二 に銀が居た。
+// その 1 枚が比べる相手になり、▲6二銀打 を足すまで 23 秒かかった。ここでは同じ形を角換わりの局面で作る:
+// ▲7八金（6九→7八）のすぐあとに △6九角打。変わったマスは 6九 と 7八 だけで、[6i7h] に決まる。
+func TestFollowCellsRejectsWhenVacatedSquareIsTaken(t *testing.T) {
+	s, _ := following(t)
+	played := []string{"7g7f", "3c3d", "8h2b+", "3a2b"}
+	if _, err := s.followApply(played, s.State().Rev, false); err != nil {
+		t.Fatalf("followApply: %v", err)
+	}
+	changed := cellIdx("6i", "7h")
+	a, err := s.FollowCells(changed, nil, nil)
+	if err != nil {
+		t.Fatalf("FollowCells: %v", err)
+	}
+	if a.Applied || a.Pending || !slices.Equal(a.ReadCells, cellsSorted("6i", "7h")) {
+		t.Fatalf("前提: [6i7h] に決まり、行き先の 7八 と駒が抜けた 6九 を読むよう頼むはず: %+v", a)
+	}
+	read := readAfter(t, false, a.ReadCells, append(slices.Clone(played), "6i7h", "B*6i")...)
+	a, err = s.FollowCells(changed, read, nil)
+	if err != nil {
+		t.Fatalf("FollowCells: %v", err)
+	}
+	if a.Applied || a.Pending || a.Kind != FollowUnreachable {
+		t.Fatalf("駒が抜けたはずの 6九 に後手の角が居るのに ▲7八金 を控えたか足しました: %+v", a)
+	}
+	// 抜けたマスが空きに読めれば今までどおり控える。
+	read = readAfter(t, false, cellsSorted("6i", "7h"), append(slices.Clone(played), "6i7h")...)
+	if a, err := s.FollowCells(changed, read, nil); err != nil || !a.Pending {
+		t.Fatalf("6九 が空いているのに控えていません: %+v（%v）", a, err)
+	}
+}
+
 // ⚠️ **行き先が空き・切り出せない（向きも無い "?"）なら決めないこと**（81 マスを読む）。
 // ⚠️ **種類が読めない "?" でも、向きが読めていれば先後で確かめること**（成駒は読めないのが普通）。
 func TestFollowCellsArrivalMustBeReadable(t *testing.T) {
@@ -493,7 +545,7 @@ func TestFollowCellsArrivalMustBeReadable(t *testing.T) {
 		{"向きだけ読めて指した側の駒", followcam.CellPiece{Cell: to, Piece: "?", Side: recognize.SideUp}, true},
 	} {
 		s, _ := following(t)
-		a, err := s.FollowCells(cellIdx("7g", "7f"), []followcam.CellPiece{tc.read}, nil)
+		a, err := s.FollowCells(cellIdx("7g", "7f"), append([]followcam.CellPiece{tc.read}, vacant("7g")...), nil)
 		if err != nil {
 			t.Fatalf("%s: FollowCells: %v", tc.name, err)
 		}
@@ -507,7 +559,7 @@ func TestFollowCellsArrivalMustBeReadable(t *testing.T) {
 // 求めると正しい手まで落ちる）。▲7六歩 の 7六 を「先手の香」と読んでも ▲7六歩 を控える。
 func TestFollowCellsArrivalIgnoresKind(t *testing.T) {
 	s, _ := following(t)
-	a, err := s.FollowCells(cellIdx("7g", "7f"), []followcam.CellPiece{{Cell: cellIdx("7f")[0], Piece: "L", Side: recognize.SideUp}}, nil)
+	a, err := s.FollowCells(cellIdx("7g", "7f"), append([]followcam.CellPiece{{Cell: cellIdx("7f")[0], Piece: "L", Side: recognize.SideUp}}, vacant("7g")...), nil)
 	if err != nil || !a.Pending {
 		t.Fatalf("先後が合っているのに控えていません: %+v（%v）", a, err)
 	}
@@ -540,7 +592,8 @@ func TestFollowCellsArrivalSideWhenRotated(t *testing.T) {
 		if _, err := s.Adopt(); err != nil {
 			t.Fatalf("Adopt: %v", err)
 		}
-		a, err := s.FollowCells(cellIdx("3c", "3d"), []followcam.CellPiece{tc.read}, nil)
+		// 駒が抜けた 7七 は、撮った画像では 3三。
+		a, err := s.FollowCells(cellIdx("3c", "3d"), append([]followcam.CellPiece{tc.read}, vacant("3c")...), nil)
 		if err != nil {
 			t.Fatalf("FollowCells: %v", err)
 		}
@@ -564,8 +617,8 @@ func TestFollowCellsAsksDiffAndArrivalsTogether(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FollowCells: %v", err)
 	}
-	if a.Applied || a.Pending || !slices.Equal(a.ReadCells, cellIdx("3b", "2b")) {
-		t.Fatalf("違いの出る 2二 と行き先の 3二 を頼むはず: %+v", a)
+	if a.Applied || a.Pending || !slices.Equal(a.ReadCells, cellsSorted("3b", "2b", "8h", "4a")) {
+		t.Fatalf("違いの出る 2二 と行き先の 3二・駒が抜けた 8八 と 4一 を頼むはず: %+v", a)
 	}
 	read := readAfter(t, false, a.ReadCells, "7g7f", "3c3d", "8h2b+", "4a3b")
 	for i := range read {

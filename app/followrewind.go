@@ -219,7 +219,7 @@ func (f *follower) followCellsRewind(base *position.Position, since []string, ma
 				"元の手", old, "新しい手", moves)
 			continue
 		}
-		arrivals := followArrivals(anc, nil, moves)
+		arrivals := followMoveCells(anc, nil, moves) // 駒が抜けたマスも（`followVacatedByRead`）
 		// ⚠️ **消える手の行き先も読むこと**（2026-10-10。`followGone`）。
 		gone := followGone(anc, old, moves)
 		need := slices.Clone(arrivals)
@@ -236,6 +236,10 @@ func (f *follower) followCellsRewind(base *position.Position, since []string, ma
 		}
 		if ok, bad, got := followBackedByRead(anc, nil, moves, read, rotated); !ok {
 			log.Follow.Info("差し替える手の行き先に指した側の駒が読めません", "新しい手", moves, "マス", bad, "読んだ駒", got)
+			return FollowAuto{}, false, nil
+		}
+		if ok, bad, got := followVacatedByRead(anc, nil, moves, read, rotated); !ok {
+			log.Follow.Info("差し替える手で駒が抜けたはずのマスに駒が読めます", "新しい手", moves, "マス", bad, "読んだ駒", got)
 			return FollowAuto{}, false, nil
 		}
 		if sq, got, seen := followGoneSeen(anc, old, gone, read, rotated); seen {

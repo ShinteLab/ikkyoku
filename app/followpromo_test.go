@@ -283,10 +283,10 @@ func TestFollowCellsPromotionByLooks(t *testing.T) {
 		changed := cellIdx("8h", "2b")
 		a, err := s.FollowCells(changed, nil, nil)
 		pair := followcam.CellPair{From: cellIdx("8h")[0], To: cellIdx("2b")[0]}
-		if err != nil || !slices.Equal(a.Compare, []followcam.CellPair{pair}) || !slices.Equal(a.ReadCells, cellIdx("2b")) {
+		if err != nil || !slices.Equal(a.Compare, []followcam.CellPair{pair}) || !slices.Equal(a.ReadCells, cellsSorted("2b", "8h")) {
 			t.Fatalf("2二 を読み、8八→2二 の見た目を比べるよう頼むはず: %+v（%v）", a, err)
 		}
-		read := []followcam.CellPiece{{Cell: cellIdx("2b")[0], Piece: tc.read, Side: recognize.SideUp}}
+		read := append([]followcam.CellPiece{{Cell: cellIdx("2b")[0], Piece: tc.read, Side: recognize.SideUp}}, vacant("8h")...)
 		a, err = s.FollowCells(changed, read, []PromoEvidence{{From: pair.From, To: pair.To, Sim: tc.sim}})
 		if err != nil || !a.Pending {
 			t.Fatalf("近さ %.2f: 控えていません: %+v（%v）", tc.sim, a, err)
