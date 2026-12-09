@@ -95,6 +95,12 @@ type NodeSnapshot struct {
 	Spend *int `json:"spend,omitempty"`
 	// Comment は棋譜に書いてあったコメント。
 	Comment string `json:"comment,omitempty"`
+	// Reset は**仕切り直しの節点の局面**（完全形 SFEN。普通の手なら空。2026-12-09。`Study.Restart`）。
+	//
+	// ⚠️ **落とさないこと** —— 落とすと USI の空な手として読まれ、その先の手が全部組み立てられなくなる。
+	Reset string `json:"reset,omitempty"`
+	// Skip は仕切り直しの節点で抜けた手数の下限（`Reset` のときだけ）。
+	Skip int `json:"skip,omitempty"`
 }
 
 // Snapshot は今の検討を控える。
@@ -139,6 +145,11 @@ func (s *Study) Snapshot() (StudySnapshot, error) {
 			if k.note.Timed {
 				sec := int(k.note.Spend / time.Second)
 				ns.Spend = &sec
+			}
+			if k.reset != nil {
+				// Restart が SFEN の組み上がる局面しか入れないので、ここは埋まる。
+				ns.Reset, _ = k.reset.SFEN()
+				ns.Skip = k.skip
 			}
 			snap.Nodes = append(snap.Nodes, ns)
 			walk(k)
@@ -202,6 +213,15 @@ func RestoreStudy(snap StudySnapshot) (*Study, error) {
 		if ns.Spend != nil {
 			n.note.Spend = time.Duration(*ns.Spend) * time.Second
 			n.note.Timed = true
+		}
+		if ns.Reset != "" {
+			// 仕切り直しの節点（2026-12-09）。駒台は推測を書いたとおりに読む（`FromFullSFEN` は逆算しない）。
+			rp, err := FromFullSFEN(ns.Reset)
+			if err != nil {
+				return nil, fmt.Errorf("ikkyoku/position: 控えの仕切り直しの局面が読めません: id=%d: %w", ns.ID, err)
+			}
+			n.reset, n.skip = rp, max(ns.Skip, 1)
+			n.number = parent.number + n.skip
 		}
 		if n.text == "" {
 			n.text = n.usi

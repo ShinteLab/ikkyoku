@@ -22,14 +22,14 @@ func (h *fakeHost) hostTree() followTree {
 	if h.study == nil {
 		return nil
 	}
-	return h.study
+	return tailTree{h.study}
 }
 func (h *fakeHost) hostRev() int { return h.rev }
 func (h *fakeHost) hostGraft(line []string, guess int) position.GraftResult {
-	if guess > 0 {
-		return h.study.GraftGuess(line, guess)
-	}
-	return h.study.Graft(line)
+	return h.study.GraftTail(line, guess)
+}
+func (h *fakeHost) hostRestart(pos *position.Position, skip int, moves []string, guess int) (int, position.GraftResult, error) {
+	return h.study.Restart(pos, skip, moves, guess)
 }
 func (h *fakeHost) hostBranch(id int) error { return h.study.Branch(id) }
 func (h *fakeHost) hostGoTip() {

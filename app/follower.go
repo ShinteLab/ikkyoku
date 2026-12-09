@@ -7,7 +7,7 @@ package app
 // 試せること（偽の `followHost` で足りる）と、追従と手の木の線をコードに引くこと（`TODO.md` 4 の ①）。
 // 理由の全文は `_docs/design-follow.md` の「追従を別の型に分ける」。
 //
-// ⚠️ **口を広げないこと**（今は 10）。追従が手の木を書き換えるのは「足す」「分岐にする」「先端へ移る」の 3 つだけで、
+// ⚠️ **口を広げないこと**（今は 11）。追従が手の木を書き換えるのは「足す」「分岐にする」「先端へ移る」「仕切り直す」の 4 つだけで、
 // 読むのも読み取り専用の面（`followTree`）だけ。足したくなったら、それが追従の仕事かを先に疑う。
 // ⚠️ **ロックは今までどおり 2 つ**（ループの状態は `follower.mu`、答えの控えと手の木は `StudyService.mu` ＝ `follower.smu`）。
 
@@ -27,6 +27,19 @@ type followTree interface {
 	CurrentID() int
 }
 
+// tailTree は追従に見せる手の木（2026-12-09）。**本譜の最後の断片**（最後の仕切り直しから先）を、
+// 根から始まる木のように見せる —— `Root` は断片の頭の局面、`MainLine` はそこからの手。
+//
+// ⚠️ **追従は本譜の先端から繋ぐので、最後の断片だけ見ればよい**（`Connect` も控えも差し替えも、根と手順の組で動いている）。
+// 仕切り直していなければ `*position.Study` そのものと同じ答えになる。
+type tailTree struct{ s *position.Study }
+
+func (t tailTree) Root() *position.Position                  { return t.s.TailRoot() }
+func (t tailTree) MainLine() []string                        { return t.s.TailLine() }
+func (t tailTree) MainGuessTail() []int                      { return t.s.MainGuessTail() }
+func (t tailTree) MainTip() (int, *position.Position, error) { return t.s.MainTip() }
+func (t tailTree) CurrentID() int                            { return t.s.CurrentID() }
+
 // followHost は追従が解析タブ（手の木・版・イベント・撮る側）に触る口。実体は `StudyService`。
 //
 // ⚠️ **`publish` 以外は `StudyService.mu`（`follower.smu`）を持って呼ぶこと。** `publish` はロックの外
@@ -37,7 +50,11 @@ type followHost interface {
 	// hostRev は局面の版（下見と据えるのあいだに局面が変わっていないかの合鍵）。
 	hostRev() int
 	// hostGraft は本譜を line に据え直す。guess は後ろの何手に推測の印を付けるか（0 なら印を付けない）。
+	// ⚠️ **line は最後の断片の頭（`hostTree().Root()`）からの手順**（2026-12-09。`Study.GraftTail`）。
 	hostGraft(line []string, guess int) position.GraftResult
+	// hostRestart は本譜の先端に仕切り直しの節点を足し、その先へ moves を据える（2026-12-09。`Study.Restart`。
+	// 中継を見失ったときの「追いつく」）。⚠️ **追従が足すのは見失ったときだけ**（`followrestart.go`）。
+	hostRestart(pos *position.Position, skip int, moves []string, guess int) (int, position.GraftResult, error)
 	// hostBranch は節点 id から先を枝にする（推測で足した末尾を取り消す）。
 	hostBranch(id int) error
 	// hostGoTip は本譜の先端へ移る（組み立てられなければ何もしない）。
@@ -76,16 +93,17 @@ func (s *StudyService) hostTree() followTree {
 	if s.study == nil {
 		return nil
 	}
-	return s.study
+	return tailTree{s.study}
 }
 
 func (s *StudyService) hostRev() int { return s.rev }
 
 func (s *StudyService) hostGraft(line []string, guess int) position.GraftResult {
-	if guess > 0 {
-		return s.study.GraftGuess(line, guess)
-	}
-	return s.study.Graft(line)
+	return s.study.GraftTail(line, guess)
+}
+
+func (s *StudyService) hostRestart(pos *position.Position, skip int, moves []string, guess int) (int, position.GraftResult, error) {
+	return s.study.Restart(pos, skip, moves, guess)
 }
 
 func (s *StudyService) hostBranch(id int) error { return s.study.Branch(id) }

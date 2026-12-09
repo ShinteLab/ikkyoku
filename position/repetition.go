@@ -39,14 +39,31 @@ func (s *Study) settleRepetition() {
 	if s.end != 0 {
 		return
 	}
-	pos := s.root.Clone()
-	first, err := pos.SFEN()
-	if err != nil {
+	var pos *Position
+	var sfens []string
+	var seen map[string][]int
+	// begin は数え始める（根と、仕切り直しの節点。2026-12-09）。⚠️ **仕切り直しより前の局面とは比べない**
+	// —— 手順で繋がっていないので、同じ局面が何回現れたかは数えられない（少なく数えるだけ）。
+	begin := func(p *Position) bool {
+		pos = p.Clone()
+		first, err := pos.SFEN()
+		if err != nil {
+			return false
+		}
+		sfens = []string{first}
+		seen = map[string][]int{repetitionKey(first): {0}}
+		return true
+	}
+	if !begin(s.root) {
 		return
 	}
-	sfens := []string{first}
-	seen := map[string][]int{repetitionKey(first): {0}}
 	for n := s.mainNext(s.top); n != nil; n = s.mainNext(n) {
+		if n.reset != nil {
+			if !begin(n.reset) {
+				return
+			}
+			continue
+		}
 		if err := pos.ApplyMove(n.usi); err != nil {
 			return
 		}
@@ -145,10 +162,11 @@ type Repetition struct {
 // ⚠️ **数えるのは根から後だけ**（設計原則1。少なく数えるだけで、誤って千日手にはしない）。
 func (s *Study) RepetitionHere() (Repetition, bool) {
 	path := []*treeNode{}
-	for n := s.cur; n != s.top && n != nil; n = n.parent {
+	// ⚠️ **仕切り直しの節点で止まる**（2026-12-09。そこより前とは手順で繋がっていない）。
+	for n := s.cur; n != s.top && n != nil && n.reset == nil; n = n.parent {
 		path = append(path, n)
 	}
-	pos := s.root.Clone()
+	pos := s.segRoot(s.cur).Clone()
 	first, err := pos.SFEN()
 	if err != nil {
 		return Repetition{}, false

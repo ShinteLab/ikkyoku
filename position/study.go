@@ -39,6 +39,7 @@ package position
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -151,6 +152,12 @@ type Node struct {
 	End string `json:"end,omitempty"`
 	// EndNote は終局の説明（行のホバー。千日手を自動で立てたときだけ。2026-10-09）。
 	EndNote string `json:"endNote,omitempty"`
+	// Reset は**仕切り直しの節点**か（2026-12-09。中継を見失ったので、撮った盤から読み直した所。`Study.Restart`）。
+	//
+	// ⚠️ **手ではない**（`USI` は空）。この節点の局面は手で辿った局面ではなく、撮った盤に推測の駒台を
+	// 載せたもので、ここから先の手はこの局面から数える。⚠️ **ここより前の手とは手順で繋がっていない**
+	// （抜けた手は分からない。`Number` はそのぶんを少なくとも 1 手と数えた下限）。
+	Reset bool `json:"reset,omitempty"`
 }
 
 // MoveNote は**棋譜に書いてあった、その手の注記**（消費時間とコメント。2026-10-04）。
@@ -203,6 +210,13 @@ type treeNode struct {
 	//
 	// ⚠️ **根（top）の `Comment` は開始局面のコメント**（KIF で最初の手より前の `*` 行）。
 	note MoveNote
+	// reset は**仕切り直しの節点の局面**（nil なら普通の手。2026-12-09。`Restart`）。
+	//
+	// **断片の頭**になる —— この節点から下の局面は、根ではなくここから手を指して組み立てる
+	// （`segRoot` / `pathUSI`）。⚠️ **手を持たない**（usi は空）ので、根からの手順（`MainLine`）はここで止まる。
+	reset *Position
+	// skip は仕切り直しの節点で**抜けた手数の下限**（number = 親の number + skip。控えに残す）。
+	skip int
 	// kids は子。**kids[0] が本譜側**（`Graft` はここへ据え直す）。
 	kids []*treeNode
 }
@@ -284,18 +298,46 @@ func (s *Study) Ply() int { return s.cur.number }
 
 // Played は今見ている局面までの手（USI）を返す。
 //
-// **エンジンに渡す `moves` はこれ。** 枝に居るなら**その枝を通る経路**になる。
+// **エンジンに渡す `moves` はこれ**（局面は `PlayedRoot`）。枝に居るなら**その枝を通る経路**になる。
+// ⚠️ **仕切り直しの先に居るなら、その節点から先の手だけ**（2026-12-09。根からの手順では表せない）。
 func (s *Study) Played() []string {
 	return pathUSI(s.cur)
 }
 
-// pathUSI は根から n までの手を並べる。
+// PlayedRoot は `Played` を指し始める局面（写し）。ふつうは根で、仕切り直しの先に居るならその節点の局面。
+//
+// ⚠️ **解析に渡す局面は `Root` ではなくこれ**（2026-12-09）。`Root` と `Played` を組むと、
+// 仕切り直しの先で別の局面になる。
+func (s *Study) PlayedRoot() *Position { return s.segRoot(s.cur).Clone() }
+
+// pathUSI は n が居る断片の頭（仕切り直しの節点。無ければ根）から n までの手を並べる。
+//
+// ⚠️ **根からとは限らない**（2026-12-09）。組み立てる局面は `segRoot` と組で使うこと。
 func pathUSI(n *treeNode) []string {
-	out := make([]string, n.number)
-	for p := n; p.parent != nil; p = p.parent {
-		out[p.number-1] = p.usi
+	out := []string{}
+	for p := n; p.parent != nil && p.reset == nil; p = p.parent {
+		out = append(out, p.usi)
 	}
+	slices.Reverse(out)
 	return out
+}
+
+// segHead は n が居る断片の頭（n から上で一番近い仕切り直しの節点。n 自身も含む）。無ければ nil（根）。
+func segHead(n *treeNode) *treeNode {
+	for p := n; p != nil; p = p.parent {
+		if p.reset != nil {
+			return p
+		}
+	}
+	return nil
+}
+
+// segRoot は n が居る断片の頭の局面（⚠️ 写しではない。変えるなら Clone すること）。
+func (s *Study) segRoot(n *treeNode) *Position {
+	if h := segHead(n); h != nil {
+		return h.reset
+	}
+	return s.root
 }
 
 // Nodes は木を**表示順**に並べて返す（根は含まない）。
@@ -465,6 +507,7 @@ func (n *treeNode) node(depth int, main bool) Node {
 		Sources: append([]string(nil), n.sources...),
 		Hand:    n.hand,
 		Guess:   n.guess,
+		Reset:   n.reset != nil,
 		Time:    n.note.time(),
 		Total:   n.total(),
 		Comment: n.note.Comment,
@@ -507,7 +550,7 @@ func (s *Study) MainNotes() []MoveNote {
 	out := []MoveNote{}
 	for n := s.top; ; {
 		k := s.mainNext(n)
-		if k == nil {
+		if k == nil || k.reset != nil {
 			break
 		}
 		n = k
@@ -788,6 +831,10 @@ func (s *Study) mainTipNode() *treeNode {
 // MainLine は本譜（根から `kids[0]` を辿った並び）の手を返す。
 //
 // **棋譜の取り直し（`Graft`）の突き合わせ相手。** 枝に居ても本譜が返る。
+//
+// ⚠️ **仕切り直しの節点で止まる**（2026-12-09）。その先は根からの手順では表せない
+// （抜けた手が分からない）。根から並べられる手だけを返す —— 棚へ書き出す KIF も、
+// 途切れるまでの本譜になる。仕切り直しの先は `TailRoot` / `TailLine`（中継の追従が使う）。
 func (s *Study) MainLine() []string {
 	out := []string{}
 	// ⚠️ **止まる条件は `mainNext` の 1 か所**（「分岐にする」で下げた手と、
@@ -796,7 +843,7 @@ func (s *Study) MainLine() []string {
 	// 中継の繋ぎ先（`MainTip`）も対局の終わりより先を指す。
 	for n := s.top; ; {
 		k := s.mainNext(n)
-		if k == nil {
+		if k == nil || k.reset != nil {
 			break
 		}
 		n = k
@@ -853,6 +900,85 @@ func (s *Study) MainTip() (int, *Position, error) {
 		return n.id, nil, err
 	}
 	return n.id, p, nil
+}
+
+// tailHead は**本譜の最後の断片の頭**（本譜の上で一番先の仕切り直しの節点。無ければ top）。
+func (s *Study) tailHead() *treeNode {
+	head := s.top
+	for n := s.mainNext(s.top); n != nil; n = s.mainNext(n) {
+		if n.reset != nil {
+			head = n
+		}
+	}
+	return head
+}
+
+// TailRoot は**本譜の最後の断片の頭の局面**（写し。2026-12-09）。仕切り直していなければ根。
+//
+// **中継の追従が繋ぐ相手**（`TailLine` と組で、`Root` / `MainLine` の代わりに使う）。
+// 追従は本譜の先端から繋ぐので、見るのは最後の断片だけでよい。
+func (s *Study) TailRoot() *Position {
+	if h := s.tailHead(); h.reset != nil {
+		return h.reset.Clone()
+	}
+	return s.root.Clone()
+}
+
+// TailLine は**本譜の最後の断片の手**（`TailRoot` から本譜の先端まで。2026-12-09）。
+// 仕切り直していなければ `MainLine` と同じ。
+func (s *Study) TailLine() []string {
+	out := []string{}
+	for n := s.mainNext(s.tailHead()); n != nil; n = s.mainNext(n) {
+		out = append(out, n.usi)
+	}
+	return out
+}
+
+// GraftTail は `Graft` / `GraftGuess` の**最後の断片版**（2026-12-09。中継の追従）。moves は `TailRoot` からの手順で、
+// 後ろの guess 手に推測の印を付ける（0 なら付けない）。
+//
+// ⚠️ **断片の頭より前は触らない**（据え直しは頭から先だけ）。
+func (s *Study) GraftTail(moves []string, guess int) GraftResult {
+	head := s.tailHead()
+	guess = min(max(guess, 0), len(moves))
+	return s.graft(head, s.segRoot(head).Clone(), moves, len(moves)-guess, mark{guess: true})
+}
+
+// Restart は**本譜の先端に仕切り直しの節点を足し、その先へ moves を据える**（2026-12-09。中継の追従）。
+//
+// 中継の手順を見失ったとき、撮った盤から読み直すための口。pos はその節点の局面（**手番も駒台も決まって
+// いること**。決まっていなければ断る）、skip は抜けた手数の下限（`Node.Number` を進める数。1 未満は 1）。
+// moves は pos からの手順で、後ろの guess 手に推測の印を付ける。戻り値は節点の id。
+//
+// ⚠️ **ここより前の手は消さない**（設計原則3。前の断片はそのまま残る）。⚠️ **終局していたら断る**
+// （投了図以下は本譜ではないので、そこから先を本譜として読み直す理由が無い）。
+func (s *Study) Restart(pos *Position, skip int, moves []string, guess int) (int, GraftResult, error) {
+	if pos == nil {
+		return 0, GraftResult{}, fmt.Errorf("ikkyoku/position: 仕切り直す局面がありません")
+	}
+	if _, err := pos.SFEN(); err != nil {
+		return 0, GraftResult{}, fmt.Errorf("ikkyoku/position: 仕切り直す局面が決まっていません: %w", err)
+	}
+	tip := s.mainTipNode()
+	if s.end != 0 && tip.id == s.end {
+		return 0, GraftResult{}, fmt.Errorf("ikkyoku/position: もう終局しています")
+	}
+	n := &treeNode{
+		id:     s.nextID,
+		number: tip.number + max(skip, 1),
+		text:   "仕切り直し",
+		parent: tip,
+		reset:  pos.Clone(),
+		skip:   max(skip, 1),
+	}
+	s.nextID++
+	s.index[n.id] = n
+	tip.kids = append(tip.kids, n)
+	// **本譜側へ置く**（先端に検討の枝が生えていても、読み直した中継が本譜の続き）。
+	promote(tip, n)
+	guess = min(max(guess, 0), len(moves))
+	r := s.graft(n, pos.Clone(), moves, len(moves)-guess, mark{guess: true})
+	return n.id, r, nil
 }
 
 // Legal は今の局面で指せる手を返す。
@@ -1018,7 +1144,9 @@ func (s *Study) AddLine(moves []string, source string) (int, int, string) {
 // ⚠️ **消さずに据える。** 食い違ったところで、**新しい手を `kids[0]`（本譜側）に
 // 置き、それまでの続きは枝として残る**。ユーザーが足した検討を、中継が 1 手進む
 // たびに捨てないための形（`TODO.md`「本譜のロック」の一番よくある使い方）。
-func (s *Study) Graft(moves []string) GraftResult { return s.graft(moves, len(moves), mark{}) }
+func (s *Study) Graft(moves []string) GraftResult {
+	return s.graft(s.top, s.root.Clone(), moves, len(moves), mark{})
+}
 
 // GraftGuess は**後ろの n 手を「推測で足した手」として**据える
 // （中継の追従。2026-09-15）。
@@ -1032,15 +1160,15 @@ func (s *Study) GraftGuess(moves []string, n int) GraftResult {
 	if n < 0 {
 		n = 0
 	}
-	return s.graft(moves, len(moves)-n, mark{guess: true})
+	return s.graft(s.top, s.root.Clone(), moves, len(moves)-n, mark{guess: true})
 }
 
-// graft は据え直す。markFrom 番目以降の手にだけ印を付ける。
-func (s *Study) graft(moves []string, markFrom int, m mark) GraftResult {
+// graft は start（局面は pos）から先へ据え直す。markFrom 番目以降の手にだけ印を付ける。
+func (s *Study) graft(start *treeNode, pos *Position, moves []string, markFrom int, m mark) GraftResult {
 	// 本譜が伸びたなら千日手で終わったかを見る（途中で止まっても、足せたぶんは本譜）。
 	defer s.settleRepetition()
 	var r GraftResult
-	at, pos := s.top, s.root.Clone()
+	at := start
 	for i, mv := range moves {
 		before := len(at.kids)
 		at2 := mark{}
@@ -1199,7 +1327,7 @@ func checkLegal(pos *Position, move string) error {
 // ⚠️ **枝ごとに作り直すこと。** "同" は直前の手の移動先で決まるので、
 // **別の枝の変換器を使い回すと「同」が嘘になる。**
 func (s *Study) notationAt(n *treeNode) (*kifu.Notation, error) {
-	rootSfen, err := s.root.SFEN()
+	rootSfen, err := s.segRoot(n).SFEN()
 	if err != nil {
 		return nil, err
 	}
@@ -1215,9 +1343,9 @@ func (s *Study) notationAt(n *treeNode) (*kifu.Notation, error) {
 	return nt, nil
 }
 
-// positionAt は n の局面を根から組み立てる。
+// positionAt は n の局面を組み立てる（根から。仕切り直しの先なら、その節点の局面から）。
 func (s *Study) positionAt(n *treeNode) (*Position, error) {
-	p := s.root.Clone()
+	p := s.segRoot(n).Clone()
 	for i, mv := range pathUSI(n) {
 		if err := p.ApplyMove(mv); err != nil {
 			return nil, fmt.Errorf("ikkyoku/position: %d手目を再現できません: %w", i+1, err)

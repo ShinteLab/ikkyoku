@@ -176,6 +176,7 @@ type analyzeTarget struct {
 //
 // ⚠️ **組み立て直した 1 つの SFEN ではなく、根と手順を分けて返す。**
 // `position sfen <根> moves ...` でないと、千日手と連続王手をエンジンが判定できない。
+// ⚠️ **根は `Root` ではなく `PlayedRoot`**（2026-12-09）。仕切り直しの先では、その節点の局面から指した手になる。
 func (s *StudyService) analyzeTarget() (analyzeTarget, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -183,7 +184,7 @@ func (s *StudyService) analyzeTarget() (analyzeTarget, error) {
 		return analyzeTarget{},
 			fmt.Errorf("解析する局面がありません。訂正タブで「この局面を解析する」を押してください")
 	}
-	root, err := s.study.Root().SFEN()
+	root, err := s.study.PlayedRoot().SFEN()
 	if err != nil {
 		return analyzeTarget{}, err
 	}

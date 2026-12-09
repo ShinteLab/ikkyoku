@@ -273,7 +273,8 @@ type StudyState struct {
 	// MoveActions は手の右クリックで出す直し・指摘の項目（⚠️ **出す条件は Go**。フロントで手数を比べない）。
 	MoveActions []MoveAction `json:"moveActions"`
 
-	// RootSFEN は根の局面（採ったときの局面）。**エンジンに渡すのはこれ + Played。**
+	// RootSFEN は根の局面（採ったときの局面）。**同じ対局かを見る鍵**（手順リストが畳み方を覚え直す）。
+	// ⚠️ **エンジンに渡す局面ではない**（2026-12-09。仕切り直しの先では Played はその節点から。`analyzeTarget`）。
 	RootSFEN string `json:"rootSfen"`
 	// First は根までに指された手数（＝**棋譜の手数の起点**）。
 	//
@@ -307,7 +308,7 @@ type StudyState struct {
 	//
 	// **len(Line)-1 より小さいことがある**（戻って見ている状態）。
 	Ply int `json:"ply"`
-	// Played は今の局面までの手（USI）。**解析に渡す moves そのもの。**
+	// Played は今の局面までの手（USI）。**解析に渡す moves そのもの**（仕切り直しの先なら、その節点から）。
 	Played []string `json:"played"`
 	// LastMove は**今の局面に至った最後の手**（居た場所と動いた場所。根なら nil。2026-10-07）。
 	//
