@@ -143,11 +143,13 @@ type follower struct {
 	base *followBase
 	// lastFrame は**追従が最後に 81 マスで読んだ盤**（解析の向き。2026-10-08。`CellsLookUnmoved` が使う）。
 	lastFrame *position.Board
+	// restart は**仕切り直しの候補**（2026-12-09。`followrestart.go`）。見失いが続いたら立て、次の 1 手で手番を決めて据える。
+	restart *followRestart
 }
 
 // resetLocked は答えの控えを捨てる（`StudyService.mu` を持って呼ぶ）。
 func (fs *follower) resetLocked() {
-	fs.pending, fs.rewind, fs.dropOffer, fs.base, fs.lastFrame = nil, nil, nil, nil, nil
+	fs.pending, fs.rewind, fs.dropOffer, fs.base, fs.lastFrame, fs.restart = nil, nil, nil, nil, nil, nil
 }
 
 // StartFollow は `StudyService.StartFollow` の中身（約束はあちらの説明。フロントの補完に出るのはあちら）。
@@ -321,8 +323,14 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 	fs := f
 	// cells は**この周の 1 枚の、比べる相手から変わったマス**（測っていなければ nil）。
 	cells := shot.Cells
+	// read は**この周に 81 マスで読んだ 1 枚**（読んでいなければ nil）。見失いが続いたら仕切り直しの候補にする（2026-12-09）。
+	var read *followcam.Shot
 	var got FollowAuto
 	switch {
+	case shot.Skipped != "" && f.restarting():
+		// **仕切り直しの候補を立てているあいだ**（2026-12-09）。変わっていなければ、候補の答えを確かめたことになる。
+		_, soon, err := f.followRestartConfirm(gen, shot)
+		return soon, err
 	case shot.Skipped != "":
 		// ⚠️ **読まなかった周は見送りとして数えない**（長考中はほとんどこれ）。
 		fs.mu.Lock()
@@ -390,19 +398,30 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		read, ok, err := f.followRead(gen, again)
+		r, ok, err := f.followRead(gen, again)
 		if err != nil || !ok {
 			f.followSetPending(false, nil)
 			return false, err
 		}
-		got = read
+		got, read = r, &again
 	default:
-		read, ok, err := f.followRead(gen, shot)
+		r, ok, err := f.followRead(gen, shot)
 		if err != nil || !ok {
 			f.followSetPending(false, nil)
 			return false, err
 		}
-		got = read
+		got, read = r, &shot
+	}
+	if f.restarting() {
+		// **仕切り直しの候補を立てているあいだ**（2026-12-09）。⚠️ **元の先端から繋がる 1 枚が来たら候補を捨てる**
+		// （見失いが読み違いの続いただけだった）。繋がらず、盤がはっきり読めた 1 枚は候補の側で見る。
+		switch {
+		case got.Applied || got.Pending || got.AtFrame:
+			f.followCancelRestart()
+		case read != nil && got.Unseen == 0 && !got.Flipped && len(got.DropChoices) == 0 && got.Kind != FollowUnreadable:
+			f.followSetPending(false, nil)
+			return f.followRestartStep(gen, *read)
+		}
 	}
 	if got.Pending {
 		f.followSetPending(true, cells)
@@ -434,7 +453,7 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 		f.followPublish(gen, "手を確かめています", "", nil)
 		return true, nil
 	}
-	return f.followAfter(gen, got), nil
+	return f.followAfter(gen, got, read), nil
 }
 
 // followSetPending は控えの有無と、控えた 1 枚の変わったマスを覚える。
@@ -498,7 +517,8 @@ func (f *follower) followEvidence(pairs []followcam.CellPair) []PromoEvidence {
 }
 
 // followAfter は追従の結果（足した・足せなかった）を帯と録画に出す。戻り値は「すぐ次の 1 周へ行くか」。
-func (f *follower) followAfter(gen int, got FollowAuto) bool {
+// read はこの周に 81 マスで読んだ 1 枚（読んでいなければ nil）。見失いが続いたら仕切り直しの候補にする。
+func (f *follower) followAfter(gen int, got FollowAuto, read *followcam.Shot) bool {
 	cam := f.host.hostCamera()
 	fs := f
 	waiting := followWaitingOf(f.State())
@@ -592,6 +612,12 @@ func (f *follower) followAfter(gen int, got FollowAuto) bool {
 	}
 	cam.SaveFollowMiss(waiting, kind)
 	if lost >= followLostLimit {
+		// ⚠️ **見失いが続いたら、今の盤から読み直す**（2026-12-09。`followrestart.go`）。棋譜が繋がらなくても、今の局面は解析できる
+		// （設計原則3）。手番は次の 1 手で決めるので、ここでは候補を立てるだけ。
+		if read != nil && !f.restarting() && f.followBeginRestart(*read) {
+			f.followPublish(gen, followRestartWaiting, "warn", notice)
+			return false
+		}
 		reason := got.Reason
 		if reason == "" {
 			reason = got.Kind

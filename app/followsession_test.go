@@ -161,6 +161,8 @@ func TestFollowSessionAddsAfterTwoFrames(t *testing.T) {
 }
 
 // ⚠️ **繋がらない周が続いたら「見失っています」と言うこと**（`followLostLimit`。1 周では言わない）。
+// 2026-12-09 から、盤として成り立つ 1 枚なら「見失ったので、今の盤から読み直しています」になる（`followrestart.go`）。
+// どちらも「中継の手順を見失」で始まる。
 func TestFollowSessionSaysLostAfterLimit(t *testing.T) {
 	// 歩が一気に 2 マス進んだ盤（どの手順でも繋がらない。費用表が無いので修復もしない）。
 	far := strings.Replace(hirateBoard, "PPPPPPPPP", "PPPPPP1PP", 1)
@@ -175,7 +177,7 @@ func TestFollowSessionSaysLostAfterLimit(t *testing.T) {
 	}
 	waitFor(t, "見失っていると言う", func() bool {
 		return u.any(func(x FollowUpdate) bool {
-			return strings.HasPrefix(x.Status, "中継の手順を見失っています") && x.StatusKind == "warn"
+			return strings.HasPrefix(x.Status, "中継の手順を見失") && x.StatusKind == "warn"
 		})
 	})
 	if got := mainLine(s); len(got) != 0 {
