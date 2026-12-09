@@ -11,7 +11,8 @@ package app
 // 2 枚続けて同じ答えのときだけ据える（`1 枚だけの答えでは足さない` と同じ）。⚠️ **1 手より深く探さない** —— 深く探すと
 // 逆の手番でも「相手が指して自分が往復した」手順で繋がる（`position.Connect` の説明）。
 // ⚠️ **駒台は推測**（前の断片の先端の持ち駒と、盤上の駒の増減から）。仕切り直しの節点がその印。⚠️ **外れると評価値が大きくずれる
-// ことがある**（2026-12-09 の録画で角と金が入れ替わった。見失う前に足した推測の手が違っていると、元の先端がもう違う）。
+// ことがある**（2026-12-09 の録画で角と金が入れ替わった。**抜けた手のあいだに駒が先後を行き来すると、盤の駒の数では分からない**）。
+// ⚠️ **推測の元は推測の手を外した局面**（`followRestartBase`）。
 // ⚠️ **候補を立てても、元の先端から繋がる 1 枚が来たら捨てる**（見失いが読み違いの続いただけだったとき。`followOnce`）。
 // 理由の全文は `_docs/design-follow.md` の「見失ったら今の盤から読み直す」。
 
@@ -77,14 +78,38 @@ func (f *follower) followBeginRestart(read followcam.Shot) bool {
 	if err != nil {
 		return false
 	}
-	sides := followRestartSides(prev, board)
+	known, dropped := followRestartBase(f.tree())
+	if known == nil {
+		known = prev
+	}
+	sides := followRestartSides(prev, known, board)
 	if len(sides) == 0 {
 		log.Follow.Info("見失った 1 枚が盤として成り立たないので、仕切り直しません", "board", board.SFEN())
 		return false
 	}
 	f.restart = &followRestart{sides: sides}
-	log.Follow.Info("中継の手順を見失ったので、今の盤から読み直します", "board", board.SFEN(), "sides", len(sides))
+	log.Follow.Info("中継の手順を見失ったので、今の盤から読み直します", "board", board.SFEN(), "sides", len(sides),
+		"持ち駒の元から外した推測の手", dropped)
 	return true
+}
+
+// followRestartBase は**持ち駒を推測する元の局面**（2026-12-09）—— 本譜の末尾に続く推測の手（`MainGuessTail`）を外した局面。
+// 戻り値の 2 つ目は外した手の数。組み立てられなければ nil。
+//
+// ⚠️ **推測の手を元にしない。** 見失う前の推測の手は違っていることが多く（見失ったのはそのせいのことがある）、取った・打った駒が
+// 違っていると先後の持ち駒が入れ替わって見える。⚠️ **これで直るのは推測の手のせいの外れだけ** —— 2026-12-09 の録画で角と金が
+// 入れ替わったのは、抜けた 23 手のあいだに角と金が先後を行き来したせいで、推測の手を外しても同じ答えだった。
+// ⚠️ **手番と手数の元は先端のまま**（仕切り直しの節点は先端の子に付くので、手数は先端から数える）。
+func followRestartBase(t followTree) (*position.Position, []string) {
+	line := t.MainLine()
+	n := len(line) - min(len(t.MainGuessTail()), len(line))
+	p := t.Root()
+	for _, m := range line[:n] {
+		if p.ApplyMove(m) != nil {
+			return nil, nil
+		}
+	}
+	return p, line[n:]
 }
 
 // followCancelRestart は候補を捨てる（元の先端から繋がった）。
@@ -269,11 +294,12 @@ func followRestartConnect(rs *followRestart, board *position.Board, cost *positi
 }
 
 // followRestartSides は**見失った 1 枚の盤から、仕切り直しの候補の局面を作る**（手番を先手・後手にした 2 つ）。
-// prev は前の断片の先端（駒台の推測と手数の元）。盤として成り立たない側は入れない。
+// prev は前の断片の先端（手番と手数の元）、known は駒台の推測の元（`followRestartBase`。推測の手を外した局面）。
+// 盤として成り立たない側は入れない。
 //
 // 手数は、手番が prev と違えば 1 手、同じなら 2 手抜けたとみなす（抜けた手数の下限。偶奇は手番と合う）。
-func followRestartSides(prev *position.Position, board *position.Board) []followRestartSide {
-	black, white := followRestartHands(prev, board)
+func followRestartSides(prev, known *position.Position, board *position.Board) []followRestartSide {
+	black, white := followRestartHands(known, board)
 	out := []followRestartSide{}
 	for _, turn := range []position.Turn{position.TurnBlack, position.TurnWhite} {
 		p := position.New(board.Clone())
@@ -309,7 +335,8 @@ func followRestartSides(prev *position.Position, board *position.Board) []follow
 //
 // 盤の上で先手の駒が減ったぶんは後手が取った（後手の駒台へ）、増えたぶんは先手が打った（先手の駒台から）とみなす。
 // 後手も同じ。⚠️ **合計は駒数保存則と合う**（前の断片の先端の持ち駒 + 盤の上で減ったぶん）。読み違いで合わないときは
-// 0 で止め、多いほうから削る。⚠️ **あいだに打って取られた駒・元の先端の誤りは分からない**（先後が入れ替わって見える）。
+// 0 で止め、多いほうから削る。⚠️ **あいだに打って取られた駒は分からない**（先後が入れ替わって見える。駒の種類ごとの合計は合う）。
+// 例: 後手が打った角を先手が取り、先手が自分の角を打った —— 盤の上では「先手の角が 1 枚増えた」で、先手が持ち駒の角を打ったように見える。
 func followRestartHands(prev *position.Position, board *position.Board) (black, white map[int]int) {
 	pb, pw := followBoardCounts(prev.Board)
 	nb, nw := followBoardCounts(board)

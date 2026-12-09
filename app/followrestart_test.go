@@ -57,6 +57,37 @@ func mapsEqual(a, b map[int]int) bool {
 	return true
 }
 
+// ⚠️ **駒台は推測の手を外した局面から推測する**（2026-12-09。見失う前の推測の手は違っていることが多い）。
+// 角を交換したあと、追従が ▲4五角打 を推測で足したが、実際は △5五角打 だった —— 先端から推測すると角が後手の駒台へ行く。
+func TestFollowRestartHandsIgnoreGuesses(t *testing.T) {
+	f, h := newFakeFollower(t)
+	sure := []string{"7g7f", "3c3d", "8h2b+", "3a2b"}
+	for _, m := range sure {
+		if err := h.study.Play(m); err != nil {
+			t.Fatalf("Play: %v", err)
+		}
+	}
+	if r := h.study.GraftTail(append(slices.Clone(sure), "B*4e"), 1); r.Added != 1 {
+		t.Fatalf("GraftTail: %+v", r)
+	}
+	lost := followcam.Shot{SFEN: boardAfter(t, append(slices.Clone(sure), "6i7h", "B*5e")...)}
+	if !f.followBeginRestart(lost) {
+		t.Fatal("仕切り直しの候補を立てませんでした")
+	}
+	f.smu.Lock()
+	defer f.smu.Unlock()
+	for _, side := range f.restart.sides {
+		black, white := side.pos.Hands()
+		if !mapsEqual(black, map[int]int{sfen.Bishop: 1}) || !mapsEqual(white, map[int]int{}) {
+			t.Fatalf("推測の手を元に駒台を推測しました: 先手 %v・後手 %v", black, white)
+		}
+		// 手数は先端（推測の手を含む 5 手。次は 6 手目）から数える。
+		if want := 6 + side.skip; side.pos.MoveNumber != want {
+			t.Errorf("手数 %d（%d のはず）", side.pos.MoveNumber, want)
+		}
+	}
+}
+
 // restartCamHost は偽の口に撮る側を足したもの（仕切り直しは録画に残すので撮る側が要る）。
 type restartCamHost struct {
 	*fakeHost
