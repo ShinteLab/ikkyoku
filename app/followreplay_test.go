@@ -38,6 +38,7 @@ import (
 	"github.com/ShinteLab/ikkyoku"
 	"github.com/ShinteLab/ikkyoku/followcam"
 	"github.com/ShinteLab/ikkyoku/log"
+	"github.com/ShinteLab/ikkyoku/position"
 	"github.com/ShinteLab/ikkyoku/recognize"
 )
 
@@ -207,6 +208,7 @@ func TestFollowReplay(t *testing.T) {
 	}
 	given := restart(start)
 	shown := len(s.study.MainLine())
+	shownResets, shownTail := 0, 0
 	m := newReplayMetrics(s.study.MainLine())
 	for {
 		m.Cycles++
@@ -226,6 +228,17 @@ func TestFollowReplay(t *testing.T) {
 		if len(main) != shown {
 			t.Logf("%s 手順 %d 手: %s", replayClock(now), len(main), strings.Join(main[max(0, len(main)-4):], " "))
 			shown = len(main)
+		}
+		// **仕切り直しの先**（2026-12-09）。根からの手順（MainLine）は仕切り直しで止まるので、最後の断片を別に出す。
+		if resets := replayResets(s.study); resets != shownResets || (resets > 0 && len(s.study.TailLine()) != shownTail) {
+			tail := s.study.TailLine()
+			if resets != shownResets {
+				r, _ := s.study.TailRoot().SFEN()
+				t.Logf("%s 仕切り直し %d 回目: %s", replayClock(now), resets, r)
+			} else {
+				t.Logf("%s 仕切り直しの先 %d 手: %s", replayClock(now), len(tail), strings.Join(tail[max(0, len(tail)-4):], " "))
+			}
+			shownResets, shownTail = resets, len(tail)
 		}
 		// **正しい手順と食い違ったら、直して追い直す**（ユーザーが手で直したのと同じ）。
 		if len(truth) > 0 {
@@ -259,6 +272,16 @@ func TestFollowReplay(t *testing.T) {
 		fmt.Fprintf(os.Stderr, "REPLAY_METRICS %s\n", b)
 	}
 	t.Logf("手順（%d 手）: %s", len(s.study.MainLine()), strings.Join(s.study.MainLine(), " "))
+	if n := replayResets(s.study); n > 0 {
+		r, _ := s.study.TailRoot().SFEN()
+		_, tip, _ := s.study.MainTip()
+		end := ""
+		if tip != nil {
+			end, _ = tip.SFEN()
+		}
+		t.Logf("仕切り直し %d 回・最後の断片（%s から %d 手）: %s", n, r, len(s.study.TailLine()), strings.Join(s.study.TailLine(), " "))
+		t.Logf("先端の局面: %s", end)
+	}
 	t.Logf("ログ: %s", logDir)
 }
 
@@ -331,4 +354,15 @@ func (m *replayMetrics) finish(now float64) {
 		m.run.To, m.run.Cycles = now, m.lost
 		m.LostRuns = append(m.LostRuns, m.run)
 	}
+}
+
+// replayResets は本譜の上の仕切り直しの数（2026-12-09）。
+func replayResets(st *position.Study) int {
+	n := 0
+	for _, x := range st.Nodes() {
+		if x.Reset && x.Main {
+			n++
+		}
+	}
+	return n
 }

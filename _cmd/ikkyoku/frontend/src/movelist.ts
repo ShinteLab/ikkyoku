@@ -425,6 +425,16 @@ export function mountMoveList(opts: MoveListOptions): MoveListHandle {
       if (hidden(m.id)) {
         continue;
       }
+      // **仕切り直しの節点**（2026-12-09。中継を見失ったので、撮った盤から読み直した所）。⚠️ **手ではない**ので手数を出さない
+      // （抜けた手は分からない）。押せばその盤へ戻り、そこから解析できる（節点なので消す・戻るは手と同じ）。
+      if (m.reset) {
+        const row = chip("", "⚠ ここから読み直し", m.id,
+          "中継の手順を見失ったので、撮った盤から読み直しました。ここより前の手とは繋がっていません（抜けた手は分かりません）。持ち駒は推測です",
+          { depth: m.depth, main: m.main, parent: m.parent, fork: isFork(m) });
+        row.querySelector<HTMLElement>(".move-chip")?.classList.add("is-reset");
+        movesPanel.appendChild(row);
+        continue;
+      }
       movesPanel.appendChild(
         // ⚠️ **出す数字と GoTo に渡す値は別物。** m.number は根からの手数で、
         // 画面に出すのは棋譜の手数（＝根の手数を足したもの）。撮った 41 手目の

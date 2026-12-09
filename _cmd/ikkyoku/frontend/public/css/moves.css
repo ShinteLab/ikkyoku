@@ -540,6 +540,11 @@
   color: var(--warn-ink);
 }
 
+/* 仕切り直しの節点（「⚠ ここから読み直し」。2026-12-09）。押せる行（節点なので戻れる）で、注意の色。⚠️ **赤にしない**（消す操作の色）。 */
+.move-chip.is-reset {
+  color: var(--warn-ink);
+}
+
 .move-chip.is-kifu-rest {
   color: var(--text-muted);
   opacity: 0.7;
