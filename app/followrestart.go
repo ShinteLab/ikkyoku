@@ -19,6 +19,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ShinteLab/core/sfen"
@@ -136,8 +137,17 @@ func (f *follower) followRestartStep(gen int, read followcam.Shot) (bool, error)
 	if rs == nil {
 		return false, nil
 	}
-	try, same := followRestartConnect(rs, board, cost, unseen)
+	try, same, drop := followRestartConnect(rs, board, cost, unseen)
 	if same {
+		f.followPublish(gen, followRestartWaiting, "warn", nil)
+		return false, nil
+	}
+	if drop {
+		// **打つ手で 1 手進んだ**（2026-12-09）。手番はこの手では決めない（駒台は推測なので、持っていない駒を打つ手でも繋がる）。
+		// ⚠️ **この 1 枚を新しい候補にして、次の手を待つ**（1 手進んだのは確かで、候補の盤のままでは次の手が 2 手先になる）。
+		if f.followBeginRestart(read) {
+			log.Follow.Info("読み直した盤から打つ手で進んだので、手番は次の手で決めます", "board", board.SFEN())
+		}
 		f.followPublish(gen, followRestartWaiting, "warn", nil)
 		return false, nil
 	}
@@ -257,9 +267,15 @@ func followRestartKey(t followRestartTry) string {
 // 繋がる側が 1 つに決まらなければ nil。
 //
 // ⚠️ **まず厳密に**（認識をそのまま説明できる 1 手）、無ければ覆して（修復）。どちらでも、繋がる側が 2 つなら決めない。
-func followRestartConnect(rs *followRestart, board *position.Board, cost *position.CellCost, unseen *position.CellMask) (*followRestartTry, bool) {
-	try := func(repair bool) ([]followRestartTry, bool) {
+//
+// ⚠️ **打つ手では手番を決めない**（2026-12-09。drop が真）。駒台は推測で、先後が入れ替わっていることがある ——
+// そのとき**持っていない駒を打つ手で次の盤が説明できてしまい、手番が逆に決まる**（録画で実際に起きた。後手番を先手番にした）。
+// 盤の上の駒を動かす手なら、駒台の推測に関わらず手番が決まる。⚠️ **厳密に打つ手で繋がったら修復へ進まない**
+// （覆して動かす手を作ると、打った 1 手を別の手と読み違える）。修復で出た打つ手は数えない。
+func followRestartConnect(rs *followRestart, board *position.Board, cost *position.CellCost, unseen *position.CellMask) (try *followRestartTry, same, drop bool) {
+	connect := func(repair bool) ([]followRestartTry, bool, bool) {
 		var hits []followRestartTry
+		dropped := false
 		for _, side := range rs.sides {
 			opt := position.ConnectOptions{MaxDepth: 1, DeepDepth: 1, MaxWaste: -1, Unseen: unseen}
 			if repair {
@@ -272,26 +288,37 @@ func followRestartConnect(rs *followRestart, board *position.Board, cost *positi
 				continue
 			}
 			if r.Stop == position.StopSame {
-				return nil, true
+				return nil, true, false
 			}
-			if len(r.Moves) > 0 {
-				hits = append(hits, followRestartTry{side: side, moves: r.Moves, exact: !repair})
+			if len(r.Moves) == 0 {
+				continue
 			}
+			if slices.ContainsFunc(r.Moves, followIsDrop) {
+				dropped = true
+				continue
+			}
+			hits = append(hits, followRestartTry{side: side, moves: r.Moves, exact: !repair})
 		}
-		return hits, false
+		return hits, false, dropped
 	}
-	hits, same := try(false)
+	hits, same, drop := connect(false)
 	if same {
-		return nil, true
+		return nil, true, false
+	}
+	if drop {
+		return nil, false, true
 	}
 	if len(hits) == 0 && cost != nil {
-		hits, _ = try(true)
+		hits, _, _ = connect(true)
 	}
 	if len(hits) != 1 {
-		return nil, false
+		return nil, false, false
 	}
-	return &hits[0], false
+	return &hits[0], false, false
 }
+
+// followIsDrop は USI の手が打つ手か（`P*5e` など）。
+func followIsDrop(m string) bool { return strings.Contains(m, "*") }
 
 // followRestartSides は**見失った 1 枚の盤から、仕切り直しの候補の局面を作る**（手番を先手・後手にした 2 つ）。
 // prev は前の断片の先端（手番と手数の元）、known は駒台の推測の元（`followRestartBase`。推測の手を外した局面）。
@@ -312,6 +339,13 @@ func followRestartSides(prev, known *position.Position, board *position.Board) [
 			_ = p.SetHand(base, false, n)
 		}
 		p.Turn = turn
+		// ⚠️ **局面として成り立たない 1 枚では立てない**（2026-12-09。`Warnings`: 玉の数・駒台まで数えた枚数の上限・二歩など）。
+		// `legal.Moves` は玉が 2 枚・角が 3 枚の盤も通す —— 録画で、読み違えた 1 枚（先手の玉が 2 枚）を候補にした。
+		// 詰将棋（攻方の玉が無い）は前の局面の属性を引き継いで通す。
+		p.MateProblem = prev.MateProblem
+		if len(p.Warnings()) > 0 {
+			continue
+		}
 		skip := 1
 		if turn == prev.Turn {
 			skip = 2

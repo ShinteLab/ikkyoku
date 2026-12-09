@@ -45,6 +45,33 @@ func TestFollowRestartHands(t *testing.T) {
 	}
 }
 
+// ⚠️ **局面として成り立たない 1 枚では立てない**（2026-12-09。録画で、先手の玉が 2 枚・角が 3 枚に読めた 1 枚を候補にした）。
+func TestFollowRestartSidesRejectsBrokenBoard(t *testing.T) {
+	prev, err := position.FromFullSFEN(hirateBoard + " b - 1")
+	if err != nil {
+		t.Fatalf("FromFullSFEN: %v", err)
+	}
+	for _, s := range []string{
+		"ln6p/1kgs2+B2/1p1s1pn2/pnpsP1p1l/3p1P3/PPP1S1P1P/2NP5/1KGG3KR/L6+rL", // 先手の玉が 2 枚
+		"ln6p/1kgs2+B2/1p1s1pn2/pnpsP1p1l/3p1P3/PPP1S1P1P/2NP5/1KGG3B1/L6+bL", // 角が 3 枚
+	} {
+		b, err := position.FromSFEN(s)
+		if err != nil {
+			t.Fatalf("FromSFEN: %v", err)
+		}
+		if sides := followRestartSides(prev, prev, b); len(sides) != 0 {
+			t.Errorf("成り立たない盤を候補にしました: %s", s)
+		}
+	}
+	ok, err := position.FromSFEN(boardAfter(t, restartFar...))
+	if err != nil {
+		t.Fatalf("FromSFEN: %v", err)
+	}
+	if sides := followRestartSides(prev, prev, ok); len(sides) != 2 {
+		t.Errorf("成り立つ盤の候補が %d 個（2 のはず）", len(sides))
+	}
+}
+
 func mapsEqual(a, b map[int]int) bool {
 	if len(a) != len(b) {
 		return false
@@ -146,6 +173,42 @@ func TestFollowRestartSettlesOnNextMove(t *testing.T) {
 	}
 	if id, _, _ := h.study.MainTip(); h.study.CurrentID() != id {
 		t.Errorf("先端を見ていたのに先端へ移っていません")
+	}
+}
+
+// ⚠️ **打つ手では手番を決めない**（2026-12-09。駒台は推測なので、持っていない駒を打つ手で繋がって手番が逆に決まる）。
+// 打つ手で 1 手進んだ 1 枚は新しい候補にし、次の盤の上の手で手番を決める。
+func TestFollowRestartSkipsDropForTurn(t *testing.T) {
+	f, h := newFakeFollower(t)
+	f.host = restartCamHost{fakeHost: h, cam: &fakeCamera{}}
+	if !f.followBeginRestart(followcam.Shot{SFEN: boardAfter(t, restartFar...)}) {
+		t.Fatal("仕切り直しの候補を立てませんでした")
+	}
+	dropped := append(slices.Clone(restartFar), "P*2f")
+	drop := followcam.Shot{SFEN: boardAfter(t, dropped...)}
+	for range 2 {
+		if _, err := f.followRestartStep(f.gen, drop); err != nil {
+			t.Fatalf("followRestartStep: %v", err)
+		}
+	}
+	if !f.restarting() || len(h.study.Nodes()) != 0 {
+		t.Fatalf("打つ手で手番を決めて据えました: %+v", h.study.Nodes())
+	}
+	next := followcam.Shot{SFEN: boardAfter(t, append(dropped, "3b3c")...)}
+	for range 2 {
+		if _, err := f.followRestartStep(f.gen, next); err != nil {
+			t.Fatalf("followRestartStep: %v", err)
+		}
+	}
+	if f.restarting() {
+		t.Fatal("盤の上の手を 2 枚見たのに据えていません")
+	}
+	if got := h.study.TailLine(); !slices.Equal(got, []string{"3b3c"}) {
+		t.Fatalf("仕切り直しの先の手: %v", got)
+	}
+	root := h.study.TailRoot()
+	if root.Turn != position.TurnWhite || root.Board.SFEN() != drop.SFEN {
+		t.Fatalf("打ったあとの盤から後手番で仕切り直していません: %v %s", root.Turn, root.Board.SFEN())
 	}
 }
 
