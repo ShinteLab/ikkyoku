@@ -288,6 +288,73 @@ func TestScanKeepsOnlyGameBoard(t *testing.T) {
 	}
 }
 
+// ⚠️ **1 回見つけただけで対局の盤を決めず、2 回続けて同じ位置に見つけたら決めること**（2026-12-10。ユーザーの判断）。
+// 手が盤に掛かったコマでは、盤の検出が手に引きずられてずれた矩形を返す。ずれたまま決めると、マスの区切りが合わず、
+// 後で正しい位置に見つけた盤を「別の盤」と見なしうる（ffmpeg が無ければ飛ばす）。
+//
+// 青い四角（対局の盤）が 0〜1 秒だけ右下にずれて見える（手に引きずられた検出の代わり）。探すのは 0・2・4 秒で、
+// 0 秒のずれた盤と 2 秒の盤は位置が違うので決めず、2 秒と 4 秒が揃ったところで 4 秒の盤に決める。
+func TestScanWaitsForSteadyBoard(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg がありません")
+	}
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		t.Skip("ffprobe がありません")
+	}
+	file := filepath.Join(t.TempDir(), "rec.mp4")
+	vf := strings.Join([]string{
+		"drawbox=x=50:y=40:w=120:h=120:color=blue:t=fill:enable='lt(t,1)'",
+		"drawbox=x=20:y=20:w=120:h=120:color=blue:t=fill:enable='gte(t,1)'",
+	}, ",")
+	cmd := exec.Command("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=gray:s=320x240:r=10:d=6",
+		"-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", file)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v\n%s", err, out)
+	}
+	inputs, err := probeAll("ffprobe", []string{file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := options{fps: 4, cell: defaultCell, settle: defaultSettle, scene: defaultScene, before: time.Second, after: time.Second,
+		switchKeep: time.Second, ffmpeg: "ffmpeg", detect: boxDetector, stdout: &bytes.Buffer{}}
+	p, err := scan(o, inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Boards) != 1 {
+		t.Fatalf("対局の盤を 1 回だけ決めるはず: %+v", p.Boards)
+	}
+	b := p.Boards[0]
+	if b.Time != 4 || !sameSpot(recognize.Signature{Frame: image.Rect(0, 0, 320, 240), Board: image.Rect(20, 20, 140, 140)},
+		recognize.Signature{Frame: image.Rect(0, 0, 320, 240), Board: b.Rect}) {
+		t.Errorf("4 秒に、ずれていない盤に決めるはず: %+v", b)
+	}
+}
+
+// ⚠️ **続けて見つけた 2 つの盤は、各辺のずれがマス `agreeCells` 個ぶん以内のときだけ同じ位置と見なすこと**。
+func TestSameSpot(t *testing.T) {
+	frame := image.Rect(0, 0, 1000, 600)
+	sig := func(r image.Rectangle) recognize.Signature { return recognize.Signature{Frame: frame, Board: r} }
+	board := image.Rect(100, 50, 550, 500) // マス 50px → 10px まで
+	cases := []struct {
+		name string
+		a, b recognize.Signature
+		want bool
+	}{
+		{"同じ", sig(board), sig(board), true},
+		{"数画素の揺れ", sig(board), sig(board.Add(image.Pt(3, -4))), true},
+		{"手に引きずられて 1 辺が伸びた", sig(board), sig(image.Rect(100, 50, 550, 530)), false},
+		{"半マスずれた", sig(board), sig(board.Add(image.Pt(25, 0))), false},
+		{"前が無い", recognize.Signature{}, sig(board), false},
+		{"画面の大きさが違う", sig(board), recognize.Signature{Frame: image.Rect(0, 0, 1920, 1080), Board: board}, false},
+	}
+	for _, c := range cases {
+		if got := sameSpot(c.a, c.b); got != c.want {
+			t.Errorf("%s: sameSpot = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // ⚠️ **盤が見つからないコマでは、最後に対局の盤が映っていたときの盤の部分と見比べること**（盤の検出が苦手な画面で、
 // 一度「映っていない」になったら二度と戻らない、を防ぐ）。
 func TestGameBoardShowsWithoutDetection(t *testing.T) {

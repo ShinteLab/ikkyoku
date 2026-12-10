@@ -41,6 +41,15 @@ const defaultScene = 0.3
 // redetectEvery は、対局の盤が映っていないあいだ（と、まだ見つけていないあいだ）何秒ごとに盤を探すか。
 const redetectEvery = 2.0
 
+// agreeCells は、続けて見つけた 2 つの盤を「同じ位置」と見なす、各辺のずれの上限（マスの何個ぶんか）。
+//
+// ⚠️ **1 回見つけただけで対局の盤を決めないこと**（2026-12-10。実物の盤を撮った録画で踏んだ）。手が盤に掛かったコマでは、
+// 盤の検出が手に引きずられてずれた矩形を返す。ずれたまま決めると、マスの区切りが隣のマスに掛かって指し手を読み違え、
+// ずれが大きいと後で正しい位置に見つけた盤を「別の盤」と見なして、以後が「映らなくなった」のまま戻らない。
+// 手は動くので、`redetectEvery` あけて 2 回続けて同じ位置に見つかれば、手は掛かっていないと見なす。
+// `recognize.Signature.Matches`（マス 0.8 個ぶん）は「同じ盤か」を見分けるもので、マスの区切りが合うかには緩すぎる。
+const agreeCells = 0.2
+
 // 変化の理由（`Change.Why`）。
 const (
 	whyBoard  = "盤"
@@ -50,7 +59,7 @@ const (
 
 // scan は動画を順に流し読みして、変化と見なしたコマを集め、残す区間を組む（1 段目）。
 //
-// **対局の盤は `-region`、無ければ最初に見つけた盤**（2026-10-11。ユーザーの判断）。⚠️ **それ以外の盤（大盤など）は測らない**
+// **対局の盤は `-region`、無ければ最初に 2 回続けて同じ位置に見つけた盤**（2026-10-11。2 回続けては 2026-12-10。どちらもユーザーの判断。`agreeCells`）。⚠️ **それ以外の盤（大盤など）は測らない**
 // —— 詰めた動画で大事なのは対局の盤面の流れで、大盤の解説の動きは要らない。対局の盤が映らなくなった瞬間と戻った瞬間だけを
 // 残す（戻ったときは、映っていないあいだに指された手で盤が変わっているので、戻ったあとを `after` ぶん残す）。
 // ⚠️ **最初に見つけた盤を対局の盤にするので、録画の頭が大盤だと誤る**（`-region` で渡す。決めた盤は画像に切り出して残す）。
@@ -70,6 +79,8 @@ func scan(o options, inputs []Input) (Plan, error) {
 	g := gameBoard{detect: o.detect, scene: o.scene}
 	game := &g.sig
 	visible := false
+	// candidate は対局の盤を決める前に、前に探したときに見つけた盤（無ければ空。`agreeCells`）。
+	var candidate recognize.Signature
 	// w は対局の盤のマスの見張り。pending は変わり始めて、まだ落ち着いていない変化（無ければ nil）。
 	w := newBoardWatch(o.cell, int(math.Ceil(o.settle.Seconds()*o.fps)))
 	var pending *Change
@@ -129,20 +140,32 @@ func scan(o options, inputs []Input) (Plan, error) {
 				c.File, c.Time, c.At, c.Before, c.After = in.File, t, at, before, after
 				p.Changes = append(p.Changes, c)
 			}
-			// まだ対局の盤を決めていない: 見つけたらそれにする（それまでは何も残さない）。
+			// まだ対局の盤を決めていない: 2 回続けて同じ位置に見つけたらそれにする（それまでは何も残さない）。
 			if game.Board.Empty() {
 				if t-lastTry < redetectEvery {
 					return nil
 				}
 				lastTry = t
-				if r, err := o.detect(cur); err == nil {
-					*game, visible = recognize.Signature{Frame: frame, Board: r.Rect}, true
-					w.setBoard(r.Rect)
-					w.reset(cur)
-					p.Boards = append(p.Boards, BoardNote{File: in.File, Time: t, Rect: r.Rect, Confidence: r.Confidence, How: "detect"})
-					prog.logf("  %s: 対局の盤を決めました %v（信頼度 %.2f）\n", seconds(t), r.Rect, r.Confidence)
-					reportBoard(o, cur, r.Rect)
+				r, err := o.detect(cur)
+				if err != nil {
+					candidate = recognize.Signature{} // ⚠️ 続けて見つけたときだけ決める
+					return nil
 				}
+				found := recognize.Signature{Frame: frame, Board: r.Rect}
+				if !sameSpot(candidate, found) {
+					if !candidate.Board.Empty() {
+						prog.logf("  %s: 盤の位置が前に見つけたときと違うので、まだ決めません %v → %v\n", seconds(t), candidate.Board, r.Rect)
+					}
+					candidate = found
+					return nil
+				}
+				// 決めるのは後のほう（今のコマ。手が掛かっていないと見なしたコマから比べ始める）。
+				*game, visible = found, true
+				w.setBoard(r.Rect)
+				w.reset(cur)
+				p.Boards = append(p.Boards, BoardNote{File: in.File, Time: t, Rect: r.Rect, Confidence: r.Confidence, How: "detect"})
+				prog.logf("  %s: 対局の盤を決めました %v（信頼度 %.2f）\n", seconds(t), r.Rect, r.Confidence)
+				reportBoard(o, cur, r.Rect)
 				return nil
 			}
 			// 対局の盤が映っていない: 探して、戻ったら残す。
@@ -426,6 +449,24 @@ func (w *boardWatch) step(prev, cur *image.RGBA) watchEvent {
 	}
 	w.differs = true
 	return watchStart
+}
+
+// sameSpot は、続けて見つけた 2 つの盤が同じ画面の大きさで、各辺のずれがマス `agreeCells` 個ぶん以内かを返す
+// （a が空なら false）。マスの大きさは a の盤の短い辺の 9 分の 1。
+func sameSpot(a, b recognize.Signature) bool {
+	if a.Board.Empty() || b.Board.Empty() || !a.Frame.Eq(b.Frame) {
+		return false
+	}
+	tol := float64(min(a.Board.Dx(), a.Board.Dy())) / 9 * agreeCells
+	for _, d := range []int{
+		a.Board.Min.X - b.Board.Min.X, a.Board.Min.Y - b.Board.Min.Y,
+		a.Board.Max.X - b.Board.Max.X, a.Board.Max.Y - b.Board.Max.Y,
+	} {
+		if math.Abs(float64(d)) > tol {
+			return false
+		}
+	}
+	return true
 }
 
 // detector は盤を探す関数（既定は `recognize.DetectRegion`。テストで差し替える）。
