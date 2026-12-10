@@ -458,6 +458,10 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
 - ⚠️ **段取りを画面に戻さないこと**（判断が Go と画面に分かれていた。観点 4）。⚠️ **画面に状態を持たせない**（描くための写しだけ）
 - ⚠️ **撮る側は `FollowCamera` として差し込む**（`StudyService.Camera`。実体は `ikkyoku/followcam` の `Camera` で、`_cmd/ikkyoku/wire.go` がそのまま入れる。2026-11-13。それまでは `_cmd/ikkyoku` の `CaptureService` を包んでいた）。
   ⚠️ **`followcam.Shot.Cells` の nil（測っていない）と空（何も変わっていない）を潰さない**
+- ⚠️ **81 マスを読んだ 1 枚は、`FollowAuto` へ渡す前に動いていない駒の見た目で別の盤かを見る**（2026-12-10。`followRead` →
+  `followLooksOther`。大盤に寄ったカメラはマスタの大きさ・位置の比べを通る）。⚠️ **比べるのは比べる相手の局面と同じ駒が同じマスに
+  読めたマスだけ**（色付けのマス・見えないマスも除く）・⚠️ **測れない組（-1）は数えない**・⚠️ **比べる相手の 1 枚が無い（`Shot.Cells` が nil）なら見ない**・
+  ⚠️ **見送った 1 枚は `FollowAuto` に渡さない**（比べる相手の 1 枚を大盤で取り替えない）。理由は `_docs/design-follow.md`
   （`FrameFits` は測った 1 枚なら空でも呼ぶ）
 - ⚠️ **`StopFollow` は走っている 1 周が終わるまで待ってから返す**（`followStopWait` まで）。画面の見張り（`followguard.ts`）は
   これを待ってから根を入れ替える操作を通す —— 待たないと、走っている 1 周が入れ替えた局面へ手を足す
@@ -607,6 +611,10 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
 - `followjudge_test.go` — **読んだマスと候補の盤のマスの判定**（2026-10-11。`followJudge`）。⚠️ 歯止めは ——
   **弱い駒の読みは何も言わず、弱い空きの読みは「駒が無い」と言うこと**・**成駒の候補は成っていない姿と読めたときだけ
   種類が食い違うこと**・**"?" は種類を言わないこと**・**速い経路の読みを後手目線で先後を入れ替えて比べること**
+- `followlooks_test.go` — **動いていない駒の見た目で別の盤を見送る**（2026-12-10。`followlooks.go`）。⚠️ 歯止めは ——
+  **大盤の 1 枚を見送り、対局の盤と比べる相手の無い 1 枚は通すこと**（`TestFollowLooksOtherRejectsBigBoard`）・
+  **測れない組を数えないこと**（`TestFollowLookLowSkipsUnmeasured`）・**空きと読んだマスを比べに入れないこと**（`TestFollowLookCellsOnlySamePieces`）。
+  偽の撮る側（`fakeCamera`）は同じマスどうしの比べに 1 を返す（`looks` で変える）
 - `followbase_test.go` — **81 マスの読みを比べる相手の局面から説明する**（2026-10-11。`followbase.go`）。⚠️ 歯止めは ——
   **足し済みの手で始まる答えの残りを、先端から足す手として返すこと**（`TestFollowProbeExplainsFromBase`）・
   **途中で分かれる答えを差し替えの関門にかけ、2 枚目で差し替えること**（`TestFollowRewindFromBaseReplacesShortTail`）・

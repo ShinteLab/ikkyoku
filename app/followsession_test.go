@@ -24,6 +24,8 @@ type fakeCamera struct {
 	ended     int
 	misses    []string
 	frames    int
+	// looks は、同じマスどうしの比べ（動いていない駒の見た目。`followLooksOther`）に返す近さ（0 なら 1 ＝ 同じ盤の絵）。
+	looks float64
 }
 
 func (c *fakeCamera) AnchorBoard() (followcam.Shot, error) { return c.anchor, c.anchorErr }
@@ -54,7 +56,16 @@ func (c *fakeCamera) RecognizeQuiet() (followcam.Shot, error) {
 }
 func (c *fakeCamera) ReadCells([]int) ([]followcam.CellPiece, error) { return nil, nil }
 func (c *fakeCamera) ComparePieces(pairs []followcam.CellPair) []float64 {
-	return make([]float64, len(pairs))
+	out := make([]float64, len(pairs))
+	for i, p := range pairs {
+		if p.From == p.To && !p.Same {
+			out[i] = 1
+			if c.looks != 0 {
+				out[i] = c.looks
+			}
+		}
+	}
+	return out
 }
 func (c *fakeCamera) Judge(followcam.Verdict)             {}
 func (c *fakeCamera) SaveFollowFrame(int, []string, bool) { c.mu.Lock(); c.frames++; c.mu.Unlock() }
