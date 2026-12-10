@@ -13,7 +13,7 @@
 //  2. 切ってつなぐ（`cut.go`）: 区間を ffmpeg の select に渡し、1 本の動画に書き出す
 //
 // ikkyoku から借りるのは `ikkyoku.CellDiff`（マスごとの変化を測る）・`ikkyoku.FrameDiff`（盤が映っているかを確かめるきっかけ）・
-// `recognize.DetectRegion`（盤の矩形を探す）だけ。
+// `recognize.DetectRegion`（盤の矩形を探す）と、その前に盤の縁の判定器を読む `recognize.LoadSources`（`loadSuteme`）だけ。
 // ⚠️ **ffmpeg は外部のコマンドとして呼ぶ**（cgo で繋がない。PureGo の方針）。
 package main
 
@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/ShinteLab/ikkyoku"
+	"github.com/ShinteLab/ikkyoku/config"
 	"github.com/ShinteLab/ikkyoku/recognize"
 )
 
@@ -56,7 +57,8 @@ func run(args []string) error {
 	fs.DurationVar(&o.settle, "settle", defaultSettle, "盤の上の動きがこれだけ止まったら落ち着いたと見なす（変わったマスがあれば変化）")
 	fs.Float64Var(&o.scene, "scene", defaultScene, "画面全体か対局の盤の中で、明るさが変わった点の割合がこれ以上なら、対局の盤がまだ映っているかを確かめる")
 	fs.DurationVar(&o.switchKeep, "switch", 2*time.Second, "対局の盤が映らなくなった・戻ったときに残す長さ（戻ったあとは -after）")
-	fs.StringVar(&o.region, "region", "", "対局の盤の矩形を動画の画素で x,y,w,h と指定する（既定は最初に見つけた盤）")
+	fs.StringVar(&o.region, "region", "", "対局の盤の矩形を動画の画素で x,y,w,h と指定する（既定は 2 回続けて同じ位置に見つけた盤）")
+	fs.StringVar(&o.suteme, "suteme", "", "suteme の学習データのディレクトリ（盤の縁の判定器 strip_data_v1.bin を読む。既定は ikkyoku の設定の認識器）")
 	fs.StringVar(&o.segments, "segments", "", "変化を探さず、この JSON の区間で切ってつなぐ（1 段目の JSON を手で直したとき）")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "変化を探して JSON を書くだけ（動画は書き出さない）")
 	fs.BoolVar(&o.force, "force", false, "書き出す先が既にあっても上書きする")
@@ -109,6 +111,7 @@ func run(args []string) error {
 			return err
 		}
 		o.boardImage = strings.TrimSuffix(o.out, filepath.Ext(o.out)) + "-board.png"
+		loadRecognizer(o)
 		p, err := scan(o, inputs)
 		if err != nil {
 			return err
@@ -152,6 +155,8 @@ type options struct {
 	ffmpeg        string
 	ffprobe       string
 	switchKeep    time.Duration
+	// suteme は盤の縁の判定器を読む学習データのディレクトリ（空なら ikkyoku の設定の認識器。`loadSuteme`）。
+	suteme string
 	// fixed は -region で指定した対局の盤の矩形（空なら最初に見つけた盤）。
 	fixed image.Rectangle
 	// boardImage は対局の盤を決めたコマを画像にして残す先（空なら残さない。場所は標準出力に出す）。
@@ -162,6 +167,39 @@ type options struct {
 	progress *progress
 	// detect は盤を探す関数（既定は recognize.DetectRegion。テストで差し替える）。
 	detect detector
+}
+
+// loadRecognizer は盤を探す前に、盤の縁の判定器を読む（既定は `loadSuteme`。テストで差し替える）。
+var loadRecognizer = loadSuteme
+
+// loadSuteme は盤の縁の判定器（suteme の `strip_data_v1.bin`）を、ikkyoku アプリと同じ 3 段（学習データ → 配布モデル →
+// 焼き込み）で読む。`-suteme` を渡せばその学習データのディレクトリから、無ければ ikkyoku の設定から（2026-12-10）。
+//
+// ⚠️ **判定器を読まずに盤を探さないこと**。suteme は判定器が無いと 1 マスの滑りを直さないまま盤を返す（黙って）。
+// 盤のすぐ上に評価値の帯がある中継（2026-12-10 の朝日杯の録画）では、判定器が無いと 15 秒ごとの 103 コマ中 6 コマで
+// 対局の盤が 1 段上にずれ、信頼度 1.00 で通った（判定器を読むと 0 コマ）。⚠️ **読めなくても止めない**
+// （盤は探せる。ずれたら `-trim-board.png` で気づいて `-region` で直す）。
+func loadSuteme(o options) {
+	src := recognize.Sources{DataDir: o.suteme, Source: config.SutemeSourceDir}
+	if o.suteme == "" {
+		c := config.Config{}
+		if path, err := config.DefaultConfigPath(); err == nil {
+			if cc, err := config.LoadConfig(path); err == nil {
+				c = cc
+			}
+		}
+		src = recognize.Sources{DataDir: c.SutemeDataDir, ModelDir: c.SutemeModelDir, Source: c.SutemeSourceOr()}
+	}
+	st := recognize.LoadSources(src)
+	if st.StripSamples == 0 {
+		why := st.StripError
+		if !st.Ready {
+			why = st.Error
+		}
+		fmt.Fprintf(o.stderr, "⚠ 盤の縁の判定器を読めていません（盤が 1 マスずれることがあります。-suteme で suteme の学習データのディレクトリを渡してください）: %s\n", why)
+		return
+	}
+	fmt.Fprintf(o.stderr, "盤の縁の判定器: %s（%d 件）\n", st.Source, st.StripSamples)
 }
 
 // seconds は秒数を「1h02m03s」の形にする。

@@ -151,6 +151,9 @@ func TestTrimEndToEnd(t *testing.T) {
 	make("2026-10-11 09-00-00.mp4", box+":enable='gte(t,3)'")
 	make("2026-10-11 10-00-00.mp4", box+",drawbox=x=200:y=120:w=60:h=60:color=white:t=fill:enable='gte(t,2)'")
 
+	// 盤の縁の判定器は読まない（手元の ikkyoku の設定に左右されないように。盤は -region で渡す）。
+	defer func(f func(options)) { loadRecognizer = f }(loadRecognizer)
+	loadRecognizer = func(options) {}
 	out := filepath.Join(t.TempDir(), "trim.mp4")
 	if err := run([]string{"-region", "0,0,320,240", "-before", "1s", "-after", "1s", "-o", out, dir}); err != nil {
 		t.Fatalf("run: %v", err)

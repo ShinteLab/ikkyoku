@@ -13,7 +13,7 @@ GOWORK=off go test ./_cmd/ikkyoku-trim
 
 | ファイル | 役割 |
 |---|---|
-| `main.go` | フラグと段取り（1 段目 → JSON → 2 段目） |
+| `main.go` | フラグと段取り（盤の縁の判定器を読む → 1 段目 → JSON → 2 段目） |
 | `input.go` | 入力を並べる（ファイル・ディレクトリ）・ffprobe で大きさ・長さ・コマ数・最初の時刻を調べる |
 | `scan.go` | **1 段目**: ffmpeg でデコードしたコマを、落ち着いた盤とマスごとに比べ、変化を集める（`boardWatch`。`ikkyoku.CellDiff`・`ikkyoku.FrameDiff`・`recognize.DetectRegion`） |
 | `plan.go` | 区間の組み立て（`buildSegments`）と JSON |
@@ -22,8 +22,11 @@ GOWORK=off go test ./_cmd/ikkyoku-trim
 
 ## ⚠️ 崩さないこと
 
-- ⚠️ **ikkyoku アプリと結び付けない**。借りるのはルートパッケージの `ikkyoku.CellDiff`・`ikkyoku.FrameDiff` と `recognize.DetectRegion` だけで、
+- ⚠️ **ikkyoku アプリと結び付けない**。借りるのはルートパッケージの `ikkyoku.CellDiff`・`ikkyoku.FrameDiff` と `recognize.DetectRegion`、
+  盤の縁の判定器を読む `recognize.LoadSources` と、その出所を引く ikkyoku の設定（`config.LoadConfig`。読むだけ）だけで、
   アプリの側にこのコマンドのための口を足さない
+- ⚠️ **判定器を読まずに盤を探さない**（2026-12-10。`loadSuteme`）。suteme は判定器が無いと 1 マス滑った盤を黙って返す
+  （盤の上に評価値の帯がある中継で、対局の盤が 1 段上にずれた）。⚠️ **読めなくても止めない**（⚠ を出して続ける）
 - ⚠️ **動画を丸ごと展開しない**。1 段目が持つのは 1 つ前のコマと今のコマと、盤の部分の写し 2 枚（落ち着いた盤・最後に映っていた盤）だけ（`decodeFrames` はバッファ 2 つを入れ替えて
   使い回す）、2 段目は ffmpeg が流しながら処理する。メモリは録画の長さに関係なく一定。⚠️ **録る長さを制約にしない**
   （ふだんは 2 時間ほどの見込みだが、もっと長く録ることもある）
