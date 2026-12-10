@@ -1,22 +1,24 @@
 // 入力タブ（2026-11-13 に `mainscreen.ts` から切り出した）。
 //
-// **局面を取り込む面。** 口は 5 つで、**何を通って、どこへ行くか**で行き先が決まる:
+// **局面を取り込む面。** 口は 6 つで、**何を通って、どこへ行くか**で行き先が決まる:
 //
 //   画面から撮る / 画像ファイル … 認識を通るので**訂正タブ**（撮るタイルは枠を出すだけ。撮るのは枠のツールバー）
 //   新規対局                   … ダイアログで手合割と手番を決めて**解析タブ**（「訂正タブで調整」だけは訂正タブ。独自ハンデの入口）
 //   詰将棋                     … 空の盤を**訂正タブ**へ
 //   棋譜を読み込む              … 貼り付け・手入力（URL も棋譜も）・ファイルの**どれもカードに積む**（`fetchcards.ts`）。
 //                                 カードの「解析する」で**解析タブ**、「棋譜に登録」で棋譜タブ
+//   棋譜を貼り付け              … クリップボードの中身を**ダイアログを通さずに**カードに積む（2026-12-10）。
+//                                 「棋譜を読み込む」の「貼り付け」と同じ道（`addText`）
 //
-// **5 つとも大きなタイル**（2026-12-06）。押して選び、その先へ移る（選ぶものがある棋譜と対局はダイアログで聞く）。
-// 棋譜を読み込むだけは、出てきたものを**タイルの下のカード**に積む。
+// **6 つとも大きなタイル**（2026-12-06）。押して選び、その先へ移る（選ぶものがある棋譜と対局はダイアログで聞く）。
+// 棋譜を読み込む・貼り付けるだけは、出てきたものを**タイルの下のカード**に積む。
 //
 // ⚠️ **受け渡しは `InputTabOptions`（もらうもの）と `InputTabHandle`（返すもの）だけ**
 // （`sidepane.ts` と同じ型）。**訂正タブにも解析タブにも直には触れない** —— 局面を出すのも、
 // 訂正タブを置き換えるのも呼び出し側（撮った画像に紐づくものの片付けは `edittab.ts` の `clearShotContext`）。
 // ⚠️ **局面の写しを持たない**（frontend/src/AGENTS.md の 5）。
 import { Clipboard, Events } from "@wailsio/runtime";
-import { FiCamera, FiFileText, FiGrid, FiImage, FiPlay } from "react-icons/fi";
+import { FiCamera, FiClipboard, FiFileText, FiGrid, FiImage, FiPlay } from "react-icons/fi";
 import { CaptureService } from "../bindings/ikkyoku";
 import { KifuService, StudyService } from "../bindings/github.com/ShinteLab/ikkyoku/app";
 import type { StudyState } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
@@ -57,9 +59,10 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
   root.innerHTML = `
     <!-- 入口のタイル（2026-12-06）。**大きなタイルで何をするかを選び、その先へ移る。**
          選ぶものが要るタイル（棋譜を読み込む・新しく対局を始める）はダイアログで聞く。
-         ほかの 3 つは押せばそのまま進む（撮る = 枠を出す・画像 = ファイルを選ぶ・詰将棋 = 空の盤を訂正タブへ）。
+         ほかの 4 つは押せばそのまま進む（撮る = 枠を出す・画像 = ファイルを選ぶ・貼り付け = クリップボードをカードへ・
+         詰将棋 = 空の盤を訂正タブへ）。
 
-         ⚠️ **並びは 撮る → 画像 → 棋譜 → 対局 → 詰将棋**。前の 3 つは**外から局面を持ってくる**口、
+         ⚠️ **並びは 撮る → 画像 → 棋譜 → 貼り付け → 対局 → 詰将棋**。前の 4 つは**外から局面を持ってくる**口、
          後の 2 つは**自分で局面を用意する**口。撮ることが先頭で、画像は撮ることの隣 ——
          どちらも認識を通って訂正タブへ行く同じ経路。
          「棋譜を読み込む」だけは**行き先がタイルの下のカード**（そこから解析タブ・棋譜タブへ）。
@@ -91,6 +94,15 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
         <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiFileText)}</span>
         <span class="input-tile-title">棋譜を読み込む</span>
       </button>
+      <!-- 棋譜を貼り付け（2026-12-10）。**押せばクリップボードの中身がそのままカードになる**（ダイアログを開かない）。
+           「棋譜を読み込む」の「貼り付け」と同じ道（addText。URL・棋譜 ID なら取得、本文なら貼り付けたカード）で、
+           中継の URL をコピーしては貼る、を繰り返すときにダイアログの 1 手間を省くための口。
+           ⚠️ **返事は #fetch-status**（ダイアログが無いので。失敗もここ）。
+           ⚠️ **ドロップ先にしない**（落とせるのは「棋譜を読み込む」のタイルだけ）。 -->
+      <button id="tile-kifu-paste" class="input-tile" type="button" data-hint="hint-kifu-paste">
+        <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiClipboard)}</span>
+        <span class="input-tile-title">棋譜を貼り付け</span>
+      </button>
       <button id="tile-newgame" class="input-tile" type="button" data-hint="hint-newgame">
         <span class="input-tile-icon" aria-hidden="true">${iconMarkup(FiPlay)}</span>
         <span class="input-tile-title">新しく対局を始める</span>
@@ -121,6 +133,11 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
         <strong>枠は要りません</strong>（どこを撮るかの指定が無いので）。
         撮り溜めた PNG を<strong>認識し直す</strong>のにも使えます。
         ここへのドラッグ＆ドロップでも読み込めます。
+      </span>
+      <span id="hint-kifu-paste" class="setting-note is-hint">
+        コピーした<strong>棋譜の URL</strong> か <strong>KIF / KI2 / CSA の棋譜</strong>を、
+        押すだけで<strong>下のカード</strong>にします
+        （「棋譜を読み込む」の「貼り付け」と同じです）。
       </span>
       <span id="hint-newgame" class="setting-note is-hint">
         手合割とあなたの手番を選んで、初期局面から始めます。<strong>解析タブ</strong>が開いて、
@@ -559,23 +576,49 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
     }
   };
 
-  // 貼り付け（2026-11-18）。**クリップボードの中身をカードにするだけ**（URL でも棋譜でもよい）。
+  // readClipboard はクリップボードの文字を読む（ダイアログの「貼り付け」とタイルの「棋譜を貼り付け」で共用）。
   // ⚠️ **クリップボードは Wails ランタイム**（`navigator.clipboard` は当てにできない。`library.ts` と同じ）。
+  const readClipboard = async (): Promise<string> => {
+    let text: string;
+    try {
+      text = (await Clipboard.Text()).trim();
+    } catch (err) {
+      throw new Error(`クリップボードを読めませんでした: ${errText(err)}`);
+    }
+    if (!text) {
+      throw new Error("クリップボードに文字がありません。");
+    }
+    return text;
+  };
+
+  // 貼り付け（2026-11-18）。**クリップボードの中身をカードにするだけ**（URL でも棋譜でもよい）。
   kifuPaste.addEventListener("click", () => {
     void runKifu(async () => {
-      let text: string;
-      try {
-        text = (await Clipboard.Text()).trim();
-      } catch (err) {
-        throw new Error(`クリップボードを読めませんでした: ${errText(err)}`);
-      }
-      if (!text) {
-        throw new Error("クリップボードに文字がありません。");
-      }
+      const text = await readClipboard();
       showManualStatus("読み込んでいます…");
       await cards.addText(text, "貼り付け");
       return true;
     });
+  });
+
+  // 棋譜を貼り付けのタイル（2026-12-10）。**ダイアログを通さず**、上の「貼り付け」と同じ道でカードにする。
+  // ⚠️ **返事は群の状態の行**（`#fetch-status`。ダイアログが無いので失敗もここ）。
+  const pasteTile = root.querySelector<HTMLButtonElement>("#tile-kifu-paste")!;
+  pasteTile.addEventListener("click", () => {
+    if (pasteTile.disabled) return;
+    pasteTile.disabled = true;
+    void (async () => {
+      try {
+        const text = await readClipboard();
+        cards.setStatus("読み込んでいます…");
+        await cards.addText(text, "貼り付け");
+        cards.setStatus("");
+      } catch (err) {
+        cards.setStatus(errText(err), "error");
+      } finally {
+        pasteTile.disabled = false;
+      }
+    })();
   });
 
   // 手入力（2026-11-18）。**貼り付けと同じものを打ち込む**だけで、通る道も同じ（`addText`）。
