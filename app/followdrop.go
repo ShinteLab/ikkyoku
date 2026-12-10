@@ -17,6 +17,9 @@ package app
 // **打ってすぐ取られた駒**（2026-12-10。▲1五歩打 △同香）は打ったマスに居ないので見た目は比べず、すぐ人に聞く（`followDropGone`）。
 // 聞いているあいだは、聞いた候補の先から説明が付く限り先端から足さない（`followHoldDrop`）。先端からは盤が同じで手番だけ違う
 // 浅い手順（▲1八歩打 △1五香）で説明が付いてしまい、手番がずれる。
+//
+// **聞いたあとの 1 枚で打った駒が読めたら、聞くのをやめてその駒で決める**（2026-12-10。`followDropRead`）。聞かれていることに
+// 人は気づきにくく、速い場面では答える前に手が進む。
 
 import (
 	"context"
@@ -40,6 +43,10 @@ const (
 	dropLooksMargin = 0.10
 	// dropLooksRefs は種類ごとに比べる盤上の駒の数の上限。
 	dropLooksRefs = 3
+	// dropReadMin は、聞いたあとの 1 枚で**打ったマスの読みから打った駒を決める**確信度の下限（2026-12-10。`followDropRead`）。
+	dropReadMin = 0.9
+	// dropReadFrames は、打ったマスを同じ駒と読む 1 枚が何枚続けば決めるか（2026-12-10）。
+	dropReadFrames = 2
 )
 
 // followDropSplit は**下見の候補が、ある 1 手の打つ駒の種類だけで分かれている**形。
@@ -232,6 +239,9 @@ type followDropOffer struct {
 	// （ログを変わり目だけにするため）。
 	holding bool
 	held    []string
+	// readMove / readSeen は、聞いたあとの 1 枚で打ったマスの読みと合った候補と、それが続いた枚数（`followDropRead`）。
+	readMove []string
+	readSeen int
 }
 
 // offerDrop は打った駒の候補を人に聞く形で返す（`FollowAuto.DropChoices`）。
@@ -255,6 +265,7 @@ func (f *follower) offerDrop(ds *followDropSplit, p FollowProbe, unseen *positio
 	f.dropOffer.clear = unseen.Count() == 0
 	if same {
 		f.dropOffer.holding, f.dropOffer.held = prev.holding, prev.held
+		f.dropOffer.readMove, f.dropOffer.readSeen = prev.readMove, prev.readSeen
 		f.dropOffer.clear = f.dropOffer.clear || prev.clear
 	}
 	f.smu.Unlock()
@@ -275,6 +286,12 @@ func (f *follower) offerDrop(ds *followDropSplit, p FollowProbe, unseen *positio
 // （違う局面の先に足さない）。⚠️ **1 手なら推測の印を付けない**（人が決めた手。差し替えで戻さない）。
 // 2 手以上なら、打つ手のほかは追従が割り出した手なので全部に印を付ける。
 func (f *follower) FollowChoose(moves []string) (FollowAuto, error) {
+	return f.followTakeDrop(moves, len(moves) > 1, "人が選んだ（打った駒）", "枠の下の帯で選んだ")
+}
+
+// followTakeDrop は聞いている打った駒の候補 moves を本譜の先に足す（`FollowChoose` と `followDropRead` の共通）。
+// guess は推測の印を付けるか、route と why はログの経路と根拠。
+func (f *follower) followTakeDrop(moves []string, guess bool, route, why string) (FollowAuto, error) {
 	f.smu.Lock()
 	off := f.dropOffer
 	f.dropOffer = nil
@@ -293,14 +310,13 @@ func (f *follower) FollowChoose(moves []string) (FollowAuto, error) {
 	if off == nil || off.tip != tip || !slices.ContainsFunc(off.cands, func(c []string) bool { return slices.Equal(c, moves) }) {
 		return FollowAuto{}, fmt.Errorf("選べる手が変わりました。追従が次の 1 枚でもう一度聞きます")
 	}
-	guess := len(moves) > 1
 	applied, err := f.followGraft(moves, rev, atTip, guess)
 	if err != nil {
 		return FollowAuto{}, err
 	}
 	f.setPending(nil)
 	text := followText(root, main, moves)
-	logAdded("人が選んだ（打った駒）", len(main)+1, moves, text, guess, "枠の下の帯で選んだ")
+	logAdded(route, len(main)+1, moves, text, guess, why)
 	return FollowAuto{Kind: FollowUnique, Applied: true, Moves: slices.Clone(moves), Text: text,
 		Added: applied.Added, Guess: guess, Fit: 1, Note: applied.Note, State: applied.State}, nil
 }
@@ -326,13 +342,19 @@ func (f *follower) dropAsking() bool {
 func (f *follower) followHoldDrop(p FollowProbe, board *position.Board, cost *position.CellCost, unseen *position.CellMask) (FollowAuto, bool) {
 	f.smu.Lock()
 	off := f.dropOffer
-	if f.tree() == nil || off == nil || off.tip != mainTipID(f.tree()) || !off.clear {
+	if f.tree() == nil || off == nil || off.tip != mainTipID(f.tree()) {
 		f.smu.Unlock()
 		return FollowAuto{}, false
 	}
 	_, tip, err := f.tree().MainTip()
 	f.smu.Unlock()
 	if err != nil {
+		return FollowAuto{}, false
+	}
+	if a, done := f.followDropRead(off, tip, board, cost, unseen); done {
+		return a, true
+	}
+	if !off.clear {
 		return FollowAuto{}, false
 	}
 	ds := &followDropSplit{cands: off.cands}
@@ -485,4 +507,62 @@ func (f *follower) followDropLooks(p FollowProbe, board *position.Board, cost *p
 		return f.offerDrop(ds, np, unseen), nil, true, nil
 	}
 	return FollowAuto{}, &np, false, nil
+}
+
+// followDropRead は**人に打った駒を聞いているあいだに来た 1 枚で、打ったマスの読みから打った駒を決める**（2026-12-10）。
+// done が真なら、この周の答えは a（決めて足した）。
+//
+// **実機の症状**（朝日杯の中継の録画の 39 手目 ▲1八歩打）: 先手の角が盤に無いので見た目で比べる相手が無く（`followDropPairs`）、
+// 歩か角かを人に聞いた。打った歩は 1八 に残っていて、聞いたあとの 1 枚はどれも 1八 を「先手の歩・確信度 1」と読んでいたが、
+// 人は聞かれていることに気づかず、△6五歩 ▲6八玉 と進んでから 3 手まとめて繋ぎ直し、順番を逆に足した。
+//
+// 打ったマスを**指した側の成っていない駒で、候補のどれか 1 つの種類と**、確信度 `dropReadMin` 以上で `dropReadFrames` 枚続けて
+// 読めたら、その候補を足す。⚠️ **推測の印を付ける**（人が選んだ手ではない。種類の読みは外れることがある）。
+// ⚠️ **種類の読みは候補から選ぶためにだけ使う**（候補に無い種類と読んだら決めない —— 2026-10-09 の ▲3六香打 は 4 枚とも歩と読んだ）。
+// ⚠️ **打った駒が打ったマスに居ない候補（打ってすぐ取られた）では決めない**（`followDropGone`。そのマスには取った駒が写っている）。
+// 隠れたマス・違う側の駒・読みの揺れが来たら数え直す。
+func (f *follower) followDropRead(off *followDropOffer, tip *position.Position, board *position.Board, cost *position.CellCost,
+	unseen *position.CellMask) (FollowAuto, bool) {
+	ds := followDropSplitOf(off.cands)
+	if ds == nil || followDropGone(ds) {
+		return FollowAuto{}, false
+	}
+	var pick []string
+	if board != nil && cost != nil && (unseen == nil || !unseen[ds.to/9][ds.to%9]) && cost[ds.to/9][ds.to%9] >= dropReadMin {
+		c, err := board.At(ds.to/9, ds.to%9)
+		before, ok := followReplay(tip, ds.cands[0][:ds.idx])
+		if err == nil && ok && !c.IsEmpty() && !c.Promoted() && c.Black() == (before.Turn == position.TurnBlack) {
+			for _, cand := range ds.cands {
+				if base, _ := sfen.ParsePieceLetter(cand[ds.idx][0]); base == c.Piece() {
+					pick = cand
+					break
+				}
+			}
+		}
+	}
+	f.smu.Lock()
+	if f.dropOffer != off {
+		f.smu.Unlock()
+		return FollowAuto{}, false
+	}
+	switch {
+	case pick == nil:
+		off.readMove, off.readSeen = nil, 0
+	case slices.Equal(off.readMove, pick):
+		off.readSeen++
+	default:
+		off.readMove, off.readSeen = slices.Clone(pick), 1
+	}
+	seen := off.readSeen
+	f.smu.Unlock()
+	if pick == nil || seen < dropReadFrames {
+		return FollowAuto{}, false
+	}
+	sq := squareText(ds.to/9, ds.to%9)
+	log.Follow.Info("聞いている打った駒が、後の 1 枚で読めました（聞くのをやめます）", "マス", sq, "手", pick, "枚数", seen)
+	a, err := f.followTakeDrop(pick, true, "打ったマスの読み（打った駒）", fmt.Sprintf("聞いたあと %d 枚続けて %s の駒を読んだ", seen, sq))
+	if err != nil {
+		return FollowAuto{}, false
+	}
+	return a, true
 }
