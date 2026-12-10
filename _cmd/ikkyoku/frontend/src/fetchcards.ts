@@ -771,17 +771,25 @@ export function mountFetchCards(
   // fetchRef は URL・棋譜 ID から取得してカードに積み、仮の一覧へ載せる。
   // ⚠️ **取得そのものの失敗はカードにならない**ので投げる（呼び出し側が出す）。
   // ⚠️ **仮の一覧へ載せ損ねても失敗にしない**（`remember` がカードに出す）。
+  // 1 ページに複数の対局を並べる中継（朝日新聞の中継ページ）は並ぶ局が全部来る（カードは 1 局ずつ）。
+  // 取れなかった局（対局中など）は状態の行に出す（⚠️ 取れた局があれば失敗にしない）。
   const fetchRef = async (value: string) => {
-    let got: GameDetail;
+    let games: GameDetail[];
+    let skipped: string[];
     try {
-      got = await KifuService.Fetch(value);
+      const got = await KifuService.FetchAll(value);
+      games = got.games ?? [];
+      skipped = got.skipped ?? [];
     } catch (err) {
       throw new Error(`取得できませんでした: ${String(err)}`);
     }
-    mergeCard(got);
+    // 新しいカードは先頭に積むので、後ろから積んでページに並ぶ順にする。
+    for (const g of [...games].reverse()) mergeCard(g);
     render();
-    void checkFixed(cardKey(got));
-    await remember(got);
+    for (const g of games) void checkFixed(cardKey(g));
+    if (skipped.length > 0) setStatus(`取れなかった対局: ${skipped.join(" / ")}`, "warn");
+    // 仮の一覧へは 1 枚ずつ順に載せる。
+    for (const g of games) await remember(g);
   };
 
   // addPasted は本文を貼り付けたカードにする。
