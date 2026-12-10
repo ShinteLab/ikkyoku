@@ -50,6 +50,14 @@ const redetectEvery = 2.0
 // `recognize.Signature.Matches`（マス 0.8 個ぶん）は「同じ盤か」を見分けるもので、マスの区切りが合うかには緩すぎる。
 const agreeCells = 0.2
 
+// sameLook は、同じ大きさ・位置に見つけた盤を対局の盤と見なす、色の分布の隔たり（`colorGap`）の上限。
+//
+// ⚠️ **位置と大きさだけで対局の盤と見なさないこと**（2026-12-10。朝日杯の録画で踏んだ）。大盤の寄りが対局の盤とほぼ同じ
+// 矩形に映る中継があり、`recognize.Signature.Matches` だけでは大盤が「対局の盤が戻った」になって、解説の大盤がまるごと
+// 残った。⚠️ 比べる相手は**最後に映っていた対局の盤**（`gameBoard.seen`。照明のゆっくりした変化に付いていく）。
+// ikkyoku の追従が地色で落とさないのは、対局ごとに背景と照明が変わるからで、1 本の録画の中で比べる trim には当てはまらない。
+const sameLook = 0.5
+
 // 変化の理由（`Change.Why`）。
 const (
 	whyBoard  = "盤"
@@ -295,14 +303,15 @@ type gameBoard struct {
 
 // shows は、今のコマに対局の盤が映っているかを返す。
 //
-//   - 盤が見つかれば、対局の盤と同じ大きさ・位置か（ikkyoku の追従と同じ `recognize.Signature.Matches`。地色は見ない）。
-//     **違う盤（大盤など）なら映っていない**
+//   - 盤が見つかれば、対局の盤と同じ大きさ・位置か（ikkyoku の追従と同じ `recognize.Signature.Matches`）。
+//     **違う盤（大盤など）なら映っていない**。⚠️ **同じ大きさ・位置でも、最後に映っていたときの盤の部分と色の分布が
+//     違えば映っていない**（`looksSame`。大盤の寄りが対局の盤とほぼ同じ矩形に映る中継がある）
 //   - ⚠️ **盤が見つからなければ、最後に映っていたときの盤の部分と見比べる**（`seen`）。盤の検出が苦手な画面
 //     （だから `-region` を渡した）で、一度「映っていない」になったら二度と戻らない、を防ぐ。見比べて大きく違わなければ映っている
 func (g *gameBoard) shows(img *image.RGBA) bool {
 	if r, err := g.detect(img); err == nil {
 		same, _ := g.sig.Matches(recognize.Signature{Frame: img.Bounds(), Board: r.Rect})
-		return same
+		return same && g.looksSame(img)
 	}
 	if g.seen == nil {
 		return false
@@ -313,6 +322,16 @@ func (g *gameBoard) shows(img *image.RGBA) bool {
 	}
 	d, ok := ikkyoku.FrameDiff(g.seen, cur, g.sig.Board)
 	return ok && d < g.scene
+}
+
+// looksSame は、今のコマの対局の盤の矩形の部分が、最後に映っていたときの盤の部分（`seen`）と同じ見た目かを返す
+// （色の分布の隔たりが `sameLook` 未満。`colorGap`）。比べる相手が無ければ true（位置と大きさだけで決める）。
+func (g *gameBoard) looksSame(img *image.RGBA) bool {
+	if g.seen == nil {
+		return true
+	}
+	gap, ok := colorGap(g.seen, img, g.sig.Board)
+	return !ok || gap < sameLook
 }
 
 // remember は対局の盤が映っているコマの、盤の矩形の部分を写して持つ（バッファは使い回す）。
@@ -449,6 +468,38 @@ func (w *boardWatch) step(prev, cur *image.RGBA) watchEvent {
 	}
 	w.differs = true
 	return watchStart
+}
+
+// colorGap は 2 枚の画像の rect の中の**色の分布の隔たり**（0〜1）を返す。RGB を各 8 段に分けた 512 区分の
+// ヒストグラム（2 画素おきに数える）の、重ならない割合（1 − 各区分の小さいほうの和）。ok が false なのは、
+// rect がどちらかの画像の外で比べられなかったとき。
+//
+// 駒の位置を見ないので、映っていないあいだに何手か指されて駒が動いても隔たりはほとんど変わらない。駒と盤の色が
+// 違う盤（大盤）は大きく隔たる。
+func colorGap(a, b *image.RGBA, rect image.Rectangle) (float64, bool) {
+	if !rect.In(a.Bounds()) || !rect.In(b.Bounds()) || rect.Empty() {
+		return 0, false
+	}
+	var ha, hb [512]int
+	n := 0
+	for y := rect.Min.Y; y < rect.Max.Y; y += 2 {
+		for x := rect.Min.X; x < rect.Max.X; x += 2 {
+			ha[colorBin(a, x, y)]++
+			hb[colorBin(b, x, y)]++
+			n++
+		}
+	}
+	common := 0
+	for i := range ha {
+		common += min(ha[i], hb[i])
+	}
+	return 1 - float64(common)/float64(n), true
+}
+
+// colorBin は (x, y) の画素の色の区分（RGB の上位 3 ビットずつ）。
+func colorBin(img *image.RGBA, x, y int) int {
+	p := img.Pix[img.PixOffset(x, y):]
+	return int(p[0]>>5)<<6 | int(p[1]>>5)<<3 | int(p[2]>>5)
 }
 
 // sameSpot は、続けて見つけた 2 つの盤が同じ画面の大きさで、各辺のずれがマス `agreeCells` 個ぶん以内かを返す

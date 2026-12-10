@@ -388,6 +388,40 @@ func TestGameBoardShowsWithoutDetection(t *testing.T) {
 //
 // 盤（90×90・マス 10px）の上で、手が掛かって離れる・盤全体が明るくなる、では変化にならず、駒が動いて落ち着いたら
 // 動いたマスだけを変化にする（時刻は変わり始めたコマ）。
+// ⚠️ **同じ大きさ・位置に見つかった盤でも、色の分布が違えば対局の盤ではない**（2026-12-10。朝日杯の録画で踏んだ）。
+// 大盤の寄りが対局の盤とほぼ同じ矩形に映り、位置と大きさだけで見分けていたので「対局の盤が戻った」になり、
+// 解説の大盤がまるごと残って、解説者が動かした駒まで変化として拾った。駒が動いただけ（映っていないあいだに指された）
+// なら同じ盤のまま。
+func TestGameBoardTellsBigBoardBySight(t *testing.T) {
+	board := image.Rect(10, 10, 110, 110)
+	found := func(image.Image) (recognize.BoardRegion, error) {
+		return recognize.BoardRegion{Rect: board, Confidence: 1}, nil
+	}
+	g := gameBoard{detect: found, scene: defaultScene, sig: recognize.Signature{Frame: image.Rect(0, 0, 200, 200), Board: board}}
+	paint := func(ground, piece color.RGBA, pieces ...image.Rectangle) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 200, 200))
+		draw.Draw(img, img.Bounds(), &image.Uniform{color.RGBA{128, 128, 128, 255}}, image.Point{}, draw.Src)
+		draw.Draw(img, board, &image.Uniform{ground}, image.Point{}, draw.Src)
+		for _, p := range pieces {
+			draw.Draw(img, p, &image.Uniform{piece}, image.Point{}, draw.Src)
+		}
+		return img
+	}
+	wood, ink := color.RGBA{200, 150, 80, 255}, color.RGBA{40, 30, 20, 255}
+	pale, navy := color.RGBA{245, 225, 200, 255}, color.RGBA{30, 40, 120, 255}
+	a, b, c := image.Rect(20, 20, 30, 30), image.Rect(60, 60, 70, 70), image.Rect(90, 30, 100, 40)
+	if !g.shows(paint(wood, ink, a, b)) {
+		t.Fatalf("比べる相手が無いあいだは、位置と大きさが同じなら映っているはず")
+	}
+	g.remember(paint(wood, ink, a, b))
+	if !g.shows(paint(wood, ink, a, c)) {
+		t.Errorf("駒が動いただけなのに、映っていないと言いました")
+	}
+	if g.shows(paint(pale, navy, a, b)) {
+		t.Errorf("同じ位置でも色の違う盤（大盤）なのに、映っていると言いました")
+	}
+}
+
 func TestBoardWatchSettles(t *testing.T) {
 	board := image.Rect(10, 10, 100, 100)
 	cell := func(i int) image.Rectangle { // 0〜80
