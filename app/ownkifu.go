@@ -41,6 +41,8 @@ type OwnCard struct {
 	Handicap string `json:"handicap"`
 	// FromPosition は**撮った局面（手合割の初期局面でない局面）が根か**（KIF は盤面図で書く）。
 	FromPosition bool `json:"fromPosition"`
+	// Event は棋戦名（無ければ空。人がカードで書く。2026-12-10）。**カードの見出しはこれが先**。
+	Event string `json:"event"`
 	// Black / White は対局者名（無ければ空）。
 	Black string `json:"black"`
 	White string `json:"white"`
@@ -62,7 +64,7 @@ type OwnCard struct {
 func ownCardOf(key string, study *position.Study, game position.Game, gameID string, savedAt int64, current bool) OwnCard {
 	c := OwnCard{
 		Key: key, Handicap: handicapLabel(game.Handicap),
-		Black: game.Black, White: game.White,
+		Event: game.Event, Black: game.Black, White: game.White,
 		Moves: len(study.MainLine()), GameID: gameID, SavedAt: savedAt, Current: current,
 	}
 	if n := study.Root().MoveNumber; n > 0 {
@@ -400,6 +402,40 @@ func (s *KifuService) SaveOwn(key string) (GameSummary, error) {
 	}
 	log.Info("自分の棋譜を棋譜タブに保存しました", "id", rec.ID, "moves", rec.Moves, "ended", ended)
 	return toSummary(rec), nil
+}
+
+// OwnInfo は自分の棋譜のカードで人が書く欄（2026-12-10。`SetOwnInfo`）。
+//
+// ⚠️ **全部の欄をまとめて書く口**（空の欄は「無し」に戻る）。画面は触らない欄も今の値を入れて渡すこと。
+type OwnInfo struct {
+	Event string `json:"event"`
+	Black string `json:"black"`
+	White string `json:"white"`
+}
+
+// SetOwnInfo は自分の棋譜のカードの棋戦名・対局者名を書く（2026-12-10）。
+//
+// **撮った局面から起こした棋譜は名前が無く、カードが並ぶと見分けがつかない**ので、人が書く。
+// 書くのは検討の素性（`position.Game`。KIF の見出し）で、**次に「棋譜に保存」したときに
+// 棋譜タブにも入る**（保存し直すまで棋譜タブの行は変わらない）。前後の空白は落とす。
+// 今の検討なら生の状態を、そうでなければ控えを書き直す（⚠️ **解析タブは触らない**）。
+func (s *KifuService) SetOwnInfo(key string, info OwnInfo) error {
+	if !isOwnKey(key) {
+		return errors.New("自分の棋譜の鍵ではありません")
+	}
+	set := func(g *position.Game) {
+		g.Event = strings.TrimSpace(info.Event)
+		g.Black = strings.TrimSpace(info.Black)
+		g.White = strings.TrimSpace(info.White)
+	}
+	if s.study.applyOwn(key, func() { set(&s.study.game) }) {
+		s.study.saveNow()
+		return nil
+	}
+	if s.Store == nil {
+		return errors.New("検討の控えが使えないので書けません")
+	}
+	return s.Store.updateOwn(key, func(r *StudyRecord) { set(&r.Game) })
 }
 
 // CloseOwn は自分の棋譜のカードの「削除」（2026-12-08）。

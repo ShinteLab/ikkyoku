@@ -13,13 +13,18 @@
 import { Events } from "@wailsio/runtime";
 import { KifuService } from "../bindings/github.com/ShinteLab/ikkyoku/app";
 import { openPopup } from "./popup";
-import type { GameSummary, KifuLoad, OwnCard } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
+import type { GameSummary, KifuLoad, OwnCard, OwnInfo } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
 
-// titleOf はカードの見出し（対局者は別の行に出すので、ここは何から始めた棋譜か）。
-const titleOf = (c: OwnCard): string => {
+// originOf は何から始めた棋譜か（棋戦名が無いときの見出し）。
+const originOf = (c: OwnCard): string => {
   if (c.fromPosition) return "撮った局面から";
   return c.handicap ? `新規対局（${c.handicap}）` : "新規対局";
 };
+
+// titleOf はカードの見出し（2026-12-10）。**人が書いた棋戦名が先**、無ければ何から始めた棋譜か
+// （撮った局面から起こした棋譜は、名前が無いとどのカードも同じ見出しになる）。
+// 対局者は別の行に出す。
+const titleOf = (c: OwnCard): string => c.event || originOf(c);
 
 // movesText は棋譜の手数（根までの手数を足す。⚠️ **`moves` は根からの手数**）。
 const movesText = (c: OwnCard): string => {
@@ -146,6 +151,25 @@ export function mountOwnCards(
     }
   };
 
+  // setInfo は棋戦名・対局者名を書く（2026-12-10。`KifuService.SetOwnInfo`）。
+  // ⚠️ **3 つの欄を全部渡す**（空の欄は「無し」に戻る）。棋譜タブには次に「棋譜に保存」したときに入る。
+  const setInfo = async (card: OwnCard, info: OwnInfo) => {
+    busyKeys.add(card.key);
+    render();
+    try {
+      await KifuService.SetOwnInfo(card.key, info);
+      notes.set(card.key, {
+        notice: card.gameId ? "名前を変えました（棋譜タブには次に「棋譜に保存」したときに入ります）" : "名前を変えました",
+        error: "",
+      });
+    } catch (err) {
+      notes.set(card.key, { notice: "", error: `名前を変えられませんでした: ${String(err)}` });
+    } finally {
+      busyKeys.delete(card.key);
+      await refresh();
+    }
+  };
+
   // 削除の確認（`fetchcards.ts` と同じ。⚠️ **初期フォーカスは「やめる」**）。
   const askRemove = (e: MouseEvent, card: OwnCard) => {
     openPopup(e.clientX, e.clientY, {
@@ -201,7 +225,7 @@ export function mountOwnCards(
     const title = document.createElement("span");
     title.className = "fetch-card-title";
     title.textContent = titleOf(card);
-    title.title = title.textContent;
+    title.title = card.event ? `${card.event}（${originOf(card)}）` : title.textContent;
 
     const sides = document.createElement("span");
     sides.className = "fetch-card-sides";
@@ -248,8 +272,99 @@ export function mountOwnCards(
     detailKey = null;
   });
 
+  // 人が書く欄（2026-12-10。棋戦名・先手・後手）。**1 度だけ作り、描き直しても入れ替えない**
+  // （入れ替えると書きかけの字とフォーカスが飛ぶ。`study:changed` で一覧は何度も取り直される）。
+  // 形は棋譜タブの詳細の欄（`.library-annotate`）を借りる。
+  const infoInput = (label: string): [HTMLLabelElement, HTMLInputElement] => {
+    const field = document.createElement("label");
+    field.className = "library-annotate-field";
+    const span = document.createElement("span");
+    span.className = "field-label";
+    span.textContent = label;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "library-annotate-input";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    field.append(span, input);
+    return [field, input];
+  };
+  const [eventField, eventInput] = infoInput("棋戦名");
+  const [blackField, blackInput] = infoInput("先手");
+  const [whiteField, whiteInput] = infoInput("後手");
+  const infoInputs = [eventInput, blackInput, whiteInput];
+  const infoRow = document.createElement("div");
+  infoRow.className = "library-annotate-row";
+  infoRow.append(blackField, whiteField);
+  const infoSave = document.createElement("button");
+  infoSave.type = "button";
+  infoSave.className = "ghost-btn";
+  infoSave.textContent = "名前を保存";
+  const infoBar = document.createElement("div");
+  infoBar.className = "library-annotate-bar";
+  infoBar.append(infoSave);
+  const infoForm = document.createElement("div");
+  infoForm.className = "library-annotate";
+  infoForm.append(eventField, infoRow, infoBar);
+
+  // loaded は欄に入れたときのカードの値（変えたかどうかの基準）。
+  let loaded: OwnInfo = { event: "", black: "", white: "" };
+  const infoOf = (): OwnInfo => ({
+    event: eventInput.value.trim(),
+    black: blackInput.value.trim(),
+    white: whiteInput.value.trim(),
+  });
+  // ⚠️ **比べるのは前後の空白を落とした値**（落とすのは Go。空白だけ足したのを「変えた」にしない）。
+  const infoDirty = () => {
+    const now = infoOf();
+    return now.event !== loaded.event || now.black !== loaded.black || now.white !== loaded.white;
+  };
+  const fillInfo = (card: OwnCard) => {
+    loaded = { event: card.event, black: card.black, white: card.white };
+    eventInput.value = card.event;
+    blackInput.value = card.black;
+    whiteInput.value = card.white;
+  };
+  const syncInfo = (card: OwnCard) => {
+    const busy = busyKeys.has(card.key);
+    eventInput.placeholder = originOf(card);
+    for (const i of infoInputs) i.disabled = busy;
+    infoSave.disabled = busy || !infoDirty();
+    infoSave.title = card.gameId
+      ? "カードの名前を変えます（棋譜タブには次に「棋譜に保存」したときに入ります）"
+      : "カードの名前を変えます（「棋譜に保存」すると棋譜タブにも入ります）";
+  };
+  const submitInfo = () => {
+    const card = cards.find((c) => c.key === detailKey);
+    if (!card || busyKeys.has(card.key) || !infoDirty()) return;
+    void setInfo(card, infoOf());
+  };
+  for (const i of infoInputs) {
+    i.addEventListener("input", () => {
+      const card = cards.find((c) => c.key === detailKey);
+      if (card) syncInfo(card);
+    });
+    i.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        submitInfo();
+      }
+    });
+  }
+  infoSave.addEventListener("click", submitInfo);
+
+  // 描き直す部分（見出しとメタ / 返事と操作と足）。⚠️ **`display: contents`** —— ダイアログの
+  // flex の並びと隙間はそのまま、人が書く欄だけを入れ替えずに残すための入れ物。
+  const detailTop = document.createElement("div");
+  detailTop.className = "own-card-part";
+  const detailBottom = document.createElement("div");
+  detailBottom.className = "own-card-part";
+  detail.append(detailTop, infoForm, detailBottom);
+
   const openDetail = (key: string) => {
     detailKey = key;
+    const card = cards.find((c) => c.key === key);
+    if (card) fillInfo(card);
     renderDetail();
     if (!detail.open) detail.showModal();
   };
@@ -287,9 +402,8 @@ export function mountOwnCards(
 
     const meta = document.createElement("dl");
     meta.className = "library-meta";
-    addMeta(meta, "先手", card.black);
-    addMeta(meta, "後手", card.white);
-    addMeta(meta, "手合割", card.fromPosition ? "" : card.handicap || "平手");
+    // 先手・後手・棋戦名は下の人が書く欄に出す（ここに並べると同じ値が 2 度出る）。
+    addMeta(meta, "始まり", card.fromPosition ? "撮った局面" : card.handicap || "平手");
     addMeta(meta, "手数", movesText(card));
     addMeta(meta, "棋譜タブ", card.gameId ? "保存済み" : "未保存");
     addMeta(meta, "控えた時刻", card.current ? "解析中" : savedText(card));
@@ -346,13 +460,19 @@ export function mountOwnCards(
     closeBtn.addEventListener("click", closeDetail);
     foot.append(deleteBtn, closeBtn);
 
+    // 人が書く欄は、書きかけでなければカードの値に揃える（保存したあと・別の窓で変わったとき）。
+    if (!infoDirty()) fillInfo(card);
+    syncInfo(card);
+
     // ⚠️ **フォーカスを保つ**（描き直すと押したボタンが入れ替わる。`fetchcards.ts` と同じ）。
-    const focused = detail.contains(document.activeElement)
-      ? Array.from(detail.querySelectorAll("button")).indexOf(document.activeElement as HTMLButtonElement)
+    // 人が書く欄は入れ替えないので、数えるのは描き直す部分のボタンだけ。
+    const focused = detailBottom.contains(document.activeElement)
+      ? Array.from(detailBottom.querySelectorAll("button")).indexOf(document.activeElement as HTMLButtonElement)
       : -1;
-    detail.replaceChildren(head, meta, ...lines, actions, foot);
+    detailTop.replaceChildren(head, meta);
+    detailBottom.replaceChildren(...lines, actions, foot);
     if (focused >= 0) {
-      (detail.querySelectorAll<HTMLElement>("button")[focused] ?? closeBtn).focus();
+      (detailBottom.querySelectorAll<HTMLElement>("button")[focused] ?? closeBtn).focus();
     }
   };
 

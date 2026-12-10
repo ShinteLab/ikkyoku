@@ -105,6 +105,12 @@
   width: min(560px, calc(100vw - 48px));
 }
 
+/* 自分の棋譜のカードの詳細で、描き直す部分の入れ物（2026-12-10。`owncards.ts`）。
+   ⚠️ **箱を作らない** —— 中身がダイアログの flex に直に並ぶ（隙間も .library-modal のまま）。 */
+.own-card-part {
+  display: contents;
+}
+
 .fetch-card-detail-head {
   flex-wrap: wrap;
   gap: 4px 8px;

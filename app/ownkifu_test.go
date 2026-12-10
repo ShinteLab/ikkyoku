@@ -172,6 +172,56 @@ func TestOwnSaveFromRecord(t *testing.T) {
 	}
 }
 
+// カードで書いた棋戦名・対局者名がカードに出て、保存すると棋譜タブにも入る（今の検討でも、
+// 開いていないものでも）。⚠️ 歯止めは —— **撮った局面から起こした棋譜のカードが見分けられること**
+// （名前が無いとどれも「撮った局面から」になる）・**開いていないカードを書いても解析タブが
+// 入れ替わらないこと**・**空白は落ちること**。
+func TestOwnSetInfo(t *testing.T) {
+	svc, s, _ := ownKifuService(t)
+	if _, err := s.NewGame(""); err != nil {
+		t.Fatalf("NewGame: %v", err)
+	}
+	key := ownCards(t, svc)[0].Key
+	playAll(t, s, "7g7f")
+
+	if err := svc.SetOwnInfo(key, OwnInfo{Event: " 竜王戦 第1局 ", Black: "甲", White: "乙"}); err != nil {
+		t.Fatalf("SetOwnInfo（今の検討）: %v", err)
+	}
+	c := ownCards(t, svc)[0]
+	if c.Event != "竜王戦 第1局" || c.Black != "甲" || c.White != "乙" {
+		t.Fatalf("今の検討のカード: %+v", c)
+	}
+	if st := s.State(); st.Black != "甲" || st.White != "乙" {
+		t.Fatalf("解析タブの対局者名: %q / %q", st.Black, st.White)
+	}
+
+	// 別の棋譜へ移ってから、開いていないカードを書き直す。
+	if _, err := s.LoadKifu(keyKifB); err != nil {
+		t.Fatalf("LoadKifu: %v", err)
+	}
+	if err := svc.SetOwnInfo(key, OwnInfo{Event: "王将戦", Black: "丙"}); err != nil {
+		t.Fatalf("SetOwnInfo（控え）: %v", err)
+	}
+	if !hasMove(s, "2g2f") || hasMove(s, "7g7f") {
+		t.Fatal("開いていないカードを書いたのに解析タブが入れ替わりました")
+	}
+	c = ownCards(t, svc)[0]
+	if c.Event != "王将戦" || c.Black != "丙" || c.White != "" || c.Moves != 1 {
+		t.Fatalf("控えのカード: %+v", c)
+	}
+
+	rec, err := svc.SaveOwn(key)
+	if err != nil {
+		t.Fatalf("SaveOwn: %v", err)
+	}
+	if rec.Event != "王将戦" || rec.Black != "丙" {
+		t.Fatalf("棋譜タブに名前が入っていません: %+v", rec)
+	}
+	if err := svc.SetOwnInfo("src:url:x", OwnInfo{}); err == nil {
+		t.Fatal("自分の棋譜でない鍵を書けました")
+	}
+}
+
 // 閉じてもカードが外れるだけで、控えと棚の棋譜は残る（今の検討でも、開いていないものでも）。
 func TestOwnCloseKeepsRecordAndShelf(t *testing.T) {
 	svc, s, _ := ownKifuService(t)
