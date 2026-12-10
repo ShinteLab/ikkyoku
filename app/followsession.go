@@ -479,6 +479,14 @@ func (f *follower) followRead(gen int, shot followcam.Shot) (FollowAuto, bool, e
 		f.followPublish(gen, "盤が映っていません", "", nil)
 		return FollowAuto{}, false, nil
 	}
+	// ⚠️ **大きさと位置が同じでも、動いていない駒の見た目が変わっていれば別の盤**（2026-12-10。`followLooksOther`）。
+	// 大盤に寄ったカメラは、大きさと位置の比べ（`recognize.Signature`）を通る。
+	if why := f.followLooksOther(shot); why != "" {
+		log.Follow.Info("別の盤と判断しました（見た目）", "reason", why)
+		cam.SaveFollowMiss(waiting, "offboard")
+		f.followPublish(gen, fmt.Sprintf("別の盤が映っています（%s）", why), "", nil)
+		return FollowAuto{}, false, nil
+	}
 	// ⚠️ **訂正タブへ流さないこと**（2026-09-15 に実機で踏んだ。人が訂正タブで作業していると上書きされた）。
 	if !f.followAlive(gen) {
 		return FollowAuto{}, false, nil
