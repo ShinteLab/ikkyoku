@@ -171,3 +171,35 @@ func TestFollowRewindPastBaseWhenBaseOnlyRepairs(t *testing.T) {
 		t.Errorf("差し替えた元の手（▲2六歩）が枝に残っていません")
 	}
 }
+
+// ⚠️ **比べる相手の局面が先端から `followBaseBehind` 手より前に残っていたら、そこから探さず先端から探すこと**（2026-12-10）。
+// ぴったり合う 1 枚が撮れずに比べる相手が古いまま残ると、足し済みのぶん深く探して毎周時間切れになり、
+// 先端からの下見まで時間の枠を使い切っていた（朝日杯の中継の録画で 18 手目に見失った）。
+func TestFollowProbeSkipsBaseFarBehind(t *testing.T) {
+	s, _ := following(t)
+	s.markBase()
+	played := asahiLine39[:followBaseBehind+1]
+	guessMoves(t, s, played...)
+	if _, _, _, ok := s.followBaseFrom(); ok {
+		t.Fatalf("比べる相手が %d 手前なのに、そこから説明しようとしました", len(played))
+	}
+	board := boardAfter(t, asahiLine39[:len(played)+1]...)
+	p, err := probe(t, s, board, realConf(board, 0.9))
+	if err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+	if p.base != nil {
+		t.Fatalf("比べる相手の局面から説明しました: %+v", p.base)
+	}
+	if len(p.Candidates) == 0 || !slices.Equal(p.Candidates[0].Moves, asahiLine39[len(played):len(played)+1]) {
+		t.Fatalf("先端から 1 手で繋いでいません: %+v", p)
+	}
+
+	// 上限ちょうどまでは今までどおり比べる相手の局面から説明する。
+	s2, _ := following(t)
+	s2.markBase()
+	guessMoves(t, s2, asahiLine39[:followBaseBehind]...)
+	if _, _, _, ok := s2.followBaseFrom(); !ok {
+		t.Fatalf("比べる相手が %d 手前なら、そこから説明するはず", followBaseBehind)
+	}
+}

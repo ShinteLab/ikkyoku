@@ -32,13 +32,23 @@ type followBaseAnswer struct {
 	rewind *followRewind
 }
 
+// followBaseBehind は、比べる相手の局面より本譜の先端が何手先まで進んでいても、81 マスの読みをそこから説明するか（2026-12-10）。
+//
+// **実機の症状**（朝日杯の中継の録画）: 盤が先端とぴったり合う 1 枚が撮れないまま（1〜2 マスの読み違いが続いた）、
+// 比べる相手の局面が 1 手目に残った。足し済みの手が 10〜17 手になっても毎周そこから探し、どれも時間切れ（1 周 1.5〜2 秒）。
+// 時間の枠は先端からの下見と共有なので、そちらも探す前に切れて（`nodes=0`）、手が入らないまま 18 手目で見失った。
+// それまでのログでは、8 手以内はどれも繋がるか早く終わり、10 手以上は 1 度も繋がっていない。
+const followBaseBehind = 8
+
 // followBaseFrom は**81 マスの読みを比べる相手の局面から説明するか**と、その局面・足し済みの手・本譜を返す。
 //
 // 使うのは、比べる相手の局面を覚えていて、そこから先端までに足し済みの手があり、それが**全部推測の手**のときだけ
 // （印の無い手まで差し替えの候補にしない。`position.Study.MainGuessTail`）。
+// ⚠️ **足し済みの手が `followBaseBehind` を超えたら使わない**（深さが足し済みのぶん増え、時間切れで先端からの下見まで潰す）。
+// 今までどおり先端から探す（比べる相手より前の差し替えは試さない）。
 func (f *follower) followBaseFrom() (base *position.Position, since, line []string, ok bool) {
 	base, since, _, ok = f.followFromBase()
-	if !ok || len(since) == 0 {
+	if !ok || len(since) == 0 || len(since) > followBaseBehind {
 		return nil, nil, nil, false
 	}
 	f.smu.Lock()
