@@ -233,6 +233,13 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 					keep = append(keep, r)
 				}
 			}
+			// ⚠️ **打った駒の種類で分かれ、違いの出るマスを読んだら、読みが控えと食い違うときは控えで絞らない**
+			// （2026-12-10。`followPendingContradicted`）。控えで絞るのは、成ったかどうかの跡が盤から消えたとき
+			// （上の ▲3三角成 △同金）のため。打った駒はまだ盤に居るので、止まった 1 枚の読みのほうが確か。
+			if len(keep) > 0 && len(keep) < len(rests) && followPendingContradicted(base, since, rests, keep, read, rotated) {
+				log.Follow.Info("打った駒の読みが控えと食い違います（81 マスを読みます）", "控え", pend, "答え", rests)
+				return unclear(len(rests), nil)
+			}
 			if len(keep) > 0 {
 				rests = keep
 			}
@@ -802,6 +809,33 @@ func followPickByRead(base *position.Position, since []string, rests [][]string,
 		}
 	}
 	return out
+}
+
+// followPendingContradicted は、**打った駒の種類だけで分かれた答え rests を控えで keep に絞ろうとしたとき、
+// 違いの出るマスの読みが keep のどれとも合わない**かを返す（2026-12-10）。
+//
+// **実機の症状**（朝日の中継の録画）: ▲1八歩打 を指している途中の 1 枚を 81 マスで読み、1八 を角と読んで
+// ▲1八角打 を控えた。次の止まった 1 枚では速い経路が 1八 を歩と読んだのに、答えの「▲1八歩打 / ▲1八角打」を
+// 控えで角打に絞ってから行き先を確かめたので（先後しか見ない）、角打で足した。
+//
+// ⚠️ **打った駒の種類で分かれたときだけ**（成・不成の分かれは見た目で決める。成駒は読み違えるのが普通 —— `followPickByRead`）。
+// ⚠️ **違いの出るマスを読んでいなければ偽**（まだ証拠が無い。行き先を読む周で、もう一度ここを通る）。
+// ⚠️ **読みがどの答えとも合わなければ偽**（手が被ったなど別の事情。今までどおり控えで絞る）。
+func followPendingContradicted(base *position.Position, since []string, rests, keep [][]string, read []followcam.CellPiece, rotated bool) bool {
+	if followDropSplitOf(rests) == nil {
+		return false
+	}
+	diff := followDiffCells(base, since, rests)
+	if len(diff) == 0 || !followReadCovers(read, diff, rotated) {
+		return false
+	}
+	picked := followPickByRead(base, since, rests, followReadOnly(read, diff, rotated), rotated)
+	if len(picked) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(picked, func(r []string) bool {
+		return slices.ContainsFunc(keep, func(k []string) bool { return slices.Equal(k, r) })
+	})
 }
 
 // followCellFits は候補の盤のマス c が、読んだ駒 piece（撮った画像の向きの SFEN。空は ""、読めない "?"）と合うか。

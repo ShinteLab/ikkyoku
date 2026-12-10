@@ -150,3 +150,41 @@ func TestFollowAutoStopsHoldingWhenRestErasesOffer(t *testing.T) {
 		t.Fatalf("読み違いの候補を聞き続けました: kind=%s reason=%s choices=%v", a.Kind, a.Reason, a.DropChoices)
 	}
 }
+
+// ---- 打った駒の読みが控えと食い違うとき（`followPendingContradicted`。2026-12-10）----------------------------
+//
+// ▲1八歩打 を指している途中の 1 枚を 81 マスで読み、1八 を角と読んで ▲1八角打 を控えた。次の止まった 1 枚では速い経路が
+// 1八 を歩と読んだのに、答えの「▲1八歩打 / ▲1八角打」を控えで角打に絞り、角打で足した（実機の 38 手目）。
+
+// asahiBeforeP1h は ▲1五歩打 △同香 まで進め、81 マスの読みで ▲1八角打 を控えた解析タブ。
+func asahiBeforeP1h(t *testing.T) *StudyService {
+	t.Helper()
+	s := asahiAt36(t)
+	if _, err := s.followApply(asahiLine39[36:38], s.State().Rev, false); err != nil {
+		t.Fatalf("followApply: %v", err)
+	}
+	s.setPending(&followPending{tip: s.mainTip(), moves: []string{"B*1h"}})
+	return s
+}
+
+// ⚠️ **打った駒の種類で分かれたら、止まった 1 枚の読みが控えと食い違うときは控えで絞らないこと**（81 マスを読み直す）。
+func TestFollowCellsDropReadOverridesPending(t *testing.T) {
+	s := asahiBeforeP1h(t)
+	a := followCellsRead(t, s, cellIdx("1h"), false, asahiLine39[:39]...)
+	if a.Applied || a.Pending {
+		t.Fatalf("1八 を歩と読んだのに、控えの ▲1八角打 で進めました: %+v（本譜 %v・控え %v）", a, mainLine(s), s.pendingMoves())
+	}
+	if a.Kind != FollowUnreachable {
+		t.Fatalf("81 マスを読み直す合図を返していません: kind=%s reason=%s", a.Kind, a.Reason)
+	}
+}
+
+// ⚠️ **読みが控えと合うなら、今までどおり控えで進めること**（食い違ったときだけ読み直す）。
+func TestFollowCellsDropReadAgreesWithPending(t *testing.T) {
+	s := asahiBeforeP1h(t)
+	moves := append(slices.Clone(asahiLine39[:38]), "B*1h")
+	a := followCellsRead(t, s, cellIdx("1h"), false, moves...)
+	if !a.Applied || !slices.Equal(a.Moves, []string{"B*1h"}) {
+		t.Fatalf("1八 を角と読み、控えとも合うのに足していません: %+v", a)
+	}
+}

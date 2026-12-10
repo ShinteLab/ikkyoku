@@ -323,7 +323,10 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
   ⚠️ **打つ手は残して並べる**（選ぶのは違いの出るマスの読み）・⚠️ **打つ手が無ければ使わない**。
   `TestFollowCellsFaintSourceIsNotADrop` / `TestFollowCellsFaintKeepsRealDrop` / `TestFollowCellsFaintIgnoredWithoutDrop`
   ⚠️ **その前に、控えた手と合う候補があれば絞ること**（▲3三角成 を控えたあと △同金 で成ったかどうかが盤から消えた 1 枚。
-  2026-10-07 に実機で踏んだ）
+  2026-10-07 に実機で踏んだ）。⚠️ **ただし打った駒の種類で分かれ、違いの出るマスの読みが控えのどれとも合わないなら絞らず、
+  81 マスを読み直す**（2026-12-10。`followPendingContradicted`。動いている途中の 1 枚の読みで ▲1八角打 を控え、止まった 1 枚で
+  1八 を歩と読んだのに角打で足した）。⚠️ **成・不成の分かれには掛けない**（成駒は読み違えるのが普通）。
+  `TestFollowCellsDropReadOverridesPending` / `TestFollowCellsDropReadAgreesWithPending`
   ⚠️ **速い経路でも、行き先に指した側の駒を読んでから控える・足すこと**（`followBackedByRead`。2026-10-07 に
   ゲーム画面で幻の手 7h8g を足した）。1 通りに決まっても、行き先（`followArrivals`。どれかの手の行き先で、
   指し終えた盤に駒があるマス）を読んでいなければ `ReadCells` に入れて返す。⚠️ **見るのは先後まで**（種類は比べない）・
