@@ -285,7 +285,10 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
   （2026-12-10。`followHoldDrop` を下見の直後に呼ぶ）。速い経路も決めずに 81 マスへ回す（`dropAsking`）。説明が付かない 1 枚・
   先端からの答えのほうがよく合う 1 枚が来たら `dropOffer` を捨てて今までどおり。⚠️ **打った駒が候補の続きで打ったマスから
   居なくなる（取られた・動いた）なら見た目は比べずに人に聞く**（`followDropGone`。そのマスには別の駒が写っている）。
-  理由は `_docs/design-follow.md`
+  ⚠️ **聞いたあとの 1 枚で、打ったマスを指した側の成っていない候補の駒と確信度 `dropReadMin` 以上で `dropReadFrames` 枚続けて読めたら、
+  聞くのをやめてその候補を推測の印付きで足すこと**（2026-12-10。`followDropRead`。`followHoldDrop` の頭で、`clear` に関わらず見る）。
+  ⚠️ **候補に無い種類と読んだら決めない**・⚠️ **`followDropGone` の候補では決めない**・人が選んだ手（`FollowChoose`）と同じ口
+  （`followTakeDrop`）で足す。理由は `_docs/design-follow.md`
 - ⚠️ **速い経路（`FollowCells`）は 1 通りに決まるときだけ控え、次の 1 枚で確かめて足す**（2026-10-07）。
   **答えが複数でも行き着く局面が全部同じなら 1 本目で控える**（2026-12-09。`followSameEnd`。推測の印）。
   ⚠️ **控えがあるのに頭が揃う答えが無ければ決めずに 81 マスへ回す**（控えの先から説明するのは `followPendingExtends`。
@@ -592,6 +595,10 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
   指されても、聞いた候補の先から説明が付くなら先端から浅い手順を足さないこと（速い経路も）・人が選べば先へ繋がること**
   （`TestFollowAutoHoldsCapturedDropOffer`）・**説明が付かない 1 枚が来たら聞くのをやめて追うこと**
   （`TestFollowAutoDropsCapturedDropOfferThatDoesNotExtend`）
+- `followdropread_test.go` — **聞いている打った駒を後の 1 枚の読みで決める**（2026-12-10。`followDropRead`。朝日杯の録画の 39〜41 手目）。
+  ⚠️ **2 枚続けて読めたら推測の印で足し、聞くのをやめること・1 枚目では決めないこと**（`TestFollowAutoDecidesDropFromLaterRead`）・
+  **先の手が指されていても決めて、その先を正しい順で足すこと**（`TestFollowAutoDecidesDropThenAddsRest`）・**確かでない読みでは決めないこと**
+  （`TestFollowAutoKeepsAskingWhenDropReadIsWeak`）
 - `followrewind_test.go` — **推測で足した末尾の手の差し替え**（2026-10-08）。⚠️ **2 枚目で差し替え、元の手が枝に残ること**
   （`TestFollowRewindReplacesGuessedTail`。▲4八飛 を推測で足したが本当は ▲7六歩）・**戻すだけで合うなら取り消すこと**
   （`TestFollowRewindUndoesGuessedMove`）・⚠️ **実機で手番がずれた △同銀 ▲2六歩 を △2六歩 ▲同歩 △同銀 に差し替えること**

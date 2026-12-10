@@ -13,6 +13,7 @@ package app
 //	IKKYOKU_REPLAY_TRUTH=<usi ...>      正しい手順（平手から）。食い違う手を足したら、人が直したのと同じく
 //	                                    正しい手に直して追い直す（ログに「食い違いました」）。打った駒を聞かれたら
 //	                                    （`DropChoices`）、人が帯で選んだのと同じく正しい候補を選ぶ（ログに「打った駒を選びました」）
+//	IKKYOKU_REPLAY_NOANSWER=1           打った駒を聞かれても選ばない（聞かれていることに人が気づかなかったのと同じ。2026-12-10）
 //	IKKYOKU_REPLAY_LOG=<ディレクトリ>   追従のログ（ikkyoku-follow_<日付>.log）の置き場所（既定は一時ディレクトリ）
 //	IKKYOKU_REPLAY_DEBUG=1              録画（設定「中継の録画とログを残す（デバッグ）」と同じ）を LOG の下の follow/ に残す
 //
@@ -223,7 +224,7 @@ func TestFollowReplay(t *testing.T) {
 			break
 		}
 		// **打った駒を聞かれたら、正しい手順の候補を選ぶ**（2026-12-10。人が枠の下の帯で選んだのと同じ）。
-		if len(truth) > 0 {
+		if len(truth) > 0 && os.Getenv("IKKYOKU_REPLAY_NOANSWER") != "1" {
 			s.follow.smu.Lock()
 			off := s.follow.dropOffer
 			s.follow.smu.Unlock()
