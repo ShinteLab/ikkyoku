@@ -49,6 +49,7 @@ const SOURCE_LABELS: Record<string, string> = {
   shogilive: "将棋連盟 中継",
   shogidb2: "将棋DB2",
   fuwalete: "ふわりと将棋",
+  asahi: "朝日新聞 中継",
   url: "URL から取り込み",
   paste: "貼り付け",
   own: "自作",
