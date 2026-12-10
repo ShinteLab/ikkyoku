@@ -205,8 +205,8 @@ func TestKifuServiceWithoutDatabase(t *testing.T) {
 	if _, err := svc.Annotate("x", GameAnnotation{EventEdited: "直した棋戦", Note: "備考"}); err == nil {
 		t.Error("Annotate がエラーを返しません")
 	}
-	if _, err := svc.Fetch("abc"); err == nil {
-		t.Error("Fetch がエラーを返しません")
+	if _, err := svc.FetchAll("abc"); err == nil {
+		t.Error("FetchAll がエラーを返しません")
 	}
 	load, err := svc.SendToStudy("x")
 	if err == nil {

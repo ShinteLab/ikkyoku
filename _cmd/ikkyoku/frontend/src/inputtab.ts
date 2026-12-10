@@ -544,10 +544,11 @@ export function mountInputTab(root: HTMLElement, opts: InputTabOptions): InputTa
     if (kifuBusy) return;
     kifuBusy = true;
     for (const b of kifuButtons) b.disabled = true;
+    // 状態の行は始める前に消す（⚠️ 終わってから消すと、取得が出した「取れなかった対局」も消える）。
+    cards.setStatus("");
     try {
       if (await run()) {
         showManualStatus("");
-        cards.setStatus("");
         kifuDialog.close();
       }
     } catch (err) {
