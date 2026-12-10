@@ -13,8 +13,13 @@ package app
 //  2. **それでも決まらなければ人に聞く**（`DropChoices` → 枠の下の帯 → `FollowChoose`）。中継を観ている人なら一目で分かる
 //
 // ⚠️ **決まらないまま 1 本選ばない**（打った駒の誤りはその駒が動くまで盤に表れず、差し替えで直せないことがある）。
+//
+// **打ってすぐ取られた駒**（2026-12-10。▲1五歩打 △同香）は打ったマスに居ないので見た目は比べず、すぐ人に聞く（`followDropGone`）。
+// 聞いているあいだは、聞いた候補の先から説明が付く限り先端から足さない（`followHoldDrop`）。先端からは盤が同じで手番だけ違う
+// 浅い手順（▲1八歩打 △1五香）で説明が付いてしまい、手番がずれる。
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -50,17 +55,29 @@ type followDropSplit struct {
 // followDropOnly は下見の候補が**同じ手順で、ある 1 手の打つ駒の種類だけが違う**なら、その形を返す（そうでなければ nil）。
 // ⚠️ **並べきれなかった（`More`）なら nil**（見えていない候補がある）。
 func followDropOnly(p FollowProbe) *followDropSplit {
-	if len(p.Candidates) < 2 || p.More {
+	if p.More {
 		return nil
 	}
-	first := p.Candidates[0].Moves
+	sols := make([][]string, 0, len(p.Candidates))
+	for _, c := range p.Candidates {
+		sols = append(sols, c.Moves)
+	}
+	return followDropSplitOf(sols)
+}
+
+// followDropSplitOf は答えの手順 sols が**同じ手順で、ある 1 手の打つ駒の種類だけが違う**なら、その形を返す（そうでなければ nil）。
+func followDropSplitOf(sols [][]string) *followDropSplit {
+	if len(sols) < 2 {
+		return nil
+	}
+	first := sols[0]
 	idx := -1
 	var cands [][]string
-	for _, c := range p.Candidates {
-		if len(c.Moves) != len(first) {
+	for _, moves := range sols {
+		if len(moves) != len(first) {
 			return nil
 		}
-		for i, m := range c.Moves {
+		for i, m := range moves {
 			if m == first[i] {
 				continue
 			}
@@ -73,8 +90,8 @@ func followDropOnly(p FollowProbe) *followDropSplit {
 			}
 			idx = i
 		}
-		if !slices.ContainsFunc(cands, func(x []string) bool { return slices.Equal(x, c.Moves) }) {
-			cands = append(cands, slices.Clone(c.Moves))
+		if !slices.ContainsFunc(cands, func(x []string) bool { return slices.Equal(x, moves) }) {
+			cands = append(cands, slices.Clone(moves))
 		}
 	}
 	if idx < 0 || len(cands) < 2 {
@@ -86,6 +103,12 @@ func followDropOnly(p FollowProbe) *followDropSplit {
 		return nil
 	}
 	return &followDropSplit{idx: idx, to: r*9 + f, cands: cands}
+}
+
+// followDropGone は**打った駒が、候補の手順の続きで打ったマスから居なくなる**か（取られた・動いた。2026-12-10）。
+// そのマスの今の 1 枚には打った駒が写っていないので、見た目では種類を決められない。
+func followDropGone(ds *followDropSplit) bool {
+	return slices.ContainsFunc(ds.cands[0][ds.idx+1:], func(m string) bool { return usiTouches(m, ds.to) })
 }
 
 // followDropPairs は、打ったマスと、**盤上にある同じ側の各候補の種類の駒**の組（撮った画像の向き。`Same`）を返す。
@@ -202,6 +225,13 @@ func followSetDrop(board *position.Board, cost *position.CellCost, ds *followDro
 type followDropOffer struct {
 	tip   int
 	cands [][]string
+	// clear は、何も隠れていない 1 枚（`unseen` が 0）から聞いたか。⚠️ **聞き続ける（`followHoldDrop`）のはこのときだけ** ——
+	// 手が覆った 1 枚の `Rank` の候補（▲1二歩打 / ▲1二角打）は読み違いのことが多い。
+	clear bool
+	// holding は、聞いている候補の先から次の 1 枚を説明して聞き続けているか（`followHoldDrop`）。held はそのときの続きの手
+	// （ログを変わり目だけにするため）。
+	holding bool
+	held    []string
 }
 
 // offerDrop は打った駒の候補を人に聞く形で返す（`FollowAuto.DropChoices`）。
@@ -222,6 +252,11 @@ func (f *follower) offerDrop(ds *followDropSplit, p FollowProbe, unseen *positio
 		f.dropOffer.tip = mainTipID(f.tree())
 	}
 	same := prev != nil && prev.tip == f.dropOffer.tip && slices.EqualFunc(prev.cands, ds.cands, slices.Equal[[]string])
+	f.dropOffer.clear = unseen.Count() == 0
+	if same {
+		f.dropOffer.holding, f.dropOffer.held = prev.holding, prev.held
+		f.dropOffer.clear = f.dropOffer.clear || prev.clear
+	}
 	f.smu.Unlock()
 	if !same {
 		var texts []string
@@ -270,6 +305,126 @@ func (f *follower) FollowChoose(moves []string) (FollowAuto, error) {
 		Added: applied.Added, Guess: guess, Fit: 1, Note: applied.Note, State: applied.State}, nil
 }
 
+// dropAsking は本譜の先端で、打った駒を人に聞いているか（`offerDrop`）。
+func (f *follower) dropAsking() bool {
+	f.smu.Lock()
+	defer f.smu.Unlock()
+	return f.tree() != nil && f.dropOffer != nil && f.dropOffer.tip == mainTipID(f.tree())
+}
+
+// followHoldDrop は**人に打った駒を聞いているあいだに来た 1 枚**の扱い（2026-12-10）。done が真なら、この周の答えは a
+// （聞いている候補をそのまま出し直す）。偽なら今までどおり（聞くのをやめたときは `dropOffer` を捨ててある）。
+//
+// **実機の症状**（朝日杯の中継の録画）: ▲1五歩打 △同香 のあとの 1 枚で、打ってすぐ取られた駒の種類（歩か角か）を聞いている
+// あいだに ▲1八歩打 が指された。その 1 枚は先端から ▲1八歩打 △1五香 の 2 手で一意に繋がる（盤は同じで、手番と持ち駒だけが違う）。
+// それを足すと手番が 1 つずれ、次の △6五歩 を ▲6五角打 △同歩 で埋めた。聞いている候補の先からなら ▲1八歩打 の 1 手で繋がる。
+//
+// ⚠️ **聞いている候補の先から説明が付くあいだは、先端から足さない**（候補はどれも同じ盤・同じ手番に行き着くので、どの候補の先で
+// 見てもよい）。人が選べば、その先は先端から繋がる。⚠️ **説明が付かない 1 枚（聞いた 1 枚が読み違いだった）・先端からの答えのほうが
+// よく合う 1 枚・続きの手が聞いている候補の触ったマスに触れる 1 枚が来たら聞くのをやめる**（比べ方は `followPendingExtends` と同じ）。
+// 手や頭が被った 1 枚では決めずに聞き続ける。⚠️ **聞き続けるのは、何も隠れていない 1 枚から聞いた候補だけ**（`clear`）。
+func (f *follower) followHoldDrop(p FollowProbe, board *position.Board, cost *position.CellCost, unseen *position.CellMask) (FollowAuto, bool) {
+	f.smu.Lock()
+	off := f.dropOffer
+	if f.tree() == nil || off == nil || off.tip != mainTipID(f.tree()) || !off.clear {
+		f.smu.Unlock()
+		return FollowAuto{}, false
+	}
+	_, tip, err := f.tree().MainTip()
+	f.smu.Unlock()
+	if err != nil {
+		return FollowAuto{}, false
+	}
+	ds := &followDropSplit{cands: off.cands}
+	if same := followDropOnly(p); same != nil && slices.EqualFunc(same.cands, off.cands, slices.Equal[[]string]) {
+		// 聞いている 1 枚そのもの。いつもの道（`followDropLooks`）で聞き直す。
+		return FollowAuto{}, false
+	}
+	if board == nil || cost == nil || unseen.Count() > 0 {
+		return f.offerDrop(ds, p, unseen), true
+	}
+	opt := position.ConnectOptions{Unseen: unseen, DeepDepth: followDeepDepth, Cost: cost, Tolerance: position.DefaultTolerance}
+	ctx, cancel := context.WithTimeout(context.Background(), followTimeout)
+	defer cancel()
+	best := -1.0
+	var rest []string
+	for _, c := range off.cands {
+		// ⚠️ **続きの手が、聞いている候補の触ったマスに触れるなら、その続きは候補を裏付けていない**（候補が盤に残した跡を
+		// 消して辻褄を合わせただけ。手が覆った 1 枚の ▲1二歩打 を、△1二同香 ▲1五歩打 △1五香 で説明していた）。
+		touched := func(m string) bool {
+			return slices.ContainsFunc(c, func(x string) bool {
+				cx, cm := usiCells(x), usiCells(m)
+				if cx == nil || cm == nil {
+					return false
+				}
+				for i := range 81 {
+					if cx[i/9][i%9] && cm[i/9][i%9] {
+						return true
+					}
+				}
+				return false
+			})
+		}
+		after := followPosition(tip, c)
+		if after == nil {
+			continue
+		}
+		r, err := position.Connect(ctx, after, board, opt)
+		if err != nil {
+			continue
+		}
+		var more []string
+		switch {
+		case r.Stop == position.StopSame:
+		case r.Stop == position.StopFound && !r.More && len(r.Solutions) > 0 && (r.Unique || followSameEnd(after, r.Solutions)):
+			more = r.Solutions[0]
+		default:
+			continue
+		}
+		if slices.ContainsFunc(more, touched) {
+			continue
+		}
+		end := followPosition(after, more)
+		if end == nil {
+			continue
+		}
+		if v := position.MatchCost(end.Board, board, opt); best < 0 || v < best {
+			best, rest = v, more
+		}
+	}
+	stop := func(why string, args ...any) (FollowAuto, bool) {
+		f.smu.Lock()
+		if f.dropOffer == off {
+			f.dropOffer = nil
+		}
+		f.smu.Unlock()
+		log.Follow.Info(why, append([]any{"候補", len(off.cands)}, args...)...)
+		return FollowAuto{}, false
+	}
+	if best < 0 {
+		return stop("聞いている打った駒の候補の先からは、この 1 枚を説明できません（聞くのをやめます）")
+	}
+	if len(p.Candidates) > 0 {
+		if answered := followPosition(tip, p.Candidates[0].Moves); answered != nil {
+			if theirs := position.MatchCost(answered.Board, board, opt); best > theirs {
+				return stop("聞いている打った駒の候補の先より、先端からの答えのほうがよく合います（聞くのをやめます）",
+					"続き", rest, "先端からの答え", p.Candidates[0].Moves, "候補の先", best, "先端から", theirs)
+			}
+		}
+	}
+	if !slices.Equal(off.held, rest) || !off.holding {
+		log.Follow.Info("聞いている打った駒の候補の先から、この 1 枚を説明できます（先端からは足さずに聞き続けます）",
+			"続き", rest, "候補の先", best)
+	}
+	a := f.offerDrop(ds, p, unseen)
+	f.smu.Lock()
+	if f.dropOffer != nil {
+		f.dropOffer.held, f.dropOffer.holding = slices.Clone(rest), true
+	}
+	f.smu.Unlock()
+	return a, true
+}
+
 // followDropLooks は FollowAuto の下見 p が**打つ駒の種類だけで分かれている**ときの扱い（2026-10-09）。
 //
 // done が真なら、この周の答えはそれで終わり（見た目を比べるよう頼んだ／人に聞いた）。偽で p2 が返れば、見た目で
@@ -279,6 +434,18 @@ func (f *follower) followDropLooks(p FollowProbe, board *position.Board, cost *p
 	ds := followDropOnly(p)
 	if ds == nil {
 		return FollowAuto{}, nil, false, nil
+	}
+	if followDropGone(ds) {
+		// ⚠️ **打った駒がもう打ったマスに無いなら、見た目は比べない**（2026-12-10）。打ってすぐ取られた駒（▲1五歩打 △同香）の
+		// マスには取った駒が写っていて、比べても打った駒の種類は分からない。盤からは二度と分からないので人に聞く。
+		f.smu.Lock()
+		quiet := f.dropOffer != nil && slices.EqualFunc(f.dropOffer.cands, ds.cands, slices.Equal[[]string])
+		f.smu.Unlock()
+		if !quiet {
+			log.Follow.Info("打った駒はもう打ったマスに無いので、見た目では決められません（人に聞きます）",
+				"マス", squareText(ds.to/9, ds.to%9), "候補", len(ds.cands))
+		}
+		return f.offerDrop(ds, p, unseen), nil, true, nil
 	}
 	pairs, letters, ok := f.followDropPairs(ds, rotated)
 	if !ok {

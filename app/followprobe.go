@@ -196,7 +196,11 @@ func (f *follower) followProbe(board *position.Board, cost *position.CellCost, u
 	// 「見失っています」に数えられる。⚠️ **「何手か進んだが順番が多すぎる」（`More`）も同じ** ——
 	// 盤が上下逆に映っていると、片側が行って戻る手を挟んで説明が付いてしまい、これになる。
 	// そのときは `Unexplained` を立てる（「盤が上下逆」を疑う合図。`looksFlipped`）。
-	if arrived && (r.Stop != position.StopFound || r.More || scattered) {
+	// ⚠️ **ただし打った駒の種類だけで分かれたなら、変わっていないことにしない**（2026-12-10。`followDropOnly`）。何かが打たれたことは
+	// 決まっていて、種類を決めるのは打った駒の扱い（見た目で比べる・人に聞く）の仕事。打ってすぐ取られた駒（▲1五歩打 △同香）は
+	// 盤に残らず、種類だけで分かれた答えになる。「変わっていない」に倒すと、待つあいだに次の手が指され、先端から浅い別の手順
+	// （▲1八歩打 △1五香）で説明されて手番がずれた（朝日杯の中継の録画）。
+	if arrived && (r.Stop != position.StopFound || r.More || (scattered && followDropSplitOf(r.Solutions) == nil)) {
 		out.Kind, out.Reason, out.Unexplained = FollowSame, "盤面は変わっていません", true
 		out.Depth = 0
 		return out, nil

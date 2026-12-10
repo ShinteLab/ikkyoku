@@ -155,6 +155,12 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 	if len(since) > followCellsBehind {
 		return unclear(0, nil)
 	}
+	// ⚠️ **打った駒を人に聞いているあいだは、ここでは決めない**（2026-12-10。`followHoldDrop`）。速い経路は聞いている候補を知らずに
+	// 先端から探すので、盤が同じで手番だけ違う浅い別の答えを採る。81 マスを読めば、聞いている候補の先から説明を試せる。
+	if f.dropAsking() {
+		log.Follow.Info("打った駒を人に聞いているので、変わったマスでは決めません（81 マスを読みます）", "変わったマス", mask.Count())
+		return FollowAuto{Kind: FollowUnreachable, Reason: "変わったマスでは手が決まりません", State: f.State()}, nil
+	}
 	// ⚠️ **空きのマスだけが変わり、打つ手でも説明が付かないなら、駒は動いていない**（2026-10-08。`followGlowOnly`）。
 	// ゲーム画面で駒台の駒をつまむと、打てるマスが光る（15 マスなど）。81 マスを読むと光ったマスを歩と読み、
 	// 3〜5 秒かけて繋がらないだけだった。駒を動かす手は必ず駒のあったマスを変え、打つ手は 1 手で 1 マス。

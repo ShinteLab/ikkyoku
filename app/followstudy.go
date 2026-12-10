@@ -397,6 +397,11 @@ func (f *follower) FollowAuto(boardSFEN string, cellConfidence []float64, cellHi
 	if e != nil {
 		return FollowAuto{}, e
 	}
+	// ⚠️ **打った駒を人に聞いているあいだは、聞いている候補の先から説明が付く限り先端から足さない**（2026-12-10。`followHoldDrop`）。
+	// 先端からは、盤が同じで手番だけ違う浅い別の手順で説明が付いてしまう（▲1五歩打 △同香 ▲1八歩打 と ▲1八歩打 △1五香）。
+	if a, done := f.followHoldDrop(p, board, cost, unseen); done {
+		return a, nil
+	}
 	moves, ok := followAddable(p)
 	if ok && promo == nil {
 		// ⚠️ **成りも不成も指せる手があれば、決める前に見た目を比べてもらう**（2026-10-07）。

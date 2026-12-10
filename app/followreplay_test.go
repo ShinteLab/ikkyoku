@@ -11,7 +11,8 @@ package app
 //	IKKYOKU_REPLAY_REGION=x,y,w,h       枠（既定は動画の全体）
 //	IKKYOKU_REPLAY_MOVES=<usi ...>      平手から FROM の時点までの手順（空白区切り。そこから追う）
 //	IKKYOKU_REPLAY_TRUTH=<usi ...>      正しい手順（平手から）。食い違う手を足したら、人が直したのと同じく
-//	                                    正しい手に直して追い直す（ログに「食い違いました」）
+//	                                    正しい手に直して追い直す（ログに「食い違いました」）。打った駒を聞かれたら
+//	                                    （`DropChoices`）、人が帯で選んだのと同じく正しい候補を選ぶ（ログに「打った駒を選びました」）
 //	IKKYOKU_REPLAY_LOG=<ディレクトリ>   追従のログ（ikkyoku-follow_<日付>.log）の置き場所（既定は一時ディレクトリ）
 //	IKKYOKU_REPLAY_DEBUG=1              録画（設定「中継の録画とログを残す（デバッグ）」と同じ）を LOG の下の follow/ に残す
 //
@@ -30,6 +31,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -219,6 +221,24 @@ func TestFollowReplay(t *testing.T) {
 		if err != nil {
 			t.Logf("%s 止まりました: %v", replayClock(now), err)
 			break
+		}
+		// **打った駒を聞かれたら、正しい手順の候補を選ぶ**（2026-12-10。人が枠の下の帯で選んだのと同じ）。
+		if len(truth) > 0 {
+			s.follow.smu.Lock()
+			off := s.follow.dropOffer
+			s.follow.smu.Unlock()
+			if off != nil {
+				line := s.study.MainLine()
+				for _, c := range off.cands {
+					if n := len(line) + len(c); n <= len(truth) && slices.Equal(truth[len(line):n], c) {
+						if _, err := s.FollowChoose(c); err == nil {
+							t.Logf("%s 打った駒を選びました: %s", replayClock(now), strings.Join(c, " "))
+							log.Follow.Info("再生: 打った駒を選びました（人が帯で選んだのと同じ）", "手", c, "動画の時刻", replayClock(now))
+						}
+						break
+					}
+				}
+			}
 		}
 		main := s.study.MainLine()
 		s.follow.mu.Lock()
