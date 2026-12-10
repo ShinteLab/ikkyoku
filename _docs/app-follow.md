@@ -443,6 +443,10 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
     ⚠️ **新しい手順で駒が来たマスのどれかが、今の先端と中身が違うこと**（2026-12-07。`followNewArrival`。種類だけ違うのも「違う」）。
     同じなら差し替えを支えるのは空いたマスだけ（駒に触れて置き直した 1 枚で ▲5四歩 を ▲5四角打 △同銀 ▲同歩 に替えた）。
     `TestFollowCellsRewindNeedsNewArrival`
+  - ⚠️ **差し替えた局面に、先端から取り合いの手（取る手と打つ手だけ）を足して、手番だけ違う局面（盤も駒台も同じ）に行き着くなら差し替えない**
+    （2026-12-10。`followTipReaches`。速い経路と 81 マスの読みの両方の差し替え）。正しい △2四角打 を、▲同角 △同銀 ▲4六角打 が進んだ 1 枚で
+    △2四銀 に替えて手番がずれた。⚠️ **取らずに動く手を許さない**（手待ちで大抵の盤に行き着く）・⚠️ **駒台も比べる**（歩を打って盤の形だけ揃う）。
+    `TestFollowTipReachesAsahiBishopTrade` / `TestFollowTipReachesRejects`
   - ⚠️ **元の手は消さずに枝に残す**（ユーザーの判断）。差し替えは `GraftGuess`（新しい手を本譜側）、取り消しは `Branch`。
     ⚠️ **見つけたときから本譜が変わっていたら据えない**・⚠️ **控えと速い経路の比べる相手（`cellBase`）は捨てる**（元の先端の話）
   - ⚠️ **黙って差し替えないこと** —— `FollowAuto.Rewound` を立て、`Note` に「〜を〜に差し替えました（元の手は枝に残っています）」
@@ -615,6 +619,9 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
   **大盤の 1 枚を見送り、対局の盤と比べる相手の無い 1 枚は通すこと**（`TestFollowLooksOtherRejectsBigBoard`）・
   **測れない組を数えないこと**（`TestFollowLookLowSkipsUnmeasured`）・**空きと読んだマスを比べに入れないこと**（`TestFollowLookCellsOnlySamePieces`）。
   偽の撮る側（`fakeCamera`）は同じマスどうしの比べに 1 を返す（`looks` で変える）
+- `followtipreach_test.go` — **差し替えた局面に先端から行き着くか**（2026-12-10。`followtipreach.go`）。⚠️ 歯止めは ——
+  **取り合いで手番だけ違う局面に行き着くと答えること**（`TestFollowTipReachesAsahiBishopTrade`）・**取らずに動く手が要る局面と、
+  手番まで同じ局面には答えないこと**（`TestFollowTipReachesRejects`。駒台が違う形は `TestFollowRewindFromBaseAcrossFrames` が見る）
 - `followbase_test.go` — **81 マスの読みを比べる相手の局面から説明する**（2026-10-11。`followbase.go`）。⚠️ 歯止めは ——
   **足し済みの手で始まる答えの残りを、先端から足す手として返すこと**（`TestFollowProbeExplainsFromBase`）・
   **途中で分かれる答えを差し替えの関門にかけ、2 枚目で差し替えること**（`TestFollowRewindFromBaseReplacesShortTail`）・

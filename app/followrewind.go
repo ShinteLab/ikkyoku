@@ -252,6 +252,14 @@ func (f *follower) followCellsRewind(base *position.Position, since []string, ma
 				"元の手", old, "新しい手", moves, "マス", sq, "読んだ駒", got)
 			return FollowAuto{}, false, nil
 		}
+		// ⚠️ **差し替えた局面に、先端から取り合いの手を足して手番だけ違う形で行き着くなら差し替えない**（2026-12-10。`followTipReaches`）。
+		// 速い経路は先端から浅くしか探さないので、「先端からは説明が付かない」は確かではない。81 マスを読めば先端から深く繋ぐ。
+		if tip, ok := followReplay(root, line); ok {
+			if alt, ok := followReplay(anc, moves); ok && followTipReaches(tip, alt) {
+				log.Follow.Info("差し替えた盤には、先端から手を足しても行き着きます（差し替えません）", "元の手", old, "新しい手", moves)
+				return FollowAuto{}, false, nil
+			}
+		}
 		rw := &followRewind{line: line, keep: keep, moves: slices.Clone(moves),
 			why: "変わったマス（先後と駒の有無）を説明できる・行き先を読んだ"}
 		a, err := f.followRewindHold(rw, 0)
@@ -482,6 +490,12 @@ func (f *follower) followRewindProbe(board *position.Board, cost *position.CellC
 		// 差し替えた（先端に △8四桂打 を足せば同じ局面だった）。
 		if reachedFromTip(after) {
 			log.Follow.Info("差し替えても、先端に手を足した局面と同じになります（差し替えません）",
+				"元の手", old, "新しい手", moves, "根拠", why)
+			return "", false
+		}
+		// ⚠️ **手番だけ違っても、先端から取り合いの手を足して行き着くなら差し替えない**（2026-12-10。`followTipReaches`）。
+		if followTipReaches(tip, after) {
+			log.Follow.Info("差し替えた盤には、先端から手を足しても行き着きます（差し替えません）",
 				"元の手", old, "新しい手", moves, "根拠", why)
 			return "", false
 		}
