@@ -101,7 +101,7 @@ kicho の UI は将来「テスト用のモック」または
 
 - 盤面キャプチャ・エンジン・解析と**同じプロセス**で動くことは認識しておく
 - kicho 側に `vm.Interrupt` による 10 秒のタイムアウトがある。**外さないこと**
-- ikkyoku から呼ぶ経路は「中継から取得」（`KifuService.Fetch` / `Refresh`）だけ。
+- ikkyoku から呼ぶ経路は「中継から取得」（`KifuService.FetchAll` / `Refresh`）だけ。
   貼り付け・URL 取り込みは goja を通らない
 
 ### 棚の呼び出しには必ず制限時間を付ける
