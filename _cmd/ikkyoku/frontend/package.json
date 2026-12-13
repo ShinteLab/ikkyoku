@@ -11,7 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@wailsio/runtime": "latest",
+    "@wailsio/runtime": "3.0.0",
     "react": "^19.2.8",
     "react-icons": "^5.7.0"
   },
