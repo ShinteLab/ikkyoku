@@ -216,10 +216,10 @@
   --line-danger-hover: #a04747;
   --success: #8fdc9b;
   --success-2: #7ee0a0;
-  /* 自作のカードの帯と札（fetch-cards.css）。ダークは --success だと強いので、くすませて淡くする。 */
-  --own-mark: #6f9e79;
-  --own-ink: #a8c9ae;
-  --own-bg: rgb(143 220 155 / 9%);
+  /* 中継のカードの帯と札（fetch-cards.css）。ダークは --success だと強いので、くすませて淡くする。 */
+  --relay-mark: #6f9e79;
+  --relay-ink: #a8c9ae;
+  --relay-bg: rgb(143 220 155 / 9%);
   --branch: #9b8cff;
   /* 枠のツールバー */
   --frame-danger-ink: #ffb4b4;
@@ -349,9 +349,9 @@
   --line-danger-hover: #cf7373;
   --success: #2e8b47;
   --success-2: #23874a;
-  --own-mark: #2e8b47;
-  --own-ink: #2e8b47;
-  --own-bg: rgb(46 139 71 / 16%);
+  --relay-mark: #2e8b47;
+  --relay-ink: #2e8b47;
+  --relay-bg: rgb(46 139 71 / 16%);
   --branch: #6a54d8;
   /* 枠のツールバー */
   --frame-danger-ink: #c0392b;

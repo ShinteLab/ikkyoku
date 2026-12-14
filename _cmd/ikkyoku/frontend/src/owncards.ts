@@ -195,10 +195,7 @@ export function mountOwnCards(
       if (title) s.title = title;
       return s;
     };
-    // 「自作」の札だけ色を付ける（2026-12-14。取得・貼り付けたカードと見分けるため。`.is-own`）。
-    const own = tag("自作");
-    own.classList.add("is-own");
-    const out = [own];
+    const out = [tag("自作")];
     if (card.current) out.push(tag("解析中", "解析タブで開いています"));
     if (card.gameId) out.push(tag("保存済み", "棋譜タブに入っています"));
     return out;
@@ -217,8 +214,7 @@ export function mountOwnCards(
 
     const tile = document.createElement("button");
     tile.type = "button";
-    // ⚠️ **`is-own` で左に帯が付く**（取得・貼り付けたカードと同じ形なので、並ぶと見分けにくい）。
-    tile.className = "fetch-card is-own";
+    tile.className = "fetch-card";
     tile.classList.toggle("is-busy", busy);
     tile.classList.toggle("is-error", error !== "");
 

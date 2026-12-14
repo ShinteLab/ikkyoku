@@ -46,12 +46,12 @@
   outline-offset: 2px;
 }
 
-/* 自作のカード（owncards.ts）は左に緑の帯（2026-12-14）。取得・貼り付けたカードと同じ形なので、
-   並ぶと見分けにくい。⚠️ **border ではなく内側の影で描く** —— border-color はホバー（accent）と
+/* 中継から取ったカードは左に緑の帯（2026-12-15。fetchcards.ts の `is-relay`。貼り付けたカードには付けない）。
+   自作・貼り付けたカードと同じ形なので、並ぶと見分けにくい。⚠️ **border ではなく内側の影で描く** —— border-color はホバー（accent）と
    失敗（danger）が使うので、border-left にすると、そのたびに帯の色が変わってしまう。
-   ⚠️ **緑にする**（青はホバー、赤は失敗の色）。色は base.css の --own-*（ダークは淡くしてある）。 */
-.fetch-card.is-own {
-  box-shadow: inset 3px 0 0 var(--own-mark);
+   ⚠️ **緑にする**（青はホバー、赤は失敗の色）。色は base.css の --relay-*（ダークは淡くしてある）。 */
+.fetch-card.is-relay {
+  box-shadow: inset 3px 0 0 var(--relay-mark);
 }
 
 /* しくじったカードは枠で分かるように（文は詳細の中）。 */
@@ -150,10 +150,10 @@
   border-radius: 999px;
 }
 
-/* 「自作」の札（2026-12-14）。左の帯（.fetch-card.is-own）と同じ緑で塗る。 */
-.fetch-card-source.is-own {
-  color: var(--own-ink);
-  background: var(--own-bg);
+/* 中継のカードのサイト名の札（2026-12-15）。左の帯（.fetch-card.is-relay）と同じ緑で塗る。 */
+.fetch-card-source.is-relay {
+  color: var(--relay-ink);
+  background: var(--relay-bg);
 }
 
 /* 「仮の一覧に無し」（再起動すると消える）。 */

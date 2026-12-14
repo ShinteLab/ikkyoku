@@ -511,6 +511,8 @@ export function mountFetchCards(
     const out: HTMLElement[] = [];
     const tag = document.createElement("span");
     tag.className = "fetch-card-source";
+    // 中継から取ったカードはサイト名の札に色を付ける（2026-12-15。`.is-relay`。貼り付けたカードは付けない）。
+    tag.classList.toggle("is-relay", !card.pasted);
     // 貼り付けたカードは出どころ（"貼り付け" / "手入力" / ファイル名）、取得したカードはサイト名。
     tag.textContent = card.pasted
       ? card.origin || (SOURCE_LABELS[card.game.source] ?? card.game.source)
@@ -536,6 +538,8 @@ export function mountFetchCards(
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "fetch-card";
+    // ⚠️ **`is-relay` で左に帯が付く**（中継のカードを自作・貼り付けたカードと見分けるため。2026-12-15）。
+    tile.classList.toggle("is-relay", !card.pasted);
     tile.classList.toggle("is-busy", fetching);
     tile.classList.toggle("is-error", card.error !== "");
 
