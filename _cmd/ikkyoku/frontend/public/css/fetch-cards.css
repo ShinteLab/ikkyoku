@@ -49,9 +49,9 @@
 /* 自作のカード（owncards.ts）は左に緑の帯（2026-12-14）。取得・貼り付けたカードと同じ形なので、
    並ぶと見分けにくい。⚠️ **border ではなく内側の影で描く** —— border-color はホバー（accent）と
    失敗（danger）が使うので、border-left にすると、そのたびに帯の色が変わってしまう。
-   ⚠️ **緑にする**（青はホバー、赤は失敗の色）。札（.fetch-card-source.is-own）と同じ色。 */
+   ⚠️ **緑にする**（青はホバー、赤は失敗の色）。色は base.css の --own-*（ダークは淡くしてある）。 */
 .fetch-card.is-own {
-  box-shadow: inset 3px 0 0 var(--success);
+  box-shadow: inset 3px 0 0 var(--own-mark);
 }
 
 /* しくじったカードは枠で分かるように（文は詳細の中）。 */
@@ -152,8 +152,8 @@
 
 /* 「自作」の札（2026-12-14）。左の帯（.fetch-card.is-own）と同じ緑で塗る。 */
 .fetch-card-source.is-own {
-  color: var(--success);
-  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--own-ink);
+  background: var(--own-bg);
 }
 
 /* 「仮の一覧に無し」（再起動すると消える）。 */
