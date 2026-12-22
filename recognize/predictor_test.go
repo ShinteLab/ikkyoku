@@ -40,7 +40,7 @@ func writeTrainingDir(t *testing.T, withStrip bool) string {
 	dir := t.TempDir()
 	// 入力の長さは suteme の特徴量の長さに合わせる（違うと読み込みが断る）。中身は問わない。
 	n := training.InputSize
-	a, b := make([]float64, n), make([]float64, n)
+	a, b := make([]uint8, n), make([]uint8, n)
 	for i := range b {
 		b[i] = 1
 	}
