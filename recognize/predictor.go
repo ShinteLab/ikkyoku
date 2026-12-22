@@ -38,7 +38,7 @@ import (
 
 // 配布セット（2 段目と 3 段目）は **suteme の配布用の書き出しそのもの**（2026-10-04）:
 //
-//	training_data_v10.bin(.gz)   駒種の推論器（suteme.DefaultDataFile。版は exe に入っている suteme が決める）
+//	training_data_v11.bin(.gz)   駒種の推論器（suteme.DefaultDataFile。版は exe に入っている suteme が決める）
 //	strip_data_v1.bin(.gz)       盤の縁の判定器（suteme.DefaultStripFile）
 //	export.json                  書き出しの記録（日時・件数。suteme の training.ExportInfo）
 //

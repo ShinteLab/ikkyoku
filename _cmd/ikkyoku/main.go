@@ -42,8 +42,8 @@ import (
 var assets embed.FS
 
 // version はアプリのバージョン。**唯一の正は同じディレクトリの `version` ファイル**で、
-// 上げるときは手で書き換えず `go run _cmd/version.go`（リポジトリのルートで）を使う
-// （config.yml と package.json へも伝播させるため）。改行が付いているので TrimSpace して使う。
+// 上げるときは手で書き換えず `go run ./_cmd/build.go versionup` か `deploy` を使う
+// （config.yml と package.json などへも伝播させるため）。画面とログに出すのは `displayVersion()`。
 //
 //go:embed version
 var version string
@@ -56,7 +56,7 @@ func main() {
 	// 標準エラーの行き先が無いので、無いと**何も言わずに消える**。
 	defer recoverMain()
 	// ⚠️ **起動した版は NOTICE**（常に残す。どれで動いたかが分からなくなる）。
-	log.Notice("ikkyoku を起動します", "version", appVersion())
+	log.Notice("ikkyoku を起動します", "version", displayVersion(), "commit", buildCommit)
 
 	issues := ikkyokuapp.NewStartupIssues(logErr)
 

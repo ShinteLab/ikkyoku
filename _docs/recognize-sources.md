@@ -10,7 +10,7 @@
 | 段 | 読む口 | 設定 |
 |---|---|---|
 | 1. 学習データ（生の .bin） | `LoadDir` | `sutemeDataDir` |
-| 2. 配布モデル（suteme の配布用の書き出し: `training_data_v10.bin(.gz)` / `strip_data_v1.bin(.gz)` / `export.json`） | `LoadPack`（置かれていなければ `ErrNoPack`） | `sutemeModelDir`（空なら `%LOCALAPPDATA%\ikkyoku\model`） |
+| 2. 配布モデル（suteme の配布用の書き出し: `training_data_v11.bin(.gz)` / `strip_data_v1.bin(.gz)` / `export.json`） | `LoadPack`（置かれていなければ `ErrNoPack`） | `sutemeModelDir`（空なら `%LOCALAPPDATA%\ikkyoku\model`） |
 | 3. 焼き込み（2 と同じ形。`_cmd/ikkyoku/model/` を埋め込んで `SetEmbedded` で渡す） | `LoadEmbedded` | — |
 
 どれも**読んで 1 組（`Set`）を返すだけ**で、差し替えるのは `Set.Use`。どの段を使うかは
@@ -78,10 +78,10 @@ wails3 task build:embed MODEL_DIR=<フォルダ>     # 置いてある配布モ�
   suteme で書き出したときと `MODEL_DIR` だけ**（手順はスキル `ikkyoku-build`）
 - ⚠️ **手元（`_cmd/ikkyoku/model/`）はフォルダごと git に入れない**（`_cmd/ikkyoku/.gitignore`）。
   名前で無視すると、ファイル名が変わったときに git に入る（以前の `*.gz` / `source.txt` がそうだった）
-- **手元の形は配布モデルと同じ**（suteme の配布用の書き出しそのもの: `training_data_v10.bin.gz` /
+- **手元の形は配布モデルと同じ**（suteme の配布用の書き出しそのもの: `training_data_v11.bin.gz` /
   `strip_data_v1.bin.gz` / `export.json`）。zip にして配れば、受け取った人は既定の置き場所に
   展開するだけで使える
-- **gzip で持つ**（suteme の `-gzip`）。実測 生 24.8MB → 10.6MB。`suteme` 側の口が `io.Reader` を
+- **gzip で持つ**（suteme の `-gzip`）。実測 学習データ 21.0MB → 14.8MB（suteme v0.5.0・4000/class）。`suteme` 側の口が `io.Reader` を
   取る（`PredictorFrom` / `StripJudgeFrom`）ので、展開したファイルを置く必要は無い
 - **手元が空ならビルドが止まる**（`build:embed` の頭で suteme の書き出し方を出す。
   `wails3 build -tags embedmodel` なら `go:embed` がファイルを見つけられずに止まる）。それが狙い
@@ -89,10 +89,10 @@ wails3 task build:embed MODEL_DIR=<フォルダ>     # 置いてある配布モ�
   配布ビルドの前に `cd _cmd\ikkyoku; go test -tags embedmodel -skip Clipboard .`
   （`embedmodel_test.go`）で**実際に認識器として組み立てられること**を確かめる
 - 通常のビルド（タグなし）には**データが入らない**（`embedmodel_off.go` が nil を返す）。
-  開発中に 10MB をリンクすることはなく、`model/` が空でもビルドが通る
+  開発中に 15MB をリンクすることはなく、`model/` が空でもビルドが通る
 
 **タグを渡す口は 3 つある**（beta.3 で確認済み。どれも同じ
-`go build -tags production,embedmodel ... -ldflags="-w -s -H windowsgui"` になる）:
+`go build -tags production,embedmodel ... -ldflags="-w -s -H windowsgui -X ..."` になる）:
 
 | | 備考 |
 |---|---|
@@ -100,7 +100,7 @@ wails3 task build:embed MODEL_DIR=<フォルダ>     # 置いてある配布モ�
 | `wails3 build -tags embedmodel` | CLI に `-tags`（カンマ区切り）がある。手元のモデルは確かめない |
 | `task build EXTRA_TAGS=embedmodel` | Taskfile の変数を直接渡す形 |
 
-- ⚠️ **`BUILD_FLAGS` を上書きしないこと。** あちらには `-tags production` も
-  `-H windowsgui`（コンソールを出さない）も入っている。タグを足す口は `EXTRA_TAGS`
+- ⚠️ **`BUILD_FLAGS` と `LDFLAGS` を上書きしないこと。** あちらには `-tags production` も
+  `-H windowsgui`（コンソールを出さない）も埋め込む版も入っている。タグを足す口は `EXTRA_TAGS`
 - ⚠️ **`wails3 dev` と `wails3 package` に `-tags` は無い。** 開発モードで焼き込みを
   試すなら `task build:embed` した exe を直接起動する

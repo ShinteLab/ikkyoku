@@ -1,6 +1,6 @@
 ---
 name: ikkyoku-build
-description: ikkyoku（一局）をビルドする・動かす・配る。go build / go test の打ち場所、Wails3 の bindings 生成（クローン直後と worktree で必ず要る）、frontend の npm、認識器を焼き込んだ配布ビルド、バージョンの上げ方（_cmd/version.go）と常用場所への配置（local:deploy）、兄弟のモジュール（core / suteme / engine / kicho）のタグの上げ方。「ビルドが通らない」「Cannot find module '../bindings/...'」「TS2307 が延々と出る」「配布用の exe を作る」「兄弟の修正が入らない」「unknown revision」「バージョンを上げる」「local:deploy」ときに使う。
+description: ikkyoku（一局）をビルドする・動かす・配る。go build / go test の打ち場所、Wails3 の bindings 生成（クローン直後と worktree で必ず要る）、frontend の npm、認識器を焼き込んだ配布ビルド、バージョンの上げ方と常用場所への配置（_cmd/build.go の versionup / install / deploy）、兄弟のモジュール（core / suteme / engine / kicho）のタグの上げ方。「ビルドが通らない」「Cannot find module '../bindings/...'」「TS2307 が延々と出る」「配布用の exe を作る」「兄弟の修正が入らない」「unknown revision」「バージョンを上げる」「install / deploy」ときに使う。
 ---
 
 # ikkyoku をビルドする
@@ -94,31 +94,30 @@ go run ./_cmd/suteme-training -export -gzip -out ../ikkyoku/_cmd/ikkyoku/model  
 cd ../ikkyoku/_cmd/ikkyoku
 wails3 task build:embed                             # 手元をそのまま焼き込む（EXTRA_TAGS=embedmodel）
 wails3 task build:embed MODEL_DIR=D:/models/x       # 置いてある配布モデルを手元に写してから焼き込む
-wails3 task local:deploy MODEL_DIR=D:/models/x      # local:deploy にも同じ形で渡せる
 ```
 
 - ⚠️ **ビルドは手元をそのまま焼き込む。suteme は見ない。** 以前はビルドのたびに `suteme/dist` を
   持ってきていたので、**何が焼き込まれるかがビルドした瞬間の suteme の状態で決まっていた**。
   **手元を入れ替えるのは suteme で書き出したときと `MODEL_DIR` だけ。** ビルドの頭で
   「焼き込むモデル: 2026-10-04 16:14 の書き出し・9233 サンプル」のように出すので、
-  `local:deploy` の出力で何を配ったか分かる。作り直すコマンドも一緒に出る
+  `build.go deploy` の出力で何を配ったか分かる。作り直すコマンドも一緒に出る
 - ⚠️ **手元はフォルダごと git に入れない**（`_cmd/ikkyoku/.gitignore` の `model/`）。
   手元が空なら `build:embed` が suteme の書き出し方を出して止まる
-- 手元の形は **suteme の配布用の書き出しそのもの**（`training_data_v10.bin.gz` / `strip_data_v1.bin.gz` /
+- 手元の形は **suteme の配布用の書き出しそのもの**（`training_data_v11.bin.gz` / `strip_data_v1.bin.gz` /
   `export.json`）。ikkyoku 側で形を変える手順は無い
 - **`MODEL_DIR` は同じ形のフォルダ**（suteme の書き出し。圧縮しない `dist/` でもよい）。`go:embed` は
   パッケージの外を指せないので、**手元を空にしてから写して**焼き込む（＝以後の `build:embed` も
   それを焼き込む。前のモデルの判定器などが混ざらない）
 - ⚠️ **`MODEL_DIR` は `KEY=VALUE` で渡す**（`wails3 task` は `--` の後ろを渡さない）。
-  CLI の変数は呼ばれた先のタスクまで届くので、`local:deploy` から `build:embed` へもそのまま届く
+  `_cmd/build.go` の `install` / `deploy` では `-model D:/models/x`（`MODEL_DIR` にして渡す）
 - ⚠️ **パスはスラッシュで書く**（Git Bash では `\` が消え、`..ikkyoku_cmdikkyokumodel` という
   フォルダが suteme の中にできる。2026-10-04 に実際に踏んだ）。スラッシュなら PowerShell でも cmd でも通る
 - ⚠️ **suteme の `-export` を worktree で走らせない**（学習データ `*.bin` は gitignore なので無い）。
   本体のチェックアウトで走らせる（`-out` は起動した場所からの相対でよい）
 
 - ⚠️ **`wails3 build` は焼き込まない**（タグが付かない）。配るのは `task build:embed`
-- ⚠️ **`BUILD_FLAGS` を上書きしないこと。** あちらには `-tags production` も
-  `-H windowsgui`（コンソールを出さない）も入っている。タグを足す口は `EXTRA_TAGS`
+- ⚠️ **`BUILD_FLAGS` と `LDFLAGS` を上書きしないこと。** あちらには `-tags production` も
+  `-H windowsgui`（コンソールを出さない）も埋め込む版も入っている。タグを足す口は `EXTRA_TAGS`
 - ⚠️ **`wails3 dev` と `wails3 package` に `-tags` は無い。** 開発モードで焼き込みを
   試すなら `task build:embed` した exe を直接起動する
 - ⚠️ **ビルドが通ることでは足りない。** 中身が壊れていても `go:embed` は通るので、
@@ -155,74 +154,49 @@ Expand-Archive ikkyoku-model.zip -DestinationPath "$env:LOCALAPPDATA\ikkyoku\mod
 
 - `Taskfile.yml` の `includes` から `ios` / `android` を外してある（デスクトップ専用なので。`build/ios`・`build/android`・`build/docker` も削除済み）
 
-## バージョンを上げる（`_cmd/version.go`）
+## 版を上げる・常用場所へ入れる（`_cmd/build.go`）
 
-**唯一の正は `_cmd/ikkyoku/version`**（1 行）。exe には `//go:embed version` で焼き込まれ、
-起動時にログへ出る（`ikkyoku を起動します version=...`）。**リポジトリのルートで**:
-
-```powershell
-go run _cmd/version.go -print    # 今のバージョンを出すだけ
-go run _cmd/version.go 0.2.0     # 指定した値にする
-go run _cmd/version.go -bump     # patch / minor / major を対話で選ぶ（Enter = patch）
-go run _cmd/version.go           # version の値で config.yml / package.json を揃え直す
-go run _cmd/version.go -auto     # v+今のバージョンのタグがあれば patch を上げる（無ければ揃え直すだけ）
-```
-
-- **`wails3 dev` など開発ビルドの起動ログは、patch を 1 つ上げて `+dev` を付けて名乗る**
-  （`version` が 0.2.3 なら `0.2.4+dev`。2026-10-05。`_cmd/ikkyoku/appversion.go`）。`version` は
-  `local:deploy` が上げてタグを打つので**最後に配った版**で、そのまま名乗ると配った exe のログと
-  見分けが付かないため。⚠️ **表示だけで、`version` ファイルは書き換えない**。
-  ⚠️ ブランチが最後の deploy のコミットを取り込んでいないと、配った版と同じ番号に `+dev` が付く
-- ⚠️ **`version` も `config.yml` の `info.version` も `package.json` も手で書き換えない。**
-  ずれると exe に焼き込まれる値と、ファイルのプロパティに出る値が食い違う
-- ⚠️ **`build/windows/info.json` などは `version.go` が書かない。** `wails3 update build-assets` で
-  作り直す。**ふだんは下の `local:deploy` がやる**ので手で打たなくてよい
-- ⚠️ **タグはまだ 1 つも無い**（2026-10-04）。`-auto` はタグ `v<バージョン>` を見て上げる。
-  最初の `local:deploy` で `v0.1.0` が付き、次の deploy から自動で patch が上がる
-
-## 常用場所へ配る（`local:deploy`）
-
-**CI でビルドしないので、バージョンの伝播・ビルド・コミット・タグを 1 コマンドでやる。**
-`_cmd/ikkyoku/Taskfile.local.yml` は**人ごとのファイル**（コピー先が違う）なので git に入れていない。
-**雛形は `references/Taskfile.local.yml`**。コピーして、要ればコピー先（`DEPLOY_DEST`）を直す:
+版上げ・ビルド情報の反映・コピー・タグは `_cmd/build.go` 1 本でやる（wails3 スキルの標準。どこから呼んでも
+リポジトリのルートに移って動く）。**CI でビルドしないので、タグは `deploy` が手元で打つ**（push しない）:
 
 ```powershell
-Copy-Item _docs\skills\ikkyoku-build\references\Taskfile.local.yml _cmd\ikkyoku\
-cd _cmd\ikkyoku
-wails3 task local:deploy                               # 既定は D:/Program Files/ikkyoku
-wails3 task local:deploy DEPLOY_DEST="D:/tmp/ikkyoku"  # コピー先を変える（-- の後ろの引数は渡らない）
-wails3 task local:install                              # 焼き込みビルドしてコピーするだけ（bump・コミット・タグはしない）
-wails3 task local:build-info                           # ビルド情報の反映だけ（bump・コミット・タグはしない）
+go run ./_cmd/build.go version -all    # 今の版・タグの有無・上がる先
+go run ./_cmd/build.go install         # 試しに入れる: 焼き込みビルド → 起動中のものを止める → コピー（版もタグもそのまま）
+go run ./_cmd/build.go deploy          # 出す: 版上げ → ビルド情報だけコミット → 焼き込みビルド → コピー → v+版のタグ
+go run ./_cmd/build.go deploy minor    # minor を上げて出す（major・1.2.3 も）
+go run ./_cmd/build.go versionup       # 版上げとコミットだけ（タグは打たない。あとの deploy は同じ版で出す）
+go run ./_cmd/build.go sync            # 版を上げずにビルド情報を作り直す（コミットしない）
+go run ./_cmd/build.go check           # ビルド情報が version にそろっているか
+go run ./_cmd/build.go audit           # npm audit fix → package.json と lock だけコミット（-check は見るだけ）
 ```
 
-やること（順に）: **タグ `v<今のバージョン>` があれば patch を上げる** →
-`version.go` で揃え直し → `update build-assets` → **`build:embed`**（認識器を焼き込む） →
-**ビルド情報のファイルだけをコミット** → `v<バージョン>` のタグ（push しない） →
-起動中の ikkyoku を止めて **exe だけ**をコピー。
+コピー先は **git に入れない `_cmd/local.env`** に書く（人ごとに違う。`-dest D:/tmp/ikkyoku` でその場だけ変えられる）:
 
-**`local:install` は `build:embed` → 止めてコピー、だけ**（版上げ・`build-info`・コミット・タグはしない）。
-手元で直したものを試しに入れるとき、コピーだけ失敗した deploy をやり直すときに使う。
-焼き込まれる版は `build/config.yml` などに今ある値（deploy で最後に揃えた版のまま）。
+```
+DEPLOY_DEST=D:/Program Files/ikkyoku
+```
 
-- ⚠️ **`Taskfile.yml` の `local` の include から `optional: true` を外さない。** 無い環境で
-  `wails3 build` / `wails3 dev` まで落ちる。⚠️ **`Taskfile.yml` 側から `local:` のタスクを呼ばない**（同じ理由）
-- ⚠️ **ビルドは `wails3 build` ではなく `build:embed`**（`task: :build:embed`。先頭の `:` は
-  `Taskfile.yml` 側を指す）。`wails3 build` の exe は認識器のデータが隣に無いと盤面を読めない
-- ⚠️ **コピーするのは exe だけ**（`bin/*` にしない）。古いログ（2026-10-10 まではログが exe の隣に出ていた）や
-  `ikkyoku-log.json` を巻き込まない（ログは今は一時ディレクトリの `ikkyoku`）。設定と棚は
-  `os.UserConfigDir()/ikkyoku` にあるので、exe を置き換えても消えない
-- ⚠️ **コミットは列挙したファイルだけ**（`git commit -- <paths>`）。作業中の変更は巻き込まないが、
-  **exe には入る**。リリースとして残すなら、先にコミットしてから deploy する
-- ⚠️ **同じコミットで deploy し直しても patch が上がる**（直前の deploy がタグを打っているため）。
-  コピーだけやり直したいなら `local:install`
-- ⚠️ **ずっと `update build-assets` が走っていなかった**（2026-10-04 まで）。生成物は
-  テンプレートのまま（会社名 `My Company`・製品名 `My Product`）。**`build/windows/info.json` だけは
-  2026-10-04 に手で直した**（`update build-assets` が config.yml から作るものと 1 バイトも違わない
-  ことを確かめてあるので、deploy で差分は出ない）。**残り（`Info.plist`・`wails_tools.nsh`・
-  マニフェスト・linux）は最初の deploy でアプリの情報に置き換わり、それがコミットされる**
-  （スクラッチで作り直して、差分がアプリ情報の行だけなのを確かめた。CLI は beta.26。
-  `build/ios/` も作られるが .gitignore 済み）。
-  タスクマネージャに古い名前が残るのは Windows のキャッシュ（スキル `wails3` の pitfalls.md 14）
+- **唯一の正は `_cmd/ikkyoku/version`**（1 行）。⚠️ **`version` も `config.yml` の `info.version` も
+  `package.json` も `build/windows/info.json` なども手で書き換えない。** ずれると exe に焼き込まれる値と、
+  ファイルのプロパティに出る値が食い違う
+- **上がり方**: `v`+今の版のタグがあれば patch +1、無ければ今の版のまま。途中で失敗した `deploy` は
+  タグを打っていないので、引数なしでもう一度動かせば同じ版でやり直せる
+- **画面とログの版**（`_cmd/ikkyoku/appversion.go`）: `wails3 dev` は `次の版+DEV`、`install` は `次の版+Local`、
+  `deploy` は `version` のまま。**表示だけで `version` ファイルは変わらない。** ビルドのときに
+  `build/<OS>/Taskfile.yml` の `BUILD_INFO` が `build.go ldflags` を呼んで埋め込む
+  （⚠️ Wails を上げて Taskfile を作り直したら足し直す）。
+  ⚠️ ブランチが最後の deploy のコミットを取り込んでいないと、配った版と同じ番号に印が付く
+- ⚠️ **`deploy` は記録していない変更があると、版を上げる前に止まる**（タグのコミットと exe の中身をそろえるため）。
+  `versionup` / `audit` も `package-lock.json` などに変更が残っていると止まる。意図した変更ならコミット、
+  ビルドで書き換わっただけなら `git checkout -- <パス>`
+- ⚠️ **`install` / `deploy` / `dist` / `audit` は worktree では動かない**（`build.go` の `worktreeBuild`）。本体のチェックアウトで打つ
+- ⚠️ **ビルドは `wails3 build` ではなく `build:embed`**（`build.go` の `BuildTask`）。`wails3 build` の exe は
+  認識器が焼き込まれないので、学習データも配布モデルも無い所では盤面を読めない
+- ⚠️ **コピーするのは exe だけ**（`build.go` の `ExeOnly`。`bin/` を丸ごとにしない）。exe の隣に置くログのレベルの設定
+  `ikkyoku-log.json` を巻き込まない。設定と棚は `os.UserConfigDir()/ikkyoku` にあるので、exe を置き換えても消えない
+- **以前の `Taskfile.local.yml`（`local:deploy` / `local:install`）と `_cmd/version.go` は 2026-12-22 にやめた。**
+  手元に `_cmd/ikkyoku/Taskfile.local.yml` が残っていたら、`DEPLOY_DEST` を `_cmd/local.env` に移して消す
+- タスクマネージャに古い名前が残るのは Windows のキャッシュ（スキル `wails3` の pitfalls.md 14）
 
 ## worktree と兄弟のモジュール
 

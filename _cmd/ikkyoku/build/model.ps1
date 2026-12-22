@@ -8,7 +8,7 @@
 #   cd <suteme>
 #   go run ./_cmd/suteme-training -export -gzip -out <ikkyoku>/_cmd/ikkyoku/model
 #
-# ⚠️ **ビルド(build:embed / local:deploy)は手元をそのまま焼き込む。suteme は見ない。**
+# ⚠️ **ビルド(build:embed / build.go の install・deploy)は手元をそのまま焼き込む。suteme は見ない。**
 # 以前はビルドのたびに suteme/dist を持ってきていたので、何が焼き込まれるかがビルドした
 # 瞬間の suteme の状態で決まっていた。**入れ替えるのは suteme で書き出したときと、
 # MODEL_DIR を指定したときだけ。**
@@ -32,7 +32,7 @@ $appDir = Split-Path -Parent $PSScriptRoot
 $root = Split-Path -Parent (Split-Path -Parent $appDir)
 $modelDir = Join-Path $appDir 'model'
 
-# 配布モデルのファイル(suteme の配布用の書き出し)。版は名前に入っている(training_data_v10 など)。
+# 配布モデルのファイル(suteme の配布用の書き出し)。版は名前に入っている(training_data_v11 など)。
 $packPatterns = @('training_data_v*.bin', 'training_data_v*.bin.gz', 'strip_data_v*.bin', 'strip_data_v*.bin.gz', 'export.json')
 
 function Write-Lines([string[]]$lines) {
@@ -86,7 +86,7 @@ function Test-Local {
         $lines += Get-ExportHint
         $lines += @('', '  置いてある配布モデルを焼き込むなら:',
             '    wails3 task build:embed MODEL_DIR=<フォルダ>',
-            '  (local:deploy にも MODEL_DIR=<フォルダ> で渡せます)', '')
+            '  (go run ./_cmd/build.go install / deploy には -model <フォルダ> で渡せます)', '')
         Write-Lines $lines
         exit 1
     }

@@ -113,7 +113,7 @@ Claude Code でスキルとして使いたい人は、各自の `.claude/skills/
 
 | 置き場所 | 中身 | 引くとき |
 |---|---|---|
-| スキル **`ikkyoku-build`**（`_docs/skills/`） | **ビルド・bindings の生成・配布ビルド（焼き込み）・バージョンの上げ方・常用場所への配置（`local:deploy`）・兄弟のモジュールのバージョンの上げ方** | ビルドが通らないとき / 配るとき |
+| スキル **`ikkyoku-build`**（`_docs/skills/`） | **ビルド・bindings の生成・配布ビルド（焼き込み）・バージョンの上げ方と常用場所への配置（`_cmd/build.go`）・兄弟のモジュールのバージョンの上げ方** | ビルドが通らないとき / 配るとき |
 | スキル **`ikkyoku-follow`**（`_docs/skills/`） | **中継の追従の調整とデバッグ**（症状から引く表・録画とログの読み方・ふるいの定数の詰め方・速さの実測） | 追従が進まないとき / 定数を詰めるとき |
 | スキル **`ikkyoku-handicap-mate`**（`_docs/skills/`） | **手合割（駒落ち）と詰将棋の全体像**（3 通りの解釈・4 つの入口・側の呼び名）と**詰将棋エンジンを繋ぐ手順**、⚠️ **どのエンジンが何を返すかの実測**（`references/engines.md`） | 駒落ち・詰将棋・詰み探索を触るとき |
 | スキル **`ikkyoku-cloud`**（`_docs/skills/`） | **クラウド（Linux コンテナ）で組む・テストする 1 コマンド**（`cloud.sh test` / `check`）と、使用量を抑える約束。⚠️ **`CLAUDE_CODE_REMOTE=true` のときだけ読む**（手元では要らない） | クラウドで動いているとき（**手探りで準備する前に**） |
@@ -281,6 +281,7 @@ Claude Code でスキルとして使いたい人は、各自の `.claude/skills/
 | `followcam/` | **中継を追うときの撮る側**（2026-11-13 に `_cmd/ikkyoku` から移した。ふるい・速い経路の変わったマス・81 マスの読み・録画・追う 1 回の持ち物）。局面を知らない・Wails に依存しない。`app` の中継セッションが `FollowCamera` として使う |
 | `piecefont/` / `training/` | 端末のフォントから駒の字を焼く / 訂正した局面を `suteme` へ登録するクライアント |
 | `_cmd/ikkyoku/` | **Wails3 アプリ**（独立したネストモジュール。**Wails の口が要るものだけ**。CLI は無い）。ウィンドウ 5 枚（枠 / メイン画面 / 評価値グラフ / 候補手 / 手順）・キャプチャ領域は枠のクライアント矩形そのもの。`_cmd/ikkyoku/AGENTS.md`、画面は `_cmd/ikkyoku/frontend/src/AGENTS.md` |
+| `_cmd/build.go` | **版上げ・ビルド情報の反映・常用場所への配置・タグ**（wails3 スキルの標準。`go run ./_cmd/build.go`。使い方はスキル `ikkyoku-build`）。標準ライブラリだけで書く |
 | `_cmd/ikkyoku-trim/` | **録画した動画を、盤が変わった前後だけに詰める開発用のコマンド**（2026-10-11。ルートモジュールの中・Wails を使わない・ffmpeg を外から呼ぶ）。ikkyoku アプリとは関わらない。`_cmd/ikkyoku-trim/README.md` |
 
 ## ビルドと実機確認 — スキル `ikkyoku-build`
@@ -294,7 +295,7 @@ go test ./...
 - ⚠️ **`_cmd/ikkyoku`（Wails3 アプリ）は独立したネストモジュールなので `./...` に含まれない**
 - ⚠️ **`frontend/bindings/` は生成物で git に入っていない。** クローン直後・worktree を作った直後は
   `wails3 generate bindings -ts -i` が要る（忘れると `Cannot find module '../bindings/...'` が延々と出る）
-- ⚠️ **配る exe は `task build:embed`**（`wails3 build` は認識器を焼き込まない）
+- ⚠️ **配る exe は `task build:embed`**（`_cmd/build.go` の `install` / `deploy` もこれを呼ぶ。`wails3 build` は認識器を焼き込まない）
 - ⚠️ **Wails は手元の CLI に追従している**（v3.0.0。2026-11-13 時点）。スキル `wails3` は alpha2.117 前提なので食い違う
 - ⚠️ **実機で押していないものは、作業の終わりの返答とコミットメッセージに「実機で見てほしいこと」として書くこと**
   （「型とテストが通った」を「動いた」と言わない）。⚠️ **積み上げる文書（チェックリスト）を作らないこと** ——

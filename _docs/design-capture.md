@@ -105,7 +105,7 @@ kicho の UI が持っていた機能（取得 / 登録 / 蔵書）を ikkyoku �
 | 段 | 何か | 置き場所 | 設定 |
 |---|---|---|---|
 | 1. 学習データ | suteme で**自分で育てた**もの（生の `training_data_v*.bin` / `strip_data_v1.bin`） | suteme の学習ディレクトリ | `sutemeDataDir` |
-| 2. 配布モデル | **ダウンロードして置いた**配布セット（suteme の配布用の書き出しそのもの: `training_data_v10.bin(.gz)` / `strip_data_v1.bin(.gz)` / `export.json`） | 既定は `%LOCALAPPDATA%\ikkyoku\model` | `sutemeModelDir`（空なら既定） |
+| 2. 配布モデル | **ダウンロードして置いた**配布セット（suteme の配布用の書き出しそのもの: `training_data_v11.bin(.gz)` / `strip_data_v1.bin(.gz)` / `export.json`） | 既定は `%LOCALAPPDATA%\ikkyoku\model` | `sutemeModelDir`（空なら既定） |
 | 3. 焼き込み | **exe に最初から入っている**配布セット（`-tags embedmodel`。手元の `_cmd/ikkyoku/model/` を埋め込む） | exe の中 | — |
 
 設定 `sutemeSource` は「どの段から見始めるか」（`auto` / `dir` / `model` / `embed`）。
@@ -133,7 +133,7 @@ kicho の UI が持っていた機能（取得 / 登録 / 蔵書）を ikkyoku �
   ビルドのたびに `suteme/dist` を持ってきていたので、**何が焼き込まれるかがビルドした瞬間の
   suteme の状態で決まっていた**（学習し直すと意図せず入り、書き出し直し忘れると古いまま入る）。
   焼き込むモデルは「今回はこれを配る」と決めるもので、**入れ替えるのは suteme で書き出したときと
-  `MODEL_DIR=`（`build:embed` / `local:deploy`）を渡したときだけ**。ikkyoku のビルドは suteme の
+  `MODEL_DIR=`（`build:embed`。`build.go install` / `deploy` では `-model`）を渡したときだけ**。ikkyoku のビルドは suteme の
   場所に依存しない
 - ⚠️ **手元はアプリの横（`_cmd/ikkyoku/model/`）に置き、`go:embed` もアプリ（`_cmd/ikkyoku`）が持つ。**
   焼き込むモデルは exe の持ち物で、wails3 でビルドする場所の横が自然（以前は `recognize/model/`

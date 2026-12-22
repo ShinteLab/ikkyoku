@@ -152,7 +152,7 @@ type AppSettings struct {
 	// 探さずに済むよう出しておく(学習データの置き場所もこのファイルにある)。
 	Path string `json:"path"`
 	// AppVersion はアプリの版（`SettingsService.AppVersion`。2026-10-05）。**表示のためだけ。**
-	// 開発ビルドは `0.2.4+dev` の形で来る。空なら出さない。
+	// 配るビルドでなければ `0.2.4+DEV`・`0.2.4+Local` の形で来る。空なら出さない。
 	AppVersion string `json:"appVersion"`
 }
 
@@ -178,7 +178,7 @@ type TrainingSettings struct {
 // 起動時にも読むので、**main() が最初に作って、読み込み済みの Config を配る**役でもある。
 type SettingsService struct {
 	// AppVersion はアプリの版（設定タブの隅に出す。2026-10-05）。**`_cmd/ikkyoku` が差し込む** ——
-	// 版は exe に焼き込まれていて、開発ビルドかどうかもビルドタグでしか分からないので、
+	// 版は exe に焼き込まれていて、配るビルドかどうかの印もビルドのときに埋め込むので、
 	// こちらでは決められない（`_cmd/ikkyoku/appversion.go`）。起動前に 1 回入れるだけ。
 	AppVersion string
 

@@ -1,6 +1,10 @@
 *.exe
 *.log
 _dist
+# 配布物の zip（_cmd/build.go dist）
+/dist/
+# 常用場所（コピー先）など人ごとの値（_cmd/build.go が読む）
+_cmd/local.env
 .*
 !.gitignore
 !.github

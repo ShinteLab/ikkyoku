@@ -1,34 +1,30 @@
 package main
 
-import (
-	"fmt"
-	"strconv"
-	"strings"
+import "strings"
+
+// ビルドのときに `_cmd/build.go ldflags` が -ldflags -X で埋め込む（`build/<OS>/Taskfile.yml` の
+// `BUILD_INFO`）。配るビルド（`build.go deploy`）では buildVersion と buildLabel は空。
+var (
+	buildVersion string // 次の版。空なら `version` ファイルの版
+	buildLabel   string // 版の後ろに + で付ける印（DEV / Local）
+	buildCommit  string // ビルドしたコミット。起動ログにだけ出す（`wails3 dev` では空）
 )
 
-// appVersion は起動ログに出す版（2026-10-05）。
+// displayVersion は起動ログと設定タブに出す版。
 //
-// 配るビルドは `version` ファイルの値そのまま。**`wails3 dev` などの開発ビルドは
-// patch を 1 つ上げて `+dev` を付ける**（0.2.3 → 0.2.4+dev）。`version` ファイルは
-// `local:deploy` が上げてタグを打つので、中身は**最後に配った版**になっている ——
-// そのまま名乗ると、配った exe と開発中のコードのどちらのログか見分けが付かない。
+// 配るビルドは `version` ファイルの値そのまま。**`wails3 dev` は `次の版+DEV`、試し入れ
+// （`build.go install`）は `次の版+Local`**（0.2.3 → 0.2.4+DEV）。`version` は**最後に配った版**に
+// なっているので、そのまま名乗ると、配った exe と手元のコードのどちらのログか見分けが付かない。
 //
-// ⚠️ **`version` ファイルは書き換えないこと**（表示だけの話。唯一の正は `_cmd/version.go` が扱う）。
-func appVersion() string {
-	return displayVersion(strings.TrimSpace(version), devBuild)
-}
-
-// displayVersion は appVersion の中身（ビルドタグに依らず試せるように分けてある）。
-// 読めない版なら、上げずに `+dev` だけ付ける（起動を止める話ではない）。
-func displayVersion(v string, dev bool) string {
-	if !dev {
-		return v
+// ⚠️ **次の版を実行中に決めないこと**（タグを見ないと決まらないが、入れた exe はリポジトリの外で動く）。
+// ⚠️ **`version` ファイルは書き換えないこと**（表示だけの話。唯一の正は `_cmd/build.go` が扱う）。
+func displayVersion() string {
+	v := strings.TrimSpace(version)
+	if buildVersion != "" {
+		v = buildVersion
 	}
-	parts := strings.Split(v, ".")
-	if len(parts) == 3 {
-		if patch, err := strconv.Atoi(parts[2]); err == nil && patch >= 0 {
-			return fmt.Sprintf("%s.%s.%d+dev", parts[0], parts[1], patch+1)
-		}
+	if buildLabel != "" {
+		v += "+" + buildLabel
 	}
-	return v + "+dev"
+	return v
 }
