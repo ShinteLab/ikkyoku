@@ -374,3 +374,10 @@ suteme 側の課題（確率分布・駒台・速さなど）は `suteme/TODO.md
   （kicho の `TODO.md` もその前提）。棚に黙って書くのが嫌なら手動に倒す
 - **灰色の残りを何手まで出すか**（今は 6 手。`app/kifufix.go` の `stopRestShown`）
 - 入力タブのカードから訂正版を登録したとき（原本を親として先に入れる）、**そのカードを閉じるか**（今は閉じない）
+
+---
+
+## 8. 版上げ・ローカルデプロイを wails3 スキルの標準に移す（2026-12-20）
+
+`_cmd/version.go` と `_cmd/ikkyoku/Taskfile.local.yml` を、`_cmd/build.go`(`ciTags = false`)と Git 管理外の `_cmd/local.env`(`DEPLOY_DEST`)に置き換える。`build/<OS>/Taskfile.yml` の `BUILD_INFO` は `go run ./_cmd/build.go ldflags` にする。
+wails3 スキルの `references/build-go.md`(ひな形は `templates/`。実例は brender)。何かのついでに入れる。
