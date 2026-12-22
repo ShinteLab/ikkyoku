@@ -133,7 +133,7 @@ kicho の UI が持っていた機能（取得 / 登録 / 蔵書）を ikkyoku �
   ビルドのたびに `suteme/dist` を持ってきていたので、**何が焼き込まれるかがビルドした瞬間の
   suteme の状態で決まっていた**（学習し直すと意図せず入り、書き出し直し忘れると古いまま入る）。
   焼き込むモデルは「今回はこれを配る」と決めるもので、**入れ替えるのは suteme で書き出したときと
-  `MODEL_DIR=`（`build:embed` / `local:deploy`）を渡したときだけ**。ikkyoku のビルドは suteme の
+  `MODEL_DIR=`（`build:embed`。`build.go install` / `deploy` では `-model`）を渡したときだけ**。ikkyoku のビルドは suteme の
   場所に依存しない
 - ⚠️ **手元はアプリの横（`_cmd/ikkyoku/model/`）に置き、`go:embed` もアプリ（`_cmd/ikkyoku`）が持つ。**
   焼き込むモデルは exe の持ち物で、wails3 でビルドする場所の横が自然（以前は `recognize/model/`

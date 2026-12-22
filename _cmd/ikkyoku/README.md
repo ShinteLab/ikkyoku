@@ -19,6 +19,13 @@ wails3 dev                        # 開発モード
 task build:embed                  # 配布用: 認識器を焼き込んだ exe
 ```
 
+版上げ・常用場所への配置は、リポジトリのルートで `_cmd/build.go`（手順は `_docs/skills/ikkyoku-build/SKILL.md`）:
+
+```powershell
+go run ./_cmd/build.go install    # 試しに入れる（版は上げない。表示は 次の版+Local）
+go run ./_cmd/build.go deploy     # 出す（版上げ → 焼き込みビルド → コピー → タグ）
+```
+
 ⚠️ **`frontend/bindings/` は生成物で git に入っていない。** クローン直後や
 git worktree では存在しないので、`npm run build` や `tsc` を単独で打つ前に
 一度生成すること（`wails3 build` / `wails3 dev` は自動で生成する）。

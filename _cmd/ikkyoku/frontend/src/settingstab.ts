@@ -219,7 +219,7 @@ export function mountSettingsTab(root: HTMLElement, opts: SettingsTabOptions): S
       : "設定ファイル: (保存先を決められませんでした)";
     settingsPath.dataset.path = s.path ?? "";
     settingsPath.disabled = !s.path;
-    // ⚠️ **版の組み立ては Go 側**（開発ビルドの `+dev` もあちら）。来たものを出すだけ。
+    // ⚠️ **版の組み立ては Go 側**（`+DEV` / `+Local` の印もあちら）。来たものを出すだけ。
     appVersion.textContent = s.appVersion ? `ikkyoku v${s.appVersion}` : "";
     appVersion.hidden = !s.appVersion;
     enginesUI.show(s.engines ?? []);

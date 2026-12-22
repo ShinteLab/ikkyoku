@@ -15,12 +15,6 @@ includes:
   windows: ./build/windows/Taskfile.yml
   darwin: ./build/darwin/Taskfile.yml
   linux: ./build/linux/Taskfile.yml
-  # 個人用の local:deploy / local:install（ビルド → 常用場所へコピー）。git に入れないファイルなので
-  # ⚠️ optional を外さないこと（無い環境で wails3 build / dev まで落ちる）。
-  # 作り方はスキル ikkyoku-build（雛形は _docs/skills/ikkyoku-build/references/Taskfile.local.yml）。
-  local:
-    taskfile: Taskfile.local.yml
-    optional: true
   # ikkyoku はデスクトップ専用(将棋中継のキャプチャ用)。
   # ios / android は対象外なので includes から外してある(wails3 skill setup.md 参照)。
 
@@ -32,11 +26,11 @@ tasks:
     # ⚠️ **ビルドで suteme を見ないこと**(何が焼き込まれるかをビルドの副作用で決めない)。
     # MODEL_DIR=<配布モデルのフォルダ> を付けたときだけ、それを手元に写してから焼き込む
     # (wails3 task build:embed MODEL_DIR=D:/models/ikkyoku-20261004)。
-    # local:deploy にも同じ形で渡せる(CLI の変数は呼ばれた先のタスクまで届く)。
+    # build.go install / deploy からは -model <フォルダ> で渡す(ルートの _cmd/build.go がこのタスクを呼ぶ)。
     cmds:
       - powershell -NoProfile -ExecutionPolicy Bypass -File ./build/model.ps1{{if .MODEL_DIR}} -Use "{{.MODEL_DIR}}"{{end}} -Check
-      # ⚠️ **BUILD_FLAGS を上書きしないこと。** あちらには -tags production や
-      # -H windowsgui(コンソールを出さない)まで入っている。タグを足す口は EXTRA_TAGS。
+      # ⚠️ **BUILD_FLAGS・LDFLAGS を上書きしないこと。** あちらには -tags production や
+      # -H windowsgui(コンソールを出さない)・埋め込む版まで入っている。タグを足す口は EXTRA_TAGS。
       - task: "{{.GOOS}}:build"
         vars:
           EXTRA_TAGS: 'embedmodel'

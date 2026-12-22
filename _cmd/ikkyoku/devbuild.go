@@ -10,5 +10,6 @@ package main
 // -H windowsgui で標準エラーの行き先が無いので、そちらで立てても意味が無い。
 const consoleLog = true
 
-// devBuild は配るビルドではないか。起動ログの版に `+dev` を付けるのに使う（`appVersion`）。
+// devBuild は配るビルドではないか（ログの既定のレベルなど）。版の印（+DEV / +Local）はこれではなく
+// ビルドのときに埋め込む（`appversion.go`）。`build.go install` の exe は production 付きなので false。
 const devBuild = true

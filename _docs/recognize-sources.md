@@ -92,7 +92,7 @@ wails3 task build:embed MODEL_DIR=<フォルダ>     # 置いてある配布モ�
   開発中に 10MB をリンクすることはなく、`model/` が空でもビルドが通る
 
 **タグを渡す口は 3 つある**（beta.3 で確認済み。どれも同じ
-`go build -tags production,embedmodel ... -ldflags="-w -s -H windowsgui"` になる）:
+`go build -tags production,embedmodel ... -ldflags="-w -s -H windowsgui -X ..."` になる）:
 
 | | 備考 |
 |---|---|
@@ -100,7 +100,7 @@ wails3 task build:embed MODEL_DIR=<フォルダ>     # 置いてある配布モ�
 | `wails3 build -tags embedmodel` | CLI に `-tags`（カンマ区切り）がある。手元のモデルは確かめない |
 | `task build EXTRA_TAGS=embedmodel` | Taskfile の変数を直接渡す形 |
 
-- ⚠️ **`BUILD_FLAGS` を上書きしないこと。** あちらには `-tags production` も
-  `-H windowsgui`（コンソールを出さない）も入っている。タグを足す口は `EXTRA_TAGS`
+- ⚠️ **`BUILD_FLAGS` と `LDFLAGS` を上書きしないこと。** あちらには `-tags production` も
+  `-H windowsgui`（コンソールを出さない）も埋め込む版も入っている。タグを足す口は `EXTRA_TAGS`
 - ⚠️ **`wails3 dev` と `wails3 package` に `-tags` は無い。** 開発モードで焼き込みを
   試すなら `task build:embed` した exe を直接起動する

@@ -25,7 +25,7 @@ type services struct {
 
 // newServices は Service を作る（設定を読み、読めなければ ⚠ に載せる。中身は `ikkyokuapp.NewServices`）。
 func newServices(issues *ikkyokuapp.IssueService) services {
-	sv := ikkyokuapp.NewServices(appVersion(), issues)
+	sv := ikkyokuapp.NewServices(displayVersion(), issues)
 	cfg := sv.Cfg
 	captureSvc := NewCaptureService(cfg.SutemeDataDir, cfg.SutemeModelDir, cfg.SutemeSourceOr())
 	return services{Services: sv, capture: captureSvc}
