@@ -42,6 +42,9 @@ type Shot struct {
 	// `StudyService.FrameFits` に渡し、合えば比べる相手を今の 1 枚に替える（`SetCellBase`）。
 	// ⚠️ **nil は「測っていない」・空は「何も変わっていない」**（`FrameFits` は測った 1 枚なら空でも呼ぶ。潰さないこと）。
 	Cells []int
+	// Still は**変わっていないと言い切れるマス**（比べる相手から 1 割も変わっていない。2026-12-26。`cellStill`）。
+	// 静止した盤を読み違えた手を控えないために使う（`app` の `followRefuseStill`）。
+	Still []int
 	// Faint は**薄く変わったマス**（`Cells` に入るほどではないが、揺れより大きく変わったマス。2026-12-07。`cellFaint`）。
 	// 実物の盤を上から撮った中継では、歩が 1 マス動いても元のマスの変わり方が「変わった」の線をまたいで揺れ、
 	// 行き先だけが変わったように見えて角打ちと読んだ。受ける側は**打つ手で説明が付いたときだけ**「動いたかもしれない」マスとして使う。
@@ -231,6 +234,8 @@ type captureFollow struct {
 	// 駒を掴んで行き先が光っているだけの組。⚠️ **この組のあいだは「変わっていない」に数える**（`gate`）——
 	// 81 マスを読まず、組が変われば（指した）すぐ速い経路に入る。保険（`gateSkipMax`）は残る。比べる相手を替えたら忘れる。
 	cellsUnmoved frameCells
+	// faintRead は**81 マスで確かめた、薄く変わったマス**（2026-12-26。`faintUnread`）。比べる相手を替えるか、手が見つかったら忘れる。
+	faintRead frameCells
 	// followMisses は**繋げなかった周を残した枚数**（2026-09-15）。
 	//
 	// ⚠️ **見送りを全部残さない方針の例外。** 1 秒ごとの空振りは残さないが、
@@ -365,7 +370,7 @@ func (s *Camera) CaptureQuiet() (Shot, error) {
 	}
 	// ⚠️ **変わったマスだけで済むなら 81 マスを読まない**（速い経路。2026-10-07。`celldiff.go`）。
 	if fc.ok {
-		result.Cells, result.Faint = fc.cells, fc.faint
+		result.Cells, result.Faint, result.Still = fc.cells, fc.faint, fc.still
 	}
 	if s.fastCells(fc) {
 		if len(fc.cells) == 0 {
@@ -400,7 +405,7 @@ func (s *Camera) RecognizeQuiet() (Shot, error) {
 	// ⚠️ **ここへ来た組は「速い経路で決まらなかった組」として覚える**（`cellsFailed`。2026-10-07）。
 	// 同じ組が続いても、ふるいはもう「止まった」と見なさない（毎周 81 マスを読み直さない）。
 	if fc := s.cellsOf(img); fc.ok {
-		result.Cells, result.Faint = fc.cells, fc.faint
+		result.Cells, result.Faint, result.Still = fc.cells, fc.faint, fc.still
 		s.markCellsFailed(fc)
 	}
 	return s.readQuiet(img, region, result), nil
@@ -415,7 +420,8 @@ func (s *Camera) readQuiet(img image.Image, region ikkyoku.Region, result Shot) 
 	// ⚠️ **ここで落としても `OffBoard` として返すこと**（`Skipped` にしない）——
 	// 受ける側から見れば**「別の盤が映っている」に変わりは無い**ので、
 	// 安くなっただけで画面の振る舞いを変えない。
-	if kind, why := s.detectGate(img, region); kind != "" {
+	kind, why, found := s.detectGate(img, region)
+	if kind != "" {
 		// **盤が見つからない**ときは SFEN が空のまま（＝ 今までどおり
 		// 「盤が映っていません」）。**別の盤**のときだけ `OffBoard` を立てる。
 		if kind == detectOff {
@@ -432,7 +438,7 @@ func (s *Camera) readQuiet(img image.Image, region ikkyoku.Region, result Shot) 
 	// ⚠️ **認識に失敗しても成功として返す**（設計原則3）。呼び出し側は
 	// 盤面が空なら見送るだけで、**追従そのものは続く。**
 	started := time.Now()
-	board, err := recognize.FromImage(img)
+	board, err := recognize.FromImage(img, recognize.InRegion(found)) // 盤は上で探してある
 	// **かかった時間を毎回出す**（2026-10-07）。エンジンと CPU を取り合うと 2 秒強が 8 秒に延びた。
 	log.Follow.Info("81 マスを読みました（追跡）", "ms", time.Since(started).Milliseconds())
 	if err != nil {

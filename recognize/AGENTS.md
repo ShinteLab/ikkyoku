@@ -32,7 +32,8 @@
 | `WithHandTo(side)` | **使わない。** 先後の割り振りは盤面から決まらない（設計原則5）。人間が決める |
 | `WithTurn` / `WithMoveNumber` | 未使用。手番を持つのは Phase 3 の局面矯正層の仕事 |
 | `WithPredictor(p)` | `ReadCells` でだけ使う（`Set.Use` で差し替えた推論器をそのまま渡す）。`Recognize` の学習データの指定は `SetPredictor` 側で一括して行っている（`_docs/recognize-training.md`） |
-| `WithRegion` / `WithRect` | 未使用。ガイド枠で盤だけを切り出している前提。将来ガイド枠の座標を渡す余地はある |
+| `WithRegion` | **同じ 1 枚を `DetectRegion` に掛けて見つけた盤を渡すときだけ**（`recognize.InRegion`。2026-12-26。追従が盤を 2 回探さない）。⚠️ **別の 1 枚の盤・ガイド枠の座標を渡さない**（盤の位置がわずかにずれても読みが変わる） |
+| `WithRect` | 未使用 |
 
 `recognize.FromImage` は `...recognize.Option`（= `suteme.Option` の型エイリアス）を
 受け取るので、必要になった呼び出し側がその場で指定できる。**ikkyoku 側でオプションを

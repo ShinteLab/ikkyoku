@@ -38,6 +38,9 @@ const (
 	// 実物の盤を上から撮った中継（高槻）では、歩が 1 マス動いた手で行き先が 0.40・元のマスが 0.29〜0.31 と
 	// `cellChanged` をまたぎ、照明の揺れで動いていないマスが最大 0.18 だった。⚠️ **当て推量**（その 1 局でしか測っていない）。
 	cellFaint = 0.2
+	// cellStill は「変わっていない」と言い切れる割合の上限（`Shot.Still`。2026-12-26）。2026-12-24 の中継では、駒が来たマスは
+	// 最小 0.21、手の被らない 1 枚の動いていないマスはほとんどこれ以下だった。
+	cellStill = 0.1
 	// cellFastMax は速い経路で手順を割り出す変わったマスの数の上限（2 手で 4 マス + 前の手の色付け 2 マス + 余裕）。
 	// ⚠️ **解析タブ側の `followCellsMax` と同じ値にすること**（あちらが超えた組を 81 マスへ回す）。
 	cellFastMax = 8
@@ -99,7 +102,35 @@ func (s *Camera) SetCellBase() {
 func (s *Camera) setCellBaseLocked(img image.Image) {
 	s.fol.cellBase = img
 	s.fol.cellGen++
-	s.fol.gateCells, s.fol.cellsFailed, s.fol.cellsUnmoved = frameCells{}, frameCells{}, frameCells{}
+	s.fol.gateCells, s.fol.cellsFailed, s.fol.cellsUnmoved, s.fol.faintRead = frameCells{}, frameCells{}, frameCells{}, frameCells{}
+}
+
+// faintUnread は fc が**薄く変わったマスだけで、その中にまだ 81 マスで確かめていないマスがある**かを返す（2026-12-26）。
+//
+// 駒と盤の色が近い中継では、駒が動いたマスの変わり方が `cellChanged` に届かない。2026-12-24 の中継の録画では、手の被らない
+// 1 枚で動いたマスが 0.15〜0.6、ほかのマスはほとんど 0.1 以下（最大 0.21）だった。届かない手を「どのマスも変わっていない」と
+// 省いていたので、保険の 1 枚（当時 約 12 秒）まで気づかなかった（△4六歩打 0.23・△5三角 0.27 / 0.24・△4四金 0.17 / 0.23）。
+//
+// ⚠️ **手を割り出さずに 81 マスを読むこと。** 動いた 2 マスの片方が薄いほうの線（`cellFaint`）にも届かないことがあり（△4四金 の
+// 4三 は 0.17）、薄いマスだけから手を割り出すと打つ手に化ける。⚠️ **線（`cellChanged`）を下げて代えないこと**（手の影や照明の
+// 揺れまで「変わったマス」になり、速い経路の組が崩れる）。
+func (f *captureFollow) faintUnread(fc frameCells) bool {
+	if !fc.ok || len(fc.cells) > 0 || len(fc.faint) == 0 {
+		return false
+	}
+	seen := f.faintRead
+	return !seen.ok || seen.gen != fc.gen ||
+		slices.ContainsFunc(fc.faint, func(i int) bool { return !slices.Contains(seen.faint, i) })
+}
+
+// markFaintRead は fc の薄いマスを**81 マスで確かめたマス**に足す。線の上で出たり消えたりするマスで読み直さないよう、溜める。
+// 忘れるのは、比べる相手を替えたとき（`setCellBaseLocked`）と、手が見つかったとき（`ForgetUnmoved`。確かめの 1 枚も読む）。
+func (f *captureFollow) markFaintRead(fc frameCells) {
+	seen := f.faintRead
+	if !seen.ok || seen.gen != fc.gen {
+		seen = frameCells{ok: true, gen: fc.gen}
+	}
+	f.faintRead = frameCells{ok: true, gen: fc.gen, faint: append(slices.Clone(seen.faint), fc.faint...)}
 }
 
 // CellsUnclear は**直前に撮った 1 枚の変わったマスの組を決まらなかった組として覚え、組が変わるのを待たせる**（2026-10-08）。
@@ -131,7 +162,7 @@ func (s *Camera) CellsUnclear() {
 // （ゲーム画面の ▲7八金 で踏んだ）。
 func (s *Camera) ForgetUnmoved() {
 	s.mu.Lock()
-	s.fol.cellsUnmoved = frameCells{}
+	s.fol.cellsUnmoved, s.fol.faintRead = frameCells{}, frameCells{}
 	s.mu.Unlock()
 }
 
@@ -159,8 +190,10 @@ func (s *Camera) CellsUnmoved() {
 // frameCells は**1 枚の、比べる相手から変わったマス**（撮った画像の向きの 81 マスの番号。`cellsOf`。2026-10-07）。
 type frameCells struct {
 	cells []int
-	// faint は薄く変わったマス（`cellFaint` 以上 `cellChanged` 未満。ふるいの「同じ組か」には使わない）。
+	// faint は薄く変わったマス（`cellFaint` 以上 `cellChanged` 未満。`same` では比べない）。
 	faint []int
+	// still は変わっていないと言い切れるマス（`cellStill` 未満。`Shot.Still`）。
+	still []int
 	// ok は比べられたか（比べる相手とマス割りがあり、画像の大きさが同じ）。偽なら cells は nil。
 	ok bool
 	// gen は比べた相手の版（`captureFollow.cellGen`）。
@@ -187,16 +220,18 @@ func (s *Camera) cellsOf(img image.Image) frameCells {
 		return frameCells{}
 	}
 	cells := []int{}
-	var faint []int
+	var faint, still []int
 	for i, v := range ratios {
 		switch {
 		case v >= cellChanged:
 			cells = append(cells, i)
 		case v >= cellFaint:
 			faint = append(faint, i)
+		case v < cellStill:
+			still = append(still, i)
 		}
 	}
-	return frameCells{cells: cells, faint: faint, ok: true, gen: gen}
+	return frameCells{cells: cells, faint: faint, still: still, ok: true, gen: gen}
 }
 
 // markCellsFailed は fc を**速い経路で決まらなかった組**として覚える（`cellsFailed`）。
@@ -317,18 +352,19 @@ func (s *Camera) fastCells(fc frameCells) bool {
 		return true
 	}
 	if len(fc.cells) > 0 {
-		names := make([]string, 0, len(fc.cells))
-		for _, i := range fc.cells {
-			names = append(names, cellName(i))
-		}
-		faint := make([]string, 0, len(fc.faint))
-		for _, i := range fc.faint {
-			faint = append(faint, cellName(i))
-		}
-		log.Follow.Info("変わったマス（先端と合っていた 1 枚と）", "マス", strings.Join(names, ","), "薄いマス", strings.Join(faint, ","),
+		log.Follow.Info("変わったマス（先端と合っていた 1 枚と）", "マス", cellNames(fc.cells), "薄いマス", cellNames(fc.faint),
 			"ふるい", why)
 	}
 	return true
+}
+
+// cellNames はマスの番号の並びを "7g,7f" の形にする（ログ用）。
+func cellNames(cells []int) string {
+	names := make([]string, 0, len(cells))
+	for _, i := range cells {
+		names = append(names, cellName(i))
+	}
+	return strings.Join(names, ",")
 }
 
 // cellName は 81 マスの番号を、撮った画像の向きの USI のマス（"7g"）にする（ログ用）。
