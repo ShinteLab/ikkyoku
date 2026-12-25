@@ -51,7 +51,10 @@ overlay() {
 setup() {
   if [ ! -x "$wails3" ]; then
     # ⚠️ **CGO_ENABLED=0**。付けないと Linux の GTK / WebKit を探して落ちる（bindings の生成には要らない）。
-    step wails3 env CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+    # 版は _cmd/ikkyoku/go.mod から取る（ここに書くと、上げたときに置いていかれる）。
+    local ver
+    ver=$(sed -nE 's#^(require)?[[:space:]]*github\.com/wailsapp/wails/v3 (v[^[:space:]]+).*#\2#p' "$root/_cmd/ikkyoku/go.mod")
+    step wails3 env CGO_ENABLED=0 go install "github.com/wailsapp/wails/v3/cmd/wails3@$ver"
   fi
   step bindings sh -c "cd '$root/_cmd/ikkyoku' && GOOS=windows '$wails3' generate bindings -ts -i"
   if [ ! -d "$root/_cmd/ikkyoku/frontend/node_modules" ]; then
