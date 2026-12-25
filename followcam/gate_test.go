@@ -153,7 +153,7 @@ func TestResetGate(t *testing.T) {
 // ⚠️ **追う盤が決まっていなければ通すこと。**
 func TestDetectGatePassesWithoutAnchor(t *testing.T) {
 	s := &Camera{}
-	if kind, _ := s.detectGate(gateFrame(), ikkyoku.Region{X: 1, Y: 2, Width: 3, Height: 4}); kind != "" {
+	if kind, _, _ := s.detectGate(gateFrame(), ikkyoku.Region{X: 1, Y: 2, Width: 3, Height: 4}); kind != "" {
 		t.Fatalf("追う盤が決まっていないのに落としました: %q", kind)
 	}
 }
@@ -165,7 +165,7 @@ func TestDetectGatePassesWhenFrameMoved(t *testing.T) {
 	s := gateService()
 	s.fol.anchorRegion = ikkyoku.Region{X: 10, Y: 10, Width: 400, Height: 300}
 	moved := ikkyoku.Region{X: 40, Y: 10, Width: 400, Height: 300}
-	if kind, _ := s.detectGate(gateFrame(), moved); kind != "" {
+	if kind, _, _ := s.detectGate(gateFrame(), moved); kind != "" {
 		t.Fatalf("枠を動かしたのに落としました: %q", kind)
 	}
 }

@@ -21,6 +21,24 @@ const MinRegionConfidence = 0.5
 type BoardRegion struct {
 	Rect       image.Rectangle `json:"rect"`
 	Confidence float64         `json:"confidence"`
+
+	// found は suteme が見つけた盤そのもの（マス割りまで。`InRegion` が渡す）。
+	found *suteme.BoardRegion
+}
+
+// InRegion は**見つけてある盤を渡して、`FromImage` に盤を探し直させない**（2026-12-26）。
+//
+// 盤の検出は 81 マスの読みの半分ほどの時間がかかる。追従は読む前に盤の有無を見る（`followcam` の `detectGate`）ので、
+// 同じ 1 枚で 2 回探していた。12/24 の中継の録画 200 枚を 3 周読ませ、盤の見つかった 513 回すべてで、探し直したときと盤面が一致した。
+//
+// ⚠️ **渡してよいのは、同じ 1 枚を `DetectRegion` に掛けて返った値だけ。** 前の 1 枚の盤を使い回すと読みが変わる
+// （同じ録画で、最初の 1 枚の盤を使い回すと一致は 480 回中 258 回）。
+// 盤を持たない値（ゼロ値・矩形だけ作った値）なら何もしない（今までどおり探す）。
+func InRegion(r BoardRegion) Option {
+	if r.found == nil {
+		return nil // suteme は nil のオプションを読み飛ばす
+	}
+	return suteme.WithRegion(r.found)
 }
 
 // DetectRegion は画像の中から盤面の矩形を探す。**駒種は見ない。**
@@ -45,7 +63,7 @@ func DetectRegion(img image.Image) (BoardRegion, error) {
 		return BoardRegion{}, fmt.Errorf("ikkyoku/recognize: 盤面を検出できませんでした")
 	}
 	conf := suteme.ValidateBoard(img, br)
-	region := BoardRegion{Rect: br.Bounds, Confidence: conf}
+	region := BoardRegion{Rect: br.Bounds, Confidence: conf, found: br}
 	if conf < MinRegionConfidence {
 		return region, fmt.Errorf("ikkyoku/recognize: 盤面らしい矩形が見つかりませんでした(信頼度 %.2f)", conf)
 	}

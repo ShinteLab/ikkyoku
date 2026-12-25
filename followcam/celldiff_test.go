@@ -386,3 +386,116 @@ func TestComparePieces(t *testing.T) {
 		t.Fatalf("盤の外のマスを測りました: %v", got[1])
 	}
 }
+
+// faintMoved は paintFaint の 1 枚で、マスの縁（変わったマスの測りに入らない外側 15%）も塗って、盤全体の差が線を越えるようにしたもの。
+func faintMoved(cells ...int) *image.RGBA {
+	img := gateFrame()
+	for _, i := range cells {
+		paintFaint(img, i/9, i%9)
+		x0, y0 := gateBoard.Min.X+i%9*20, gateBoard.Min.Y+i/9*20
+		for x := x0; x < x0+20; x++ {
+			img.SetRGBA(x, y0, color.RGBA{R: 30, G: 20, B: 10, A: 255})
+			img.SetRGBA(x, y0+1, color.RGBA{R: 30, G: 20, B: 10, A: 255})
+		}
+	}
+	return img
+}
+
+// paintFaint は (r, c) のマスの内側の 1/4 ほどだけを塗る（薄く変わったマス。`cellFaint` 以上 `cellChanged` 未満）。
+func paintFaint(img *image.RGBA, r, c int) *image.RGBA {
+	x0, y0 := gateBoard.Min.X+c*20+3, gateBoard.Min.Y+r*20+3
+	for y := y0; y < y0+7; y++ {
+		for x := x0; x < x0+7; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: 30, G: 20, B: 10, A: 255})
+		}
+	}
+	return img
+}
+
+// faintService は比べる相手を入れ、1 枚目を通し、演出の無い盤で落ち着かせた Camera。
+func faintService(t *testing.T) *Camera {
+	t.Helper()
+	s := fastService()
+	s.fol.lastQuiet = gateFrame()
+	s.SetCellBase()
+	s.gateImg(gateFrame())
+	fc := s.cellsOf(paintFaint(gateFrame(), 5, 5))
+	if !fc.ok || len(fc.cells) != 0 || !slices.Equal(fc.faint, []int{50}) {
+		t.Fatalf("前提: 薄いマスが 1 つのはず: %+v", fc)
+	}
+	return s
+}
+
+// ⚠️ **薄く変わったマスだけの 1 枚を「どのマスも変わっていない」で省かないこと**（2026-12-26）。駒と盤の色が近い中継で、
+// △4六歩打（0.23）などが保険の 1 枚まで入らなかった。⚠️ **速い経路には渡さず 81 マスを読むこと**・
+// ⚠️ **同じマスは 1 回だけ**（照明の揺れで読み続けない）。
+func TestGateReadsFaintOnce(t *testing.T) {
+	s := faintService(t)
+	faint := faintMoved(50)
+	if got := s.gateImg(faint); got != gateSkipMoving {
+		t.Fatalf("変わった 1 枚目で %q（止まるのを待つはず）", got)
+	}
+	if got := s.gateImg(faint); got != "" || s.fol.gateRead != gateReadFaint {
+		t.Fatalf("止まったのに %q / %q（読むはず）", got, s.fol.gateRead)
+	}
+	if _, _, fast := s.fastImg(faint); fast {
+		t.Fatal("薄いマスだけの 1 枚を速い経路に渡しました")
+	}
+	// 一度戻って、また同じマスが薄く変わった（揺れ）。もう読まない。
+	s.gateImg(gateFrame())
+	s.gateImg(gateFrame())
+	for i := 0; i < 3; i++ {
+		if got := s.gateImg(faint); got == "" {
+			t.Fatalf("%d 周目: 確かめたマスなのに読みました（%q）", i, s.fol.gateRead)
+		}
+	}
+	// 別のマスが加われば読む。
+	more := faintMoved(50, 20)
+	s.gateImg(more)
+	if got := s.gateImg(more); got != "" || s.fol.gateRead != gateReadFaint {
+		t.Fatalf("新しい薄いマスが増えたのに %q / %q", got, s.fol.gateRead)
+	}
+}
+
+// ⚠️ **盤全体が動いていても、薄いマスの組が 2 枚続けて同じなら読むこと。手が見つかったら忘れること**（確かめの 1 枚を読む）・
+// ⚠️ **比べる相手を替えても忘れること**。
+func TestGateReadsFaintWhileMoving(t *testing.T) {
+	s := gameService(t)
+	frame := func(n int) *image.RGBA { return paintFaint(gameFrame(n), 5, 5) }
+	if fc := s.cellsOf(frame(1)); len(fc.cells) != 0 || !slices.Equal(fc.faint, []int{50}) {
+		t.Fatalf("前提: 薄いマスが 1 つのはず: %+v", fc)
+	}
+	s.gateImg(frame(1))
+	if got := s.gateImg(frame(2)); got != "" || s.fol.gateRead != gateReadFaint {
+		t.Fatalf("2 枚続けて同じ薄いマスなのに %q / %q", got, s.fol.gateRead)
+	}
+	if got := s.gateImg(frame(3)); got != cellSkipSame {
+		t.Fatalf("確かめたマスなのに %q", got)
+	}
+	s.ForgetUnmoved() // 手が見つかった（控えた）
+	if got := s.gateImg(frame(4)); got != "" || s.fol.gateRead != gateReadFaint {
+		t.Fatalf("手が見つかったあとの確かめで %q / %q", got, s.fol.gateRead)
+	}
+	s.SetCellBase()
+	if s.fol.faintRead.ok {
+		t.Fatal("比べる相手を替えたのに、確かめたマスが残っています")
+	}
+}
+
+// ⚠️ **盤全体の差が線（`gateChangedRatio`）に届かなくても、薄いマスが残っていれば保険の 1 枚を待たずに読むこと**。
+// ⚠️ **最初の 1 周は「変わっていない」と返すこと**（控えた手の確かめに使う）。
+func TestGateReadsFaintBelowRatio(t *testing.T) {
+	s := faintService(t)
+	faint := paintFaint(gateFrame(), 5, 5)
+	for i := 1; i <= faintQuiet; i++ {
+		if got := s.gateImg(faint); got != gateSkipUnchanged {
+			t.Fatalf("%d 周目で %q", i, got)
+		}
+	}
+	if got := s.gateImg(faint); got != "" || s.fol.gateRead != gateReadFaint {
+		t.Fatalf("薄いマスが残っているのに %q / %q", got, s.fol.gateRead)
+	}
+	if got := s.gateImg(faint); got != gateSkipUnchanged {
+		t.Fatalf("読んだ次の周で %q", got)
+	}
+}

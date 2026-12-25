@@ -126,6 +126,8 @@ type follower struct {
 	// awaitingCells は控えた 1 枚の、比べる相手から変わったマス（確かめの周は測らないので、足したあと `FrameFits` に渡す）。
 	// ⚠️ **落とすと、81 マスで読んだ手のあと比べる相手が替わらない**（2026-10-07 に実機で踏んだ）。
 	awaitingCells []int
+	// awaitingFaint は控えた 1 枚の、薄く変わったマス（`awaitingCells` と対。2026-12-26）。
+	awaitingFaint []int
 	// dropKey は帯に出している打った駒の候補（空なら出していない）。同じ候補を毎周出し直さない。
 	dropKey string
 	// status / statusKind は最後に出した状態の行（読んでいない周は前のまま残す）。
@@ -169,7 +171,7 @@ func (f *follower) StartFollow() error {
 	gen := fs.gen
 	fs.done = make(chan struct{})
 	done := fs.done
-	fs.lost, fs.awaiting, fs.awaitingCells, fs.dropKey = 0, false, nil, ""
+	fs.lost, fs.awaiting, fs.awaitingCells, fs.awaitingFaint, fs.dropKey = 0, false, nil, nil, ""
 	fs.status, fs.statusKind = "", ""
 	fs.mu.Unlock()
 
@@ -244,7 +246,7 @@ func (f *follower) followStop(gen int, message, kind string) <-chan struct{} {
 	fs.on = false
 	fs.gen++
 	done := fs.done
-	fs.awaiting, fs.awaitingCells, fs.dropKey = false, nil, ""
+	fs.awaiting, fs.awaitingCells, fs.awaitingFaint, fs.dropKey = false, nil, nil, ""
 	fs.status, fs.statusKind = "", ""
 	fs.mu.Unlock()
 
@@ -322,7 +324,7 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 	}
 	fs := f
 	// cells は**この周の 1 枚の、比べる相手から変わったマス**（測っていなければ nil）。
-	cells := shot.Cells
+	cells, faint := shot.Cells, shot.Faint
 	// read は**この周に 81 マスで読んだ 1 枚**（読んでいなければ nil）。見失いが続いたら仕切り直しの候補にする（2026-12-09）。
 	var read *followcam.Shot
 	var got FollowAuto
@@ -338,7 +340,7 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 		if shot.Skipped != "unchanged" || !pend {
 			fs.awaiting = false
 		}
-		pendCells := fs.awaitingCells
+		pendCells, pendFaint := fs.awaitingCells, fs.awaitingFaint
 		fs.mu.Unlock()
 		if shot.Skipped != "unchanged" || !pend {
 			f.followPublish(gen, "", "", nil) // 読んでいないので前の状態のまま
@@ -350,7 +352,7 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 			return false, err
 		}
 		// 変わっていないので、変わったマスも控えた 1 枚と同じ。
-		cells = pendCells
+		cells, faint = pendCells, pendFaint
 	case shot.Fast:
 		// **速い経路**（2026-10-07）。⚠️ **「盤が映っていない」と取り違えないこと**（SFEN が空なのは読んでいないから）。
 		fast, err := f.followCells(shot.Cells, shot.Faint, nil, nil)
@@ -377,7 +379,7 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 		if fast.LooksOnly {
 			// **変わったのは空きのマスだけで、駒は動いていない**（2026-10-08）。⚠️ **81 マスを読まない**・見送りに数えない。
 			cam.Judge(followcam.Verdict{Unmoved: true})
-			f.followSetPending(false, nil)
+			f.followSetPending(false, nil, nil)
 			f.followPublish(gen, followOk, "", nil)
 			return false, nil
 		}
@@ -385,7 +387,7 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 			// **変わったマスを説明できる手順が 1 つも無い**（2026-10-08）。⚠️ **すぐ 81 マスを読まない**（組が変わるのを待つ）・
 			// 見送りに数えない・⚠️ **控えは捨てる**（説明の付かない盤のまま、変わっていない次の 1 枚で控えた手を足さない）。
 			cam.Judge(followcam.Verdict{Unclear: true})
-			f.followSetPending(false, nil)
+			f.followSetPending(false, nil, nil)
 			f.followPublish(gen, "", "", nil)
 			return false, nil
 		}
@@ -400,14 +402,14 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 		}
 		r, ok, err := f.followRead(gen, again)
 		if err != nil || !ok {
-			f.followSetPending(false, nil)
+			f.followSetPending(false, nil, nil)
 			return false, err
 		}
 		got, read = r, &again
 	default:
 		r, ok, err := f.followRead(gen, shot)
 		if err != nil || !ok {
-			f.followSetPending(false, nil)
+			f.followSetPending(false, nil, nil)
 			return false, err
 		}
 		got, read = r, &shot
@@ -419,14 +421,18 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 		case got.Applied || got.Pending || got.AtFrame:
 			f.followCancelRestart()
 		case read != nil && got.Unseen == 0 && !got.Flipped && len(got.DropChoices) == 0 && got.Kind != FollowUnreadable:
-			f.followSetPending(false, nil)
+			f.followSetPending(false, nil, nil)
 			return f.followRestartStep(gen, *read)
 		}
 	}
+	if read != nil && got.Pending && !got.Applied && len(cells) == 0 && len(faint) == 0 && f.followRefuseStill(read.Still) {
+		// **どのマスも変わっていない 1 枚から出た手**で、駒が来たはずのマスの絵が変わっていない（2026-12-26）。読み違いなので控えない。
+		got = FollowAuto{Kind: FollowSame, Reason: "駒が来たはずのマスが変わっていません", Fit: got.Fit, State: got.State}
+	}
 	if got.Pending {
-		f.followSetPending(true, cells)
+		f.followSetPending(true, cells, faint)
 	} else {
-		f.followSetPending(false, nil)
+		f.followSetPending(false, nil, nil)
 	}
 	// 撮る側へ返す判定（`Judge`。撮る側の覚え書きを書き換えるのは周の終わりの 1 回だけ）。
 	var verdict followcam.Verdict
@@ -443,7 +449,7 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 	// ⚠️ **控えているあいだは替えない**（先端とこの 1 枚が食い違っている）。
 	atFrame := got.AtFrame
 	if !atFrame && !got.Pending && cells != nil {
-		atFrame = f.FrameFits(cells)
+		atFrame = f.frameFits(cells, faint)
 	}
 	verdict.AtFrame = atFrame
 	cam.Judge(verdict)
@@ -457,9 +463,9 @@ func (f *follower) followOnce(gen int, given *followcam.Shot) (bool, error) {
 }
 
 // followSetPending は控えの有無と、控えた 1 枚の変わったマスを覚える。
-func (f *follower) followSetPending(on bool, cells []int) {
+func (f *follower) followSetPending(on bool, cells, faint []int) {
 	f.mu.Lock()
-	f.awaiting, f.awaitingCells = on, cells
+	f.awaiting, f.awaitingCells, f.awaitingFaint = on, cells, faint
 	f.mu.Unlock()
 }
 

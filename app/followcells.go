@@ -119,7 +119,7 @@ func (f *follower) FollowCells(changed []int, read []followcam.CellPiece, promo 
 }
 
 // followCells は `FollowCells` の中身。faint は**薄く変わったマス**（撮った画像の向き。`followcam.Shot.Faint`。2026-12-07）で、
-// ⚠️ **打つ手で説明が付いたときだけ使う**（`followFaintMoves`）。
+// ⚠️ **使うのは、打つ手で説明が付いたときと、変わったマスだけでは説明が付かないとき**（`followFaintMoves`）。
 func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece, promo []PromoEvidence) (FollowAuto, error) {
 	// 控えた差し替えは、この 1 枚が同じ差し替えを言うまで「残しているだけ」にする（`followCellsRewind`）。
 	f.holdRewind()
@@ -188,12 +188,14 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 		}
 	}
 	// ⚠️ **打つ手で説明が付いたら、薄く変わったマスも動いたかもしれないとして探し直すこと**（2026-12-07。`followFaintMoves`）。
+	strict := len(rests)
 	rests = f.followFaintMoves(base, since, mask, extra, faint, rests)
-	if len(rests) == 0 && glow {
-		// 空きのマスだけが変わり、打つ手でも説明が付かない（光ったマスが少ないとき）。
-		return f.followLooksOnly(glowN), nil
-	}
-	if len(rests) == 0 {
+	// noMoves は**合う手順が 1 つも無い**ときの答え。
+	noMoves := func() (FollowAuto, error) {
+		if glow {
+			// 空きのマスだけが変わり、打つ手でも説明が付かない（光ったマスが少ないとき）。
+			return f.followLooksOnly(glowN), nil
+		}
 		// ⚠️ **推測で足した末尾の手が違っていたなら、ここで差し替えを見る**（2026-10-09。`followCellsRewind`）。
 		// 先端から先しか探さないと、待つあいだに 81 マスを読む周まで差し替えが出ない。
 		if a, done, err := f.followCellsRewind(base, since, mask, extra, read, rotated); done {
@@ -207,6 +209,23 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 		a, err := unclear(0, nil)
 		a.NoMoves = followOccupied(base, since, mask, extra) <= 1
 		return a, err
+	}
+	if len(rests) == 0 {
+		return noMoves()
+	}
+	// widened は**薄く変わったマスまで入れて、はじめて説明が付いた**か（2026-12-26。`followFaintMoves`）。
+	widened := strict == 0
+	if widened && slices.ContainsFunc(rests, followHasDrop) {
+		// ⚠️ **打つ手はここで決めない。** 動かす手の元のマスが薄い線にも届かないと、打つ手に化ける。すぐ 81 マスを読む。
+		return unclear(len(rests), nil)
+	}
+	// refuse は**割り出した手が読みや見た目で裏付けられなかった**ときの答え。⚠️ **薄いマスまで入れた手なら、手が無かったことに
+	// 戻すこと** —— 駒をつまんで行き先が薄く光っただけの組かもしれないので、今までどおり組が変わるのを待つ。
+	refuse := func(reason string) (FollowAuto, error) {
+		if widened {
+			return noMoves()
+		}
+		return FollowAuto{Kind: FollowUnreachable, Reason: reason, State: f.State()}, nil
 	}
 	// ⚠️ **控えた手と頭が揃う答えが 1 つも無ければ、ここでは決めない**（2026-12-09。`followPendingExtends`）。
 	// 控えは前の 1 枚の答えで、この 1 枚はその先へ進んだだけかもしれない。速い経路は比べる相手の局面からしか探さないので、
@@ -306,6 +325,9 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 			rests = followPickByRead(base, since, rests, followReadOnly(read, diff, rotated), rotated)
 		}
 		if len(rests) != 1 {
+			if widened {
+				return noMoves()
+			}
 			return unclear(len(rests), nil)
 		}
 		log.Follow.Info("マスを読んで手を決めました", "moves", rests[0])
@@ -341,7 +363,7 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 	// （下の `followBackedByLooks` は行き先の話。抜けたマスに駒があるのは、次の手がもう指されている印）。
 	if ok, bad, got := followVacatedByRead(base, since, moves, read, rotated); !ok {
 		log.Follow.Info("駒が抜けたはずのマスに駒が読めます（次の手がもう指されています。81 マスを読みます）", "moves", moves, "マス", bad, "読んだ駒", got)
-		return FollowAuto{Kind: FollowUnreachable, Reason: "駒が抜けたはずのマスに駒が読めます", State: f.State()}, nil
+		return refuse("駒が抜けたはずのマスに駒が読めます")
 	}
 	if ok, bad, got := followBackedByRead(base, since, moves, read, rotated); !ok {
 		// ⚠️ **読めなくても、動く前の駒と見た目が同じなら「駒が来た」証拠にする**（2026-10-08。`followBackedByLooks`）。
@@ -349,7 +371,7 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 		// 読まれ、相手が次を指して色付けが移るまで止まった。見た目の近さは 0.982（光ったマスとつまんだ駒は 0.499）。
 		if !followBackedByLooks(base, since, moves, read, looks, promo, rotated) {
 			log.Follow.Info("行き先に指した側の駒が読めません（81 マスを読みます）", "moves", moves, "マス", bad, "読んだ駒", got)
-			return FollowAuto{Kind: FollowUnreachable, Reason: "行き先に指した側の駒が読めません", State: f.State()}, nil
+			return refuse("行き先に指した側の駒が読めません")
 		}
 		log.Follow.Info("行き先は読めませんが、動く前の駒と見た目が同じなので駒が来たと見なします", "moves", moves, "マス", bad)
 		why = append(why, "行き先は見た目で確かめた（"+bad+"）")
@@ -362,7 +384,7 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 	// 本当に動いたなら行き先には同じ見た目の駒がある（近さ 0.98 前後）。光ったマスは似ていない。
 	if bad, sim, ok := followLooksDiffer(looks, promo); ok {
 		log.Follow.Info("行き先の見た目が動いた駒と違います（81 マスを読みます）", "moves", moves, "組", bad, "近さ", fmt.Sprintf("%.3f", sim))
-		return FollowAuto{Kind: FollowUnreachable, Reason: "行き先の見た目が動いた駒と違います", State: f.State()}, nil
+		return refuse("行き先の見た目が動いた駒と違います")
 	}
 	log.Follow.Info("変わったマスで手を割り出しました", "moves", moves, "足し済み", len(since))
 	if sims := followLookSims(looks, promo); sims != "" {
@@ -390,8 +412,9 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 	}
 }
 
-// followFaintMoves は、変わったマスの組と合う答え rests に**打つ手が入っていれば**、薄く変わったマス faint（撮った画像の向き）も
-// 「動いたかもしれない」として割り出し直し、増えた答えを足して返す（2026-12-07）。打つ手が無ければ rests をそのまま返す。
+// followFaintMoves は、変わったマスの組と合う答え rests に**打つ手が入っているか、答えが 1 つも無ければ**、薄く変わったマス
+// faint（撮った画像の向き）も「動いたかもしれない」として割り出し直し、増えた答えを足して返す（2026-12-07）。
+// どちらでもなければ rests をそのまま返す。
 //
 // **実機の症状**（実物の盤を上から撮った中継。高槻）: 歩を 1 マス突いた手で、行き先の変わり方が 0.40、元のマスが 0.29〜0.31 と
 // 「変わった」の線（0.3）をまたいで揺れた。元のマスが線を下回った 1 枚では行き先だけが変わったように見え、その筋には歩が居るので
@@ -400,19 +423,15 @@ func (f *follower) followCells(changed, faint []int, read []followcam.CellPiece,
 //
 // ⚠️ **答えを差し替えずに並べること**（打つ手も残す）。どちらかは今までどおり違いの出るマスを読んで選ぶ（`followPickByRead`）——
 // 元のマスが空きに読め、行き先がその駒に読めれば動かす手、元のマスに駒が残っていれば打つ手。種類の読みは候補から選ぶためにだけ使う。
-// ⚠️ **打つ手が無ければ使わない**（揺れのマスで答えを増やすと、81 マスを読む周が増えるだけ）。
+// ⚠️ **動かす手だけで説明が付いているなら使わない**（揺れのマスで答えを増やすと、81 マスを読む周が増えるだけ）。
+//
+// **答えが 1 つも無いときにも使う**のは 2026-12-26 から。駒と盤の色が近い中継（2026-12-24）で、動いた 2 マスの片方だけが
+// 「変わった」の線を越え（△同金 の 4五 0.58 と 4四 0.22）、「説明できる手が無い」と待つ上限（約 2 秒）まで待っていた。
 func (f *follower) followFaintMoves(base *position.Position, since []string, mask, extra *position.CellMask, faint []int, rests [][]string) [][]string {
-	if len(faint) == 0 || !slices.ContainsFunc(rests, followHasDrop) {
+	if len(faint) == 0 || (len(rests) > 0 && !slices.ContainsFunc(rests, followHasDrop)) {
 		return rests
 	}
-	fm := f.cellsMask(faint)
-	wide, wextra := &position.CellMask{}, &position.CellMask{}
-	for r := 0; r < 9; r++ {
-		for c := 0; c < 9; c++ {
-			wide[r][c] = mask[r][c] || fm[r][c]
-			wextra[r][c] = fm[r][c] || (extra != nil && extra[r][c])
-		}
-	}
+	wide, wextra := followWiden(mask, extra, f.cellsMask(faint))
 	if wide.Count() > followCellsMax {
 		return rests
 	}
@@ -430,11 +449,59 @@ func (f *follower) followFaintMoves(base *position.Position, since []string, mas
 			out = append(out, rest)
 		}
 	}
-	if len(out) > len(rests) {
+	if len(rests) == 0 && len(out) > 0 {
+		log.Follow.Info("薄く変わったマスも動いたと見れば説明が付きます（行き先を読んで確かめます）", "答え", out, "薄いマス", len(faint))
+	} else if len(out) > len(rests) {
 		log.Follow.Info("打つ手で説明が付きましたが、薄く変わったマスも動いたなら別の手もあります（違いの出るマスを読みます）",
 			"打つ手を含む答え", rests, "答え", out, "薄いマス", len(faint))
 	}
 	return out
+}
+
+// followWiden は薄く変わったマス faint を「動いたかもしれない」マスとして足した組（変わったマス・見た目だけ変わってよいマス）を返す。
+func followWiden(mask, extra, faint *position.CellMask) (wide, wextra *position.CellMask) {
+	wide, wextra = &position.CellMask{}, &position.CellMask{}
+	for r := 0; r < 9; r++ {
+		for c := 0; c < 9; c++ {
+			wide[r][c] = mask[r][c] || faint[r][c]
+			wextra[r][c] = faint[r][c] || (extra != nil && extra[r][c])
+		}
+	}
+	return wide, wextra
+}
+
+// followRefuseStill は、控えた手で**駒が来たはずのマスが、比べる相手の 1 枚から変わっていない**なら控えを捨てて真を返す
+// （2026-12-26）。still は変わっていないと言い切れるマス（撮った画像の向き。`followcam.Shot.Still`）。
+//
+// **きっかけ**（高槻の録画）: 静止した盤を保険の 1 枚で読み、空きの 1三 を金と読み違えて △1三金打 を控えた。控えは次の手が指されるまで
+// 残り、△2九飛成 の 1 枚で「控えの先からも説明が付く」（`followPendingExtends`）と採られて、手番のずれた手順が続いた。
+// 読みは 1 枚の中では疑えないが、**駒が来たなら絵は必ず変わる**。
+//
+// ⚠️ **比べる相手の局面と中身が同じマスは見ないこと**（▲6八角成 △同金 のように、取り合って元と同じ駒に戻ったマスは変わらない）。
+// ⚠️ **比べる相手の局面が分からなければ捨てない**（今までどおり次の 1 枚で確かめる）。
+func (f *follower) followRefuseStill(still []int) bool {
+	moves := f.pendingMoves()
+	base, since, _, ok := f.followFromBase()
+	if len(moves) == 0 || len(still) == 0 || !ok {
+		return false
+	}
+	final := followBoard(base, since, moves)
+	if final == nil {
+		return false
+	}
+	mask := f.cellsMask(still)
+	for _, i := range followArrivals(base, since, moves) {
+		was, err1 := base.Board.At(i/9, i%9)
+		now, err2 := final.At(i/9, i%9)
+		if err1 != nil || err2 != nil || was == now || !mask[i/9][i%9] {
+			continue
+		}
+		log.Follow.Info("駒が来たはずのマスが、先端と合っていた 1 枚から変わっていません（読み違いと見て控えません）",
+			"moves", moves, "マス", followCellName(i))
+		f.setPending(nil)
+		return true
+	}
+	return false
 }
 
 // followHasDrop は手順 moves に打つ手が入っているか。
@@ -864,7 +931,12 @@ func followCellFits(c position.Cell, piece string) bool {
 // （2026-10-07 に実機で踏んだ。変わったマスが 10 → 34 と増え続けた）。**画素の変化と、足した手の
 // 動かすマスが合うか**で確かめる（`position.ChangedFits`）。
 // cells は撮った画像の向きのマスの番号（`followcam.Shot.Cells`）。
-func (f *follower) FrameFits(cells []int) bool {
+func (f *follower) FrameFits(cells []int) bool { return f.frameFits(cells, nil) }
+
+// frameFits は `FrameFits` の中身。faint は薄く変わったマス（`followcam.Shot.Faint`。2026-12-26）で、**足した手が動かしていれば
+// 変わったマスに数え、動かしていなければ見ない**（駒と盤の色が近い中継では、動いたマスが「変わった」の線に届かない。落とすと
+// 比べる相手が古いまま残る）。
+func (f *follower) frameFits(cells, faint []int) bool {
 	base, since, extra, ok := f.followFromBase()
 	if !ok {
 		return false
@@ -872,13 +944,17 @@ func (f *follower) FrameFits(cells []int) bool {
 	mask := f.cellsMask(cells)
 	if len(since) == 0 {
 		// 何も足していない。何も変わっていなければ（露出の揺れだけ）合っている。
-		return mask.Count() == 0
+		// ⚠️ **薄く変わったマスがあれば合っていると言わない**（読めなかった手を、比べる相手の絵に取り込んでしまう）。
+		return mask.Count() == 0 && len(faint) == 0
 	}
 	to := base.Clone()
 	for _, m := range since {
 		if to.ApplyMove(m) != nil {
 			return false
 		}
+	}
+	if len(faint) > 0 {
+		mask, extra = followWiden(mask, extra, f.cellsMask(faint))
 	}
 	if !position.ChangedFits(base.Board, to.Board, mask, extra) {
 		return false

@@ -324,7 +324,13 @@ followProbe ─> Rank（候補から選ぶ。29µs）─┬─ 読めていな�
   ⚠️ **空きに読めたら、どの候補とも合わない**・⚠️ **将棋の見込みで選ばない**。
   ⚠️ **打つ手で説明が付いたら、薄く変わったマス（`followcam.Shot.Faint`）も動いたかもしれないとして割り出し直し、答えを足す**
   （2026-12-07。`followFaintMoves`。中継セッションは `followCells` に `Shot.Faint` を渡す。公開の `FollowCells` は薄いマス無し）。
-  ⚠️ **打つ手は残して並べる**（選ぶのは違いの出るマスの読み）・⚠️ **打つ手が無ければ使わない**。
+  ⚠️ **打つ手は残して並べる**（選ぶのは違いの出るマスの読み）・⚠️ **動かす手だけで説明が付くなら使わない**。
+  ⚠️ **答えが 1 つも無いときも薄いマスを足して割り出す**（2026-12-26）。そこで出た**打つ手は決めずに 81 マスへ**回し、
+  **行き先・抜けたマス・見た目の裏付けが取れなければ `NoMoves` に戻す**（組が変わるのを待つ）。比べる相手を替えるか（`frameFits`）でも、
+  足した手が動かした薄いマスは変わったマスに数える。`TestFollowCellsFaintCompletesMove` / `…FaintUnbackedWaits` /
+  `…FaintDropIsReadWhole` / `TestFrameFitsFaint`
+- ⚠️ **変わったマスも薄いマスも無い 1 枚から出た手は、行き先の絵が変わっていなければ控えを捨てる**（2026-12-26。`followRefuseStill`・
+  `TestFollowRefuseStill`）。⚠️ **比べる相手と中身が同じになるマスは見ない**（取り合って元の駒に戻ったマスは変わらない）
   `TestFollowCellsFaintSourceIsNotADrop` / `TestFollowCellsFaintKeepsRealDrop` / `TestFollowCellsFaintIgnoredWithoutDrop`
   ⚠️ **その前に、控えた手と合う候補があれば絞ること**（▲3三角成 を控えたあと △同金 で成ったかどうかが盤から消えた 1 枚。
   2026-10-07 に実機で踏んだ）。⚠️ **ただし打った駒の種類で分かれ、違いの出るマスの読みが控えのどれとも合わないなら絞らず、

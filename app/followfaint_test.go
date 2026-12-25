@@ -124,3 +124,102 @@ func TestFollowCellsRewindNeedsNewArrival(t *testing.T) {
 		t.Fatalf("本譜 = %v", got)
 	}
 }
+
+// ⚠️ **変わったマスだけで説明が付かなければ、薄く変わったマスも入れて割り出すこと**（2026-12-26。`followFaintMoves`）。
+// 駒と盤の色が近い中継で、動いた 2 マスの片方だけが「変わった」の線を越え、待つ上限（約 2 秒）まで待っていた。
+func TestFollowCellsFaintCompletesMove(t *testing.T) {
+	for _, c := range []struct{ name, strong, faint string }{
+		{"元のマスが薄い", "7f", "7g"},
+		{"行き先が薄い", "7g", "7f"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := following(t)
+			s.markBase()
+			a := followFaint(t, s, cellIdx(c.strong), cellIdx(c.faint), "7g7f")
+			if !a.Pending {
+				t.Fatalf("控えていません: %+v", a)
+			}
+			a, err := s.FollowConfirm()
+			if err != nil || !a.Applied || !slices.Equal(a.Moves, []string{"7g7f"}) {
+				t.Fatalf("▲7六歩 になっていません: %+v（%v）", a, err)
+			}
+		})
+	}
+}
+
+// ⚠️ **薄いマスまで入れた手が読みで裏付けられなければ、手が無かったことに戻すこと**（`NoMoves`。組が変わるのを待つ）。
+// 駒をつまんで行き先が薄く光っただけの 1 枚で、すぐ 81 マスを読み続けない。
+func TestFollowCellsFaintUnbackedWaits(t *testing.T) {
+	s, _ := following(t)
+	s.markBase()
+	a := followFaint(t, s, cellIdx("7g"), cellIdx("7f")) // 盤は平手のまま
+	if a.Pending || a.Applied || !a.NoMoves {
+		t.Fatalf("待つ側に戻っていません: %+v", a)
+	}
+}
+
+// ⚠️ **薄いマスまで入れて打つ手になったら、速い経路で決めずに 81 マスへ回すこと**（待たせない）。動かす手の元のマスが
+// 薄い線にも届かないと、打つ手に化ける。
+func TestFollowCellsFaintDropIsReadWhole(t *testing.T) {
+	s := faintStudy(t)
+	// 薄く変わったのは 2八 と空いている 5五。2八 の飛車は 5五 へ行けないので、合うのは持ち駒の角を打つ手だけ。
+	a, err := s.follow.followCells(nil, cellIdx("5e", "2h"), nil, nil)
+	if err != nil {
+		t.Fatalf("followCells: %v", err)
+	}
+	if a.Pending || a.Applied || a.NoMoves || len(a.ReadCells) > 0 {
+		t.Fatalf("81 マスへ回していません: %+v", a)
+	}
+}
+
+// ⚠️ **薄いマスを動かした手でも、比べる相手を替えられること**（`frameFits`）。落とすと比べる相手が古いまま残る。
+// ⚠️ **何も足していないのに薄いマスがあるなら、合っていると言わないこと**。
+func TestFrameFitsFaint(t *testing.T) {
+	s, _ := following(t)
+	s.markBase()
+	if s.follow.frameFits([]int{}, cellIdx("7f")) {
+		t.Fatal("手を足していないのに、薄く変わった 1 枚を合っていると言いました")
+	}
+	guessMoves(t, s, "7g7f")
+	if s.follow.frameFits(cellIdx("7f"), nil) {
+		t.Fatal("前提: 元のマスが変わっていないなら合わない")
+	}
+	if !s.follow.frameFits(cellIdx("7f"), cellIdx("7g", "1a")) {
+		t.Fatal("薄いマスを入れれば説明が付くのに、合わないと言いました")
+	}
+}
+
+// ⚠️ **静止した盤の読み違いを控えたままにしないこと**（2026-12-26。`followRefuseStill`）。駒が来たはずのマスの絵が変わって
+// いなければ、控えを捨てる。⚠️ **そのマスが変わっていれば残すこと**・⚠️ **比べる相手と中身が同じになるマスでは捨てないこと**。
+func TestFollowRefuseStill(t *testing.T) {
+	pend := func(s *StudyService, moves ...string) {
+		s.follow.setPending(&followPending{tip: s.follow.mainTip(), moves: moves})
+	}
+	s := faintStudy(t)
+	pend(s, "B*5e")
+	if s.follow.followRefuseStill(cellIdx("5d", "1a")) || len(s.follow.pendingMoves()) == 0 {
+		t.Fatal("行き先が変わっているのに控えを捨てました")
+	}
+	if !s.follow.followRefuseStill(cellIdx("5e", "1a")) || len(s.follow.pendingMoves()) != 0 {
+		t.Fatal("行き先が変わっていないのに控えを残しました")
+	}
+	// 比べる相手を覚えていなければ捨てない。
+	pend(s, "B*5e")
+	s.follow.base = nil
+	if s.follow.followRefuseStill(cellIdx("5e")) {
+		t.Fatal("比べる相手が無いのに控えを捨てました")
+	}
+	// ▲2二角成 △同銀 の先端で、比べる相手は角交換の前。▲7八金 △3一銀 と戻った 3一 は中身が同じなので見ない。
+	s, _ = following(t)
+	for _, m := range []string{"7g7f", "3c3d"} {
+		if _, err := s.Play(m); err != nil {
+			t.Fatalf("Play(%q): %v", m, err)
+		}
+	}
+	s.markBase()
+	guessMoves(t, s, "8h2b+", "3a2b", "6i7h")
+	pend(s, "2b3a")
+	if s.follow.followRefuseStill(cellIdx("3a")) {
+		t.Fatal("比べる相手と中身が同じマスで控えを捨てました")
+	}
+}
