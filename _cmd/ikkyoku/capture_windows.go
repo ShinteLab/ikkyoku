@@ -108,8 +108,8 @@ func (s *CaptureService) markFrameReady() {
 // 何かが失敗すると合図が来ず、プロセスは生きているのに窓が 1 枚も出ない**
 // （タスクバーにも出ないので、利用者からは「起動しない」にしか見えない）。
 //
-// ⚠️ **枠の準備が来ていたら何もしないこと。** 「起動時に盤面を探す」は探し終えてから
-// 出す（数秒かかる）ので、時間だけで判断すると探している最中に割り込む。
+// ⚠️ **枠の準備が来ていたら何もしないこと。** メイン画面は合図の側（registerFrameHooks）が
+// 位置を決めて出すので、時間だけで判断すると割り込んで別の場所に出す。
 // ⚠️ **枠の横へは置かない**（placeMainBesideFrame を通らない）。枠の位置は合図の中で
 // 記録するので、合図が来ていないと保存前のセンチネル値（-32000）を基準に置いてしまう。
 // ここで出すのは前回の位置か、それが無ければ画面の中央（newMainWindow の既定）。
@@ -259,8 +259,7 @@ func (s *CaptureService) RepairMain() {
 // requireFrame は枠が出ていなければ理由を返す。**撮る前の唯一の門番。**
 //
 // ⚠️ **`FitFrame` には掛けないこと。** あちらは枠を隠して撮り直す手順を内側に
-// 持っており(`captureWithoutSelf`)、起動時の自動フィットに至っては枠を出す前に
-// 走る。掛けると自分で自分を止める。
+// 持っている(`captureWithoutSelf`)ので、掛けると自分で自分を止める。
 func (s *CaptureService) requireFrame() error {
 	if s.wins == nil || s.wins.frame == nil {
 		return fmt.Errorf("ikkyoku: ウィンドウが初期化されていません")
@@ -282,7 +281,7 @@ func (s *CaptureService) ShowFrame() {
 }
 
 // FrameVisible は枠が今出ているか。**タイトルバーのトグルの初期状態**に使う
-// (起動した時点で出ていることがある —— 設定「起動時に盤面を探す」)。
+// (起動した時点では隠れているが、画面を読み直したときは出ていることがある)。
 func (s *CaptureService) FrameVisible() bool {
 	return s.wins != nil && s.wins.frame != nil && s.wins.frame.IsVisible()
 }

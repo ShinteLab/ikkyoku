@@ -60,16 +60,6 @@ type Config struct {
 	// 設計原則3(段階的に劣化する)のとおり、**どれも読めなくてもアプリは動く**(盤面が読めないだけ)。
 	SutemeSource string `json:"sutemeSource,omitempty"`
 
-	// FitOnStartup は起動時に盤面を探してガイド枠を合わせるか。
-	//
-	// **既定は false(探さない)。** 枠の位置はユーザーが手で合わせたものなので、
-	// 起動のたびに勝手に動かすのを既定の挙動にはしない。有効にすると毎回の起動で
-	// 一度だけ探す(GUI の設定タブから切り替える)。
-	//
-	// omitempty を付けていないのは、**切ってあること自体を設定ファイルに残す**ため。
-	// このファイルは手で編集する前提でもあるので、キーが消えると存在に気づけない。
-	FitOnStartup bool `json:"fitOnStartup"`
-
 	// ClickThrough はガイド枠の内側のクリックを、後ろの画面へ素通しするか。
 	//
 	// **枠は中継の「上」に重ねる最前面のウィンドウ**（AlwaysOnTop）なので、
@@ -90,7 +80,8 @@ type Config struct {
 	//
 	// ⚠️ **Windows のみ。** 他 OS ではスタブが何もしない（設定は保存できる）。
 	//
-	// omitempty を付けていないのは FitOnStartup と同じ理由（切ってあること自体を残す）。
+	// omitempty を付けていないのは、**切ってあること自体を設定ファイルに残す**ため。
+	// このファイルは手で編集する前提でもあるので、キーが消えると存在に気づけない。
 	ClickThrough bool `json:"clickThrough"`
 
 	// FollowFirst は**中継を追っているあいだ、盤の読みを外部エンジンより優先するか**（2026-10-07）。
@@ -100,7 +91,7 @@ type Config struct {
 	// 「通常以下」に下げ、81 マスの読み（エンジンと取り合うと 2 秒強が 8 秒に延びた）が先に CPU を
 	// 使えるようにする。エンジンは空いた CPU では今までどおり全力で回る。止めたら「通常」に戻す。
 	// ⚠️ **同梱エンジンには効かない**（ikkyoku と同じプロセスで動く）。
-	// omitempty を付けないのは FitOnStartup と同じ理由（切ってあること自体を残す）。
+	// omitempty を付けないのは ClickThrough と同じ理由（切ってあること自体を残す）。
 	FollowFirst bool `json:"followFirst"`
 
 	// FollowDebug は**中継を追うときに、デバッグ用の録画とログを残すか**（2026-10-11）。
@@ -260,7 +251,7 @@ type Config struct {
 	// ⚠️ **止めるのは起動時に開くことだけ**（`StudyStore.Restore` を呼ばない）。控えは今までどおり書き、
 	// 棋譜タブの「解析する」や同じ棋譜の読み込み直しで続きを開く口（`RestoreGame` / `RestoreKey`）は止めない
 	// —— 控えごと止めると、積み上げた枝と評価値が次に開いたときに消える。
-	// omitempty を付けないのは FitOnStartup と同じ理由（切ってあること自体を残す）。
+	// omitempty を付けないのは ClickThrough と同じ理由（切ってあること自体を残す）。
 	SkipStudyResume bool `json:"skipStudyResume"`
 
 	// Training は訂正した局面を suteme の学習用サーバへ送る設定。

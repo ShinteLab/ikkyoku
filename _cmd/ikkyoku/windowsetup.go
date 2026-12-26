@@ -80,10 +80,8 @@ func newAppWindows(app *application.App, state guide.WindowState) *appWindows {
 // newFrameWindow は盤に重ねる Frameless の透過ウィンドウを作る。
 //
 // ⚠️ **常に隠した状態で作る**(2026-08-10)。枠は「撮るときだけ使う道具」なので、
-// タイトルバーの「枠を表示」を押すまで出さない。出すのは 2 経路だけ:
-//
-//   - `CaptureService.ShowFrame`（タイトルバーのトグル・枠のメニュー経由）
-//   - `startupFit`（設定「起動時に盤面を探す」。**合わせ終えてから**出す）
+// タイトルバーの「枠を表示」を押すまで出さない。出すのは `CaptureService.ShowFrame` だけ
+// （タイトルバーのトグル・枠のメニュー・入力タブの「画面から撮る」）。
 //
 // **隠していても HWND は生きている**ので、出し直せば前と同じ領域に戻る。ただし
 // ⚠️ **隠しているあいだは撮れない**(`CaptureService.Capture` の `requireFrame`)。

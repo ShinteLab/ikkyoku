@@ -17,8 +17,6 @@ import (
 // まで含む「設定ファイルの形」で、画面に出すものとは範囲が違う。ここは
 // 「設定タブが読み書きするもの」だけを持つ。
 type AppSettings struct {
-	// FitOnStartup は起動時に盤面を探してガイド枠を合わせるか。
-	FitOnStartup bool `json:"fitOnStartup"`
 	// ClickThrough はガイド枠の内側のクリックを後ろの画面へ素通しするか（Windows のみ）。
 	ClickThrough bool `json:"clickThrough"`
 	// FollowFirst は中継を追っているあいだ、盤の読みを外部エンジンより優先するか（2026-10-07。Windows のみ）。
@@ -330,7 +328,6 @@ func (s *SettingsService) settings() AppSettings {
 		engines = append(engines, engineSettings(e, i))
 	}
 	return AppSettings{
-		FitOnStartup:      s.cfg.FitOnStartup,
 		ClickThrough:      s.cfg.ClickThrough,
 		FollowFirst:       s.cfg.FollowFirst,
 		FollowDebug:       s.cfg.FollowDebug,

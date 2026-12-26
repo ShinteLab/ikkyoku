@@ -120,13 +120,6 @@ func (s *SettingsService) SetLogLevel(v string) (AppSettings, error) {
 	return st, err
 }
 
-// SetFitOnStartup は「起動時に盤面を探す」を切り替えて保存する。
-func (s *SettingsService) SetFitOnStartup(v bool) (AppSettings, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.save(func(cfg *config.Config) { cfg.FitOnStartup = v })
-}
-
 // SetSkipStudyResume は「起動したら前回の検討を開く」を切り替えて保存する（2026-12-06。立てると開かない）。
 //
 // ⚠️ **効くのは次の起動から**（今の検討はそのまま。控えも今までどおり書く）。
@@ -138,8 +131,7 @@ func (s *SettingsService) SetSkipStudyResume(v bool) (AppSettings, error) {
 
 // SetClickThrough は「枠の内側で後ろの画面を操作する」を切り替えて保存し、**その場で効かせる。**
 //
-// 起動時まで待たせないのは、これが**中継を触りたくなったその瞬間に切り替える**設定だから
-// （「起動時に盤面を探す」とはそこが違う）。
+// 起動時まで待たせないのは、これが**中継を触りたくなったその瞬間に切り替える**設定だから。
 //
 // ⚠️ **保存できたときだけ効かせること。** 先に効かせると、保存に失敗したときに
 // 「画面のチェックは外れているのに枠は素通しのまま」になる。

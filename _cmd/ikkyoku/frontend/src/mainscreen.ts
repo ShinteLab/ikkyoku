@@ -637,7 +637,7 @@ export function mountMainScreen(root: HTMLElement): void {
       studyUI.publishFollow();
     }
   });
-  // 起動した時点で出ていることがある（設定「起動時に盤面を探す」）。
+  // 起動した時点では隠れているが、画面を読み直したときは出ていることがある。
   void (async () => {
     try {
       showFrameState(await CaptureService.FrameVisible());
