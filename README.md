@@ -100,7 +100,7 @@ ABEMA でも YouTube でもキャプチャボードでも同じ経路で扱え�
 CLI は無い。ビルドと使い方は下記「GUI アプリ（Wails3）」を参照。
 
 **盤面の読み違いを減らすには、見る画面の局面を数枚教える。** 手順は
-[`_docs/grow-model.md`](_docs/grow-model.md)（使う人向け）。
+[`_docs/grow-model.md`](_docs/grow-model.md)（使う人向け。要る zip は suteme の公開ページに置く）。
 
 ⚠️ **配布ビルドは認識器をバイナリに焼き込む**（`task build:embed`）。配る相手の環境に
 `suteme` のリポジトリは無いので、「exe の隣に .bin を 2 つ置いてください」を避けるため。
