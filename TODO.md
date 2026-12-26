@@ -382,3 +382,10 @@ suteme 側の課題（確率分布・駒台・速さなど）は `suteme/TODO.md
 
 `_cmd/version.go` と `_cmd/ikkyoku/Taskfile.local.yml` を、`_cmd/build.go`(`ciTags = false`)と Git 管理外の `_cmd/local.env`(`DEPLOY_DEST`)に置き換える。`build/<OS>/Taskfile.yml` の `BUILD_INFO` は `go run ./_cmd/build.go ldflags` にする。
 wails3 スキルの `references/build-go.md`(ひな形は `templates/`。実例は brender)。何かのついでに入れる。
+
+## 9. 公開するまでに残っていること（2026-12-26）
+
+- **学習ツールの実行ファイルを配る**（今は `go install` で入れてもらう。Go を入れる手間が一番の壁）
+- **単体の入門用モデルを配る。** 学習ツールの `starter/` に置くもの。exe に焼き込んだものは取り出せないので、
+  同じ 3 つのファイルを別の zip にする（`dist` に渡したフォルダそのもの）
+- 上の 2 つを配ったら、`_docs/grow-model.md` の「まだ配っていないもの」と「用意するもの」を直す
