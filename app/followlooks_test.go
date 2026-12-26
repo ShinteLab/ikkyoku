@@ -14,19 +14,19 @@ func lookShot(t *testing.T, moves ...string) followcam.Shot {
 }
 
 // ⚠️ **大きさと位置が同じでも、動いていない駒の見た目が軒並み違う 1 枚は別の盤として見送ること**（2026-12-10。
-// `followLooksOther`）。朝日杯の中継でスタジオの大盤にカメラが寄り、大盤で並べた変化を本譜に足した。
-// 比べる相手（▲2六歩 のあと）から本譜が何手進んでいても、動いていない駒は対局の盤なら同じ見た目のまま。
+// `followLooksOther`）。中継でスタジオの大盤にカメラが寄り、大盤で並べた変化を本譜に足した。
+// 比べる相手（▲7六歩 のあと）から本譜が何手進んでいても、動いていない駒は対局の盤なら同じ見た目のまま。
 func TestFollowLooksOtherRejectsBigBoard(t *testing.T) {
 	s, _ := following(t)
 	cam := &fakeCamera{looks: 0.2}
 	s.Camera = cam
-	if _, err := s.followApply(asahiLine39[:1], s.State().Rev, false); err != nil {
+	if _, err := s.followApply(madeUpLine[:1], s.State().Rev, false); err != nil {
 		t.Fatalf("followApply: %v", err)
 	}
 	s.markBase()
-	guessMoves(t, s, asahiLine39[1:12]...)
+	guessMoves(t, s, madeUpLine[1:12]...)
 	// 解説者が今の局面から 1 手並べた大盤（局面としては先端から 1 手で繋がる）。
-	shot := lookShot(t, asahiLine39[:13]...)
+	shot := lookShot(t, madeUpLine[:13]...)
 	if why := s.follow.followLooksOther(shot); why == "" {
 		t.Fatalf("駒の絵がまるごと違う 1 枚を、追っている盤として通しました")
 	}
