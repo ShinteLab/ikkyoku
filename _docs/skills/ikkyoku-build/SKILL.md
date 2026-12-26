@@ -293,8 +293,9 @@ _cmd/ikkyoku/go.mod       replace github.com/ShinteLab/ikkyoku => ../../
 - ⚠️ **タグを付け直さないこと。直したいなら次の版を打つ**（2026-10-06 に suteme v0.2.2 で踏んだ）。
   proxy.golang.org と sum.golang.org は**最初に取られたときの中身を覚え続ける**（sum.golang.org は
   書き換えられない）ので、付け直しても go の側には古い中身が来る。v0.2.2 は features を main に
-  入れる前のコミット（`5b4bc2a`）に打たれ、それが一度取られたあとで `e246816` へ付け直したが、
-  proxy は `5b4bc2a` を返し続けたので v0.2.3 を打ち直した。**待っても直らない**（404 の件とは別）。
+  入れる前のコミット（`548740d`）に打たれ、それが一度取られたあとで `7342691` へ付け直したが、
+  proxy は前のコミットを返し続けたので v0.2.3 を打ち直した。**待っても直らない**（404 の件とは別）。
+  （番号は 2026-12-26 に suteme の履歴を書き換えた後のもの。v0.2.2 のタグはそのとき消した）
   ⚠️ **取りに行く前に、タグが目当てのコミットに付いているか確かめること**
   （`git ls-remote --tags origin` のハッシュと、`git merge-base --is-ancestor <要るコミット> <タグ>`）。
   proxy が何を返しているかは `curl https://proxy.golang.org/github.com/!shinte!lab/<名前>/@v/<版>.info` の `Hash` で見られる
