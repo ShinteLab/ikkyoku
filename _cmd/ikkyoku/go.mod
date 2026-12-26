@@ -29,7 +29,7 @@ require (
 
 require (
 	github.com/ShinteLab/engine v0.2.1 // indirect
-	github.com/ShinteLab/kicho v0.9.1 // indirect
+	github.com/ShinteLab/kicho v0.9.2 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/gen2brain/shm v0.1.0 // indirect
