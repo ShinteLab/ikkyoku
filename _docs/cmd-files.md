@@ -7,7 +7,7 @@
 |---|---|
 | `main.go` | **起動の手順（`main()`）と Service の登録（`newApp`）だけ**（2026-12-06。ほかは下の `wire.go` などへ、Wails の要らないものは `ikkyoku/app`（`startup.go` / `startupissues.go`）・`ikkyoku/log`（`appinit.go`）・ルートの `hotkey.go` へ移した）。⚠️ **ロジックをここへ戻さない** —— ここに置くのは実行と Wails の実装だけ。⚠️ **`main()` は手順を関数で並べただけ**（2026-11-13 に割った。`log.InitApp` → `app.NewStartupIssues` → `newServices` → `newApp` → `newAppWindows` → `wireWails` → `OpenKifuDB` → `OpenStudyStore` → `wireCapture` → `newQuit` → `registerHooks` → `startRecognizer` → `watchMainReveal` → `app.Run`）。⚠️ **呼ぶ順番を変えない**（フックの差し込みと起動時の設定の流し込みは、順番が変わると黙って効かなくなる）。⚠️ **Service の実体は `ikkyoku/app`**（`application.NewService()` は任意のパッケージの値を取れる）。⚠️ **import は別名にしてある** —— パッケージ名 `app` が `application.App` の変数 `app` とぶつかる |
 | `wire.go` | **Service と Wails の口・`CaptureService` を繋ぐ**（`newServices` / `wireWails` / `wireCapture` / `newQuit` / `startRecognizer` / `watchMainReveal`）。Service の組み立て・棚と控えを開く・終了の後始末の中身は `ikkyoku/app` の `Services`（`startup.go`）。⚠️ **繋ぐ順番を変えない**（起動時の設定を入れてから `applyClickThrough` を呼ぶ、など）。⚠️ **終了は窓の位置を保存してから `Services.Close`** |
-| `windowsetup.go` / `windowhooks.go` | ウィンドウ 5 枚の生成（`newAppWindows` / `new*Window`）と、フック（`register*Hooks`・起動時の自動フィット `startupFit`・位置の保存 `saveWindowState`・ホットキー `registerHotkey`。表記の変換は `ikkyoku.HotkeyAccelerator`）。制約は `_docs/cmd-windows.md` |
+| `windowsetup.go` / `windowhooks.go` | ウィンドウ 5 枚の生成（`newAppWindows` / `new*Window`）と、フック（`register*Hooks`・位置の保存 `saveWindowState`・ホットキー `registerHotkey`。表記の変換は `ikkyoku.HotkeyAccelerator`）。制約は `_docs/cmd-windows.md` |
 | `filedrop.go` | **メイン画面に落とされたファイル**を落ちた群で振り分ける（棋譜 / 画像。`registerFileDrop`）。`_docs/cmd-capture.md` |
 | `dialog.go` | ファイル選択ダイアログ（`pickFile`。`app` へ `FilePicker` として差し込む）と、⚠️ **取り消しを空文字に揃える `dialogPath`** |
 | `assets.go` | 埋め込んだフロントのバンドルと、`/shinte-web/`（core/web の共有資産をコピーせずに配る）の配信 |
@@ -22,7 +22,7 @@
 | `fatal.go` | **続けられなくなったときの最後の口**（2026-10-04）。Wails の致命的なエラー（`Options.ErrorHandler`）と main の panic を**OS のメッセージボックス**で出してから終わる。⚠️ **箱にするのは `*application.FatalError` だけ**（致命的でないエラーも同じ口に来る）。⚠️ **起動はできるが足りないものはここに来ない**（`ikkyoku/app` の `startupissues.go` → ⚠）。`_docs/cmd-windows.md` の「起動で黙って消えない」 |
 | `native_other.go` | 上のスタブ（Windows 以外）。**呼ばれたらエラーを返すだけ。** ⚠️ **関数を足したら両方に足すこと** |
 | `embedmodel_on.go` / `embedmodel_off.go` / `model/` | **認識器の焼き込み**（2026-10-04 に `recognize` から移した）。`-tags embedmodel` のときだけ `model/`（手元のモデル）を `go:embed` し、`main` が `recognize.SetEmbedded` で渡す。`model/` の中身は suteme の配布用の書き出し（`go run ./_cmd/suteme-training -export -gzip -out <ここの model>`）。⚠️ **`model/` はフォルダごと git に入れない**（`.gitignore`）・⚠️ **ビルドで suteme を見ない**（入れ替えは suteme で書き出すか `build:embed MODEL_DIR=`。`build/model.ps1`）。理由は `_docs/design-capture.md` の「決定: 認識器は 3 段」 |
-| `version` | **アプリのバージョン（唯一の正）**。`main.go` が `//go:embed` で焼き込む。⚠️ **手で書き換えない** —— ルートで `go run ./_cmd/build.go versionup`（出すときは `deploy`）を使う（`config.yml`・`package.json`・各 OS のファイルへも伝播させる。手順はスキル `ikkyoku-build`） |
+| `version` | **アプリのバージョン（唯一の正）**。`main.go` が `//go:embed` で焼き込む。⚠️ **手で書き換えない** —— ルートで `go run ./_cmd/build.go versionup` を使う（`config.yml`・`package.json`・各 OS のファイルへも伝播させる。手順はスキル `ikkyoku-build`） |
 | `appversion.go` | **画面とログに出す版**（`displayVersion`）。`wails3 dev` は `次の版+DEV`、`build.go install` は `次の版+Local`、配るビルドは `version` のまま。⚠️ **印はビルドのときに埋め込む**（`build/<OS>/Taskfile.yml` の `BUILD_INFO` → `_cmd/build.go ldflags`）。⚠️ **Wails を上げて Taskfile を作り直したら `BUILD_INFO` と `LDFLAGS` を足し直す** |
 | `devbuild.go` / `prodbuild.go` | **ログをターミナルにも出すか**（`consoleLog`）と、**開発ビルドか**（`devBuild`。ログの既定のレベルなど）。ビルドタグ `production` が無い（＝ `wails3 dev`）ときだけ出す。⚠️ **判定はビルドタグで**（配る exe は `-H windowsgui` で標準エラーの行き先が無い）。ログ本体は `log/AGENTS.md` |
 | `frontend/src/*.ts` | **画面。⚠️ 一覧と制約は `_cmd/ikkyoku/frontend/src/AGENTS.md`**（そこから `_docs/ui/*.md` と、ファイルごとの制約の `_docs/ui/files-*.md` を引く） |
@@ -44,7 +44,7 @@
   名指しすること**（利用者が自分で直せる唯一のもの）・**panic のスタックを箱に全部載せない
   こと**・**直ったら ⚠ から消えること**・**帯の判定データは駒種の推論器と別の問題として
   出すこと**（直す場所を間違えないように）
-- `publicmodel_test.go` — **公開用のビルドが、描いた盤だけのモデルしか通さない**こと（`../build.go checkmodel` を外から呼ぶ）
+- `publicmodel_test.go` — **公開用のビルドが、描いた盤だけのモデルしか通さない**こと・取ってきた入門用モデルが決めたものと違えば止まること（`../build.go` の `checkmodel`・`fetchmodel` を外から呼ぶ）
 - `licenses_test.go` — **ライセンス表記（`../licenses.go`）が、表記の無いものを見つけたら止まる**こと（作り物のアプリで見る）
 - `embedmodel_test.go`（`-tags embedmodel` のときだけ）— **焼き込んだ `model/` が実際に認識器として
   組み立てられること**。go:embed はファイルがあれば通るので、中身が壊れていても（gzip でない・

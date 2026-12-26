@@ -3,7 +3,7 @@ package main
 import "strings"
 
 // ビルドのときに `_cmd/build.go ldflags` が -ldflags -X で埋め込む（`build/<OS>/Taskfile.yml` の
-// `BUILD_INFO`）。配るビルド（`build.go deploy`）では buildVersion と buildLabel は空。
+// `BUILD_INFO`）。配るビルド（`build.go dist`）では buildVersion と buildLabel は空。
 var (
 	buildVersion string // 次の版。空なら `version` ファイルの版
 	buildLabel   string // 版の後ろに + で付ける印（DEV / Local）

@@ -7,9 +7,6 @@
 
 撮った画像も育てた認識器も、**自分のパソコンの中にしか置かれない**。
 
-> **まだ配っていないもの（2026-12-26 時点）**: 学習ツールの実行ファイルと、単体の入門用モデル。
-> 今は下の「用意するもの」のとおり、学習ツールは Go で入れ、入門用モデルは自分で作る。
-
 ## どのくらい教えればよいか
 
 見た目の違う 7 種類の画面で測った、駒の種類を正しく読めた割合（盤を探すところから自動で読ませたとき。測り方は suteme の
@@ -25,21 +22,25 @@
 
 ## 用意するもの
 
-| もの | 何か | 手に入れ方 |
-|---|---|---|
-| 学習ツール `suteme-training` | 教えた局面をためて、認識器を作る。画面はブラウザに出る | [Go](https://go.dev/dl/)（1.26 以降）を入れて、下のコマンド |
-| 入門用モデル | 3 つのファイル（`training_data_v11.bin.gz`・`strip_data_v1.bin.gz`・`export.json`） | suteme の [`starter-model.md`](https://github.com/ShinteLab/suteme/blob/main/_docs/starter-model.md)「書き出し方」で作る |
+どちらも [suteme の公開ページ](https://github.com/ShinteLab/suteme/releases)から、zip を **2 つ**ダウンロードする。
+学習ツールの版と入門用モデルの番号は別のもの。**それぞれ、いちばん新しいものを使う**（2 つは混ざって並んでいる）。
 
-```powershell
-go install github.com/ShinteLab/suteme/_cmd/suteme-training@v0.6.0
-```
+| もの | 何か | zip |
+|---|---|---|
+| 学習ツール `suteme-training` | 教えた局面をためて、認識器を作る。画面はブラウザに出る | `suteme-training-<版>_windows_amd64.zip` |
+| 入門用モデル | 最初の土台になる学習データ（`starter` フォルダの 3 つのファイル） | `suteme-starter-<番号>.zip` |
+
+学習ツールの zip は Windows 用。それ以外の OS では、[Go](https://go.dev/dl/)（1.26 以降）を入れて
+`go install github.com/ShinteLab/suteme/_cmd/suteme-training@latest` で入れる（Windows 以外では試していない）。
 
 **入門用モデルは無くても始められる**が、最初の数枚のあいだは、最初から入っている認識器より読めなくなる
 （教えた局面だけで読もうとするため）。その場合は、5 枚ほど教えてから切り替えること。
 
 ## 準備（最初の 1 回だけ）
 
-1. 学習データを置くフォルダを作り、その中の `starter` フォルダに入門用モデルの 3 つのファイルを置く
+1. 学習ツールの zip を、好きなフォルダに展開する（例: `D:\suteme-training`）
+
+2. 学習データを置くフォルダを別に作り（例: `D:\shogi-model`）、入門用モデルの zip の中の **`starter` フォルダをそのまま**入れる
 
    ```
    D:\shogi-model\
@@ -49,16 +50,18 @@ go install github.com/ShinteLab/suteme/_cmd/suteme-training@v0.6.0
        └── training_data_v11.bin.gz
    ```
 
-2. 学習ツールを、そのフォルダを指して起動する
+3. PowerShell を開き、学習ツールを、2 のフォルダを指して起動する
 
    ```powershell
-   suteme-training -addr localhost:8080 D:\shogi-model
+   D:\suteme-training\suteme-training.exe -addr localhost:8080 D:\shogi-model
    ```
+
+   学習ツールには署名が無いので、最初に Windows の警告が出ることがある
 
    ブラウザで <http://localhost:8080> を開くと学習ツールの画面が出る。**教えるあいだは起動したままにする**
    （終わるときは Ctrl+C）。⚠️ `-addr localhost:8080` は、ほかのパソコンからつなげないようにする指定。省かないこと
 
-3. ikkyoku の **設定 → 盤面認識（suteme）** を開き、**「訂正盤面を suteme に登録する」** にチェックを付ける。
+4. ikkyoku の **設定 → 盤面認識（suteme）** を開き、**「訂正盤面を suteme に登録する」** にチェックを付ける。
    URL はそのままでよい。「接続を確認」を押すと、学習ツールに届くかが分かる
 
 ## 1 枚教える
@@ -98,7 +101,7 @@ go install github.com/ShinteLab/suteme/_cmd/suteme-training@v0.6.0
 | 学習したのに読み方が変わらない | 「認識器を再読み込み」を押したか。設定の「今は…から読んでいます」が「学習データ」か |
 | 履歴のチェックが付けられない | 「未確認」のまま。「再入力」→「保存」をすると選べる |
 | 前より読めなくなった | 間違って教えた局面が無いか。直し方は下 |
-| 「入門用モデル（starter）が読めません」 | `starter` の 3 つのファイルがそろっているか、学習ツールと同じ版で作ったものか |
+| 「入門用モデル（starter）が読めません」 | `starter` の 3 つのファイルがそろっているか、どちらの zip もいちばん新しいものか |
 | 「履歴が上限」 | 教えられるのは 300 局面まで。要らない局面を履歴から削除する |
 
 **間違って教えた局面を取り消す**: 履歴で局面を直す（または削除する）だけでは、覚えた内容が残ることがある。直したあとに

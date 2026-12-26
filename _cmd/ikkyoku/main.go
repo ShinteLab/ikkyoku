@@ -42,7 +42,7 @@ import (
 var assets embed.FS
 
 // version はアプリのバージョン。**唯一の正は同じディレクトリの `version` ファイル**で、
-// 上げるときは手で書き換えず `go run ./_cmd/build.go versionup` か `deploy` を使う
+// 上げるときは手で書き換えず `go run ./_cmd/build.go versionup` を使う
 // （config.yml と package.json などへも伝播させるため）。画面とログに出すのは `displayVersion()`。
 //
 //go:embed version

@@ -12,6 +12,7 @@
 //	go run ./_cmd/build.go deploy                  versionup -> build -> copy -> tag v+version (repositories with ciTags = false; -dest, -model)
 //	go run ./_cmd/build.go dist                    make the release zips in dist/ (-model; stops unless the embedded model is made only of drawn boards)
 //	go run ./_cmd/build.go checkmodel [dir]        only run that check (default: the model to embed)
+//	go run ./_cmd/build.go fetchmodel <dir>        download the published starter model (_cmd/starter-model.txt) into dir, for dist -model (-zip: use a local zip)
 //	go run ./_cmd/build.go audit                   run npm audit fix in every frontend and commit only package.json and the lock
 //	go run ./_cmd/build.go audit -check            only run npm audit (changes nothing)
 //	go run ./_cmd/build.go ldflags -next -label Local -commit   print the -X flags to embed (for build/<OS>/Taskfile.yml)
@@ -33,6 +34,7 @@
 //   - install・deploy・dist の -model で、焼き込むモデルを入れ替える（MODEL_DIR として build:embed に渡す）
 //   - コピーと zip は exe だけ（App.ExeOnly）
 //   - dist は、焼き込むモデルが描いた盤だけのものでなければ止まる（App.ModelDir・checkPublicModel。checkmodel で単独でも確かめられる）
+//   - 公開する zip に焼き込むモデルは、suteme の公開ページから番号と中身を決めて取ってくる（fetchmodel・starterFile）
 //   - dist の zip に、LICENSE と、入っているもののライセンス表記を入れる（App.Licenses・writeLicenses）
 
 package main
@@ -41,12 +43,15 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,6 +60,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ---------------------------------------------------------------------------
@@ -65,8 +71,8 @@ const (
 	versionFile = "_cmd/ikkyoku/version"
 	// zip の名前とコミットのメッセージに使う名前
 	repoName = "ikkyoku"
-	// CI（release.yml）が無いので、deploy がビルドとコピーのあとに手元でタグを打つ（push しない）
-	ciTags = false
+	// タグは CI（.github/workflows/release.yml）が PR のマージで打つ。手元では打たない（deploy は使えない）
+	ciTags = true
 	// 版上げのコミットのメッセージ。%[1]s が repoName、%[2]s が版（以前の local:deploy と同じ書き方）
 	commitMessage = "chore: %[1]s %[2]s のビルド情報を反映する"
 	// ビルド情報のコミットの 2 行目（空なら付けない）
@@ -144,6 +150,7 @@ commands:
   deploy [minor|major|X.Y.Z] [-dest dir] [-model dir]  versionup -> build -> copy -> tag v+version (when ciTags = false)
   dist [-model dir]               make the release zips in dist/ (stops unless the model is made only of drawn boards)
   checkmodel [dir]                only run that check (default: the model to embed)
+  fetchmodel [-zip file] <dir>    put the published starter model (_cmd/starter-model.txt) in dir, for dist -model
   audit [-check] [npm args]       npm audit fix and commit only package.json and the lock (-check: only look)
   ldflags [-next] [-label L] [-commit]  print the -X flags to embed
 `
@@ -175,6 +182,8 @@ func main() {
 		err = cmdDist(args)
 	case "checkmodel":
 		err = cmdCheckModel(args)
+	case "fetchmodel":
+		err = cmdFetchModel(args)
 	case "audit":
 		err = cmdAudit(args)
 	case "ldflags":
@@ -769,8 +778,8 @@ func checkPublicModel(dir string) error {
 	bad := func(format string, args ...any) error {
 		return fmt.Errorf(`this model must not be published: %s
   %s
-A public build may embed only a model made from drawn boards. Make one with suteme:
-  suteme-training -export-starter -gzip -out <dir> <output of suteme-synth>
+A public build may embed only a model made from drawn boards:
+  go run ./_cmd/build.go fetchmodel <dir>   (the published one; or make one with suteme: go run ./_cmd/build.go starter)
   go run ./_cmd/build.go dist -model <dir>`, filepath.ToSlash(dir), fmt.Sprintf(format, args...))
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "export.json"))
@@ -810,6 +819,141 @@ A public build may embed only a model made from drawn boards. Make one with sute
 	}
 	fmt.Printf("model: made only of drawn boards (%d samples): %s\n", info.Samples, filepath.ToSlash(dir))
 	return nil
+}
+
+// starterFile は、公開する exe に焼き込む入門用モデルの番号と、中のファイルの SHA-256
+const starterFile = "_cmd/starter-model.txt"
+
+// cmdFetchModel は、suteme が公開している入門用モデルを取ってきて dir に置く（dist -model に渡す）。
+//
+// 番号だけでなく中身も決めておくのは、同じコミットからいつ作っても同じ exe になるようにするため
+// （公開ページの zip はあとから差し替えられる）。dir は無いか空であること（ほかのモデルと混ぜない）
+func cmdFetchModel(args []string) error {
+	fl := flag.NewFlagSet("fetchmodel", flag.ExitOnError)
+	local := fl.String("zip", "", "use this zip instead of downloading it (to try a model before it is published)")
+	fl.Parse(args)
+	if fl.NArg() != 1 {
+		return errors.New("fetchmodel: give one directory to put the model in")
+	}
+	dir := fl.Arg(0)
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return fmt.Errorf("fetchmodel: %s is not empty", filepath.ToSlash(dir))
+	}
+	version, sums, err := readStarterFile()
+	if err != nil {
+		return err
+	}
+
+	var data []byte
+	if *local != "" {
+		data, err = os.ReadFile(*local)
+	} else {
+		url := fmt.Sprintf("https://github.com/ShinteLab/suteme/releases/download/starter-v%[1]d/suteme-starter-%[1]d.zip", version)
+		fmt.Println("model:", url)
+		data, err = download(url)
+	}
+	if err != nil {
+		return fmt.Errorf("starter model %d: %w (is it published? a draft release cannot be downloaded)", version, err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return fmt.Errorf("starter model %d: %w", version, err)
+	}
+	// 確かめ終わるまで dir には書かない
+	files := map[string][]byte{}
+	for _, name := range append([]string{"export.json"}, sortedKeys(sums)...) {
+		b, err := fs.ReadFile(zr, "starter/"+name)
+		if err != nil {
+			return fmt.Errorf("starter model %d: %w", version, err)
+		}
+		sum := sha256.Sum256(b)
+		if want, ok := sums[name]; ok && hex.EncodeToString(sum[:]) != want {
+			return fmt.Errorf("starter model %d: %s is not the file listed in %s (sha256 %x, want %s)", version, name, starterFile, sum, want)
+		}
+		files[name] = b
+	}
+	var info struct{ Version int }
+	if err := json.Unmarshal(files["export.json"], &info); err != nil {
+		return fmt.Errorf("starter model %d: export.json: %w", version, err)
+	}
+	if info.Version != version {
+		return fmt.Errorf("starter model: export.json says version %d, want %d", info.Version, version)
+	}
+
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	for name, b := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0644); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("model: starter model %d\n", version)
+	return checkPublicModel(dir)
+}
+
+// readStarterFile は starterFile の番号と、ファイル名 → SHA-256 を読む
+func readStarterFile() (int, map[string]string, error) {
+	b, err := os.ReadFile(starterFile)
+	if err != nil {
+		return 0, nil, err
+	}
+	version, sums := 0, map[string]string{}
+	for line := range strings.Lines(string(b)) {
+		f := strings.Fields(line)
+		if len(f) == 0 || strings.HasPrefix(f[0], "#") {
+			continue
+		}
+		if len(f) != 2 {
+			return 0, nil, fmt.Errorf("%s: unexpected line: %q", starterFile, line)
+		}
+		if f[0] == "version" {
+			if version, err = strconv.Atoi(f[1]); err != nil {
+				return 0, nil, fmt.Errorf("%s: %w", starterFile, err)
+			}
+			continue
+		}
+		sums[f[1]] = f[0]
+	}
+	if version < 1 || len(sums) == 0 {
+		return 0, nil, fmt.Errorf("%s: needs a version and at least one file", starterFile)
+	}
+	return version, sums, nil
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// download は url の中身を取ってくる。途切れることがあるので 3 回まで試す
+func download(url string) ([]byte, error) {
+	c := http.Client{Timeout: 5 * time.Minute}
+	get := func() ([]byte, error) {
+		res, err := c.Get(url)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return nil, errors.New(res.Status)
+		}
+		return io.ReadAll(res.Body)
+	}
+	var last error
+	for i := range 3 {
+		time.Sleep(time.Duration(i) * 2 * time.Second)
+		b, err := get()
+		if err == nil {
+			return b, nil
+		}
+		last = err
+	}
+	return nil, last
 }
 
 // checkEmbeddedModel は、できた exe に焼き込まれたモデルを確かめる。

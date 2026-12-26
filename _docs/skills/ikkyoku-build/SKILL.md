@@ -100,7 +100,7 @@ wails3 task build:embed MODEL_DIR=D:/models/x       # 置いてある配布モ�
   持ってきていたので、**何が焼き込まれるかがビルドした瞬間の suteme の状態で決まっていた**。
   **手元を入れ替えるのは suteme で書き出したときと `MODEL_DIR` だけ。** ビルドの頭で
   「焼き込むモデル: 2026-10-04 16:14 の書き出し・9233 サンプル」のように出すので、
-  `build.go deploy` の出力で何を配ったか分かる。作り直すコマンドも一緒に出る
+  `build.go install` の出力で何を入れたか分かる。作り直すコマンドも一緒に出る
 - ⚠️ **手元はフォルダごと git に入れない**（`_cmd/ikkyoku/.gitignore` の `model/`）。
   手元が空なら `build:embed` が suteme の書き出し方を出して止まる
 - 手元の形は **suteme の配布用の書き出しそのもの**（`training_data_v11.bin.gz` / `strip_data_v1.bin.gz` /
@@ -109,7 +109,7 @@ wails3 task build:embed MODEL_DIR=D:/models/x       # 置いてある配布モ�
   パッケージの外を指せないので、**手元を空にしてから写して**焼き込む（＝以後の `build:embed` も
   それを焼き込む。前のモデルの判定器などが混ざらない）
 - ⚠️ **`MODEL_DIR` は `KEY=VALUE` で渡す**（`wails3 task` は `--` の後ろを渡さない）。
-  `_cmd/build.go` の `install` / `deploy` では `-model D:/models/x`（`MODEL_DIR` にして渡す）
+  `_cmd/build.go` の `install` では `-model D:/models/x`（`MODEL_DIR` にして渡す）
 - ⚠️ **パスはスラッシュで書く**（Git Bash では `\` が消え、`..ikkyoku_cmdikkyokumodel` という
   フォルダが suteme の中にできる。2026-10-04 に実際に踏んだ）。スラッシュなら PowerShell でも cmd でも通る
 - ⚠️ **suteme の `-export` を worktree で走らせない**（学習データ `*.bin` は gitignore なので無い）。
@@ -131,12 +131,27 @@ wails3 task build:embed MODEL_DIR=D:/models/x       # 置いてある配布モ�
 **公開してよいのは、描いた盤だけから作ったモデルを焼き込んだ exe だけ。** 手元のモデルは中継やゲームの画面から
 作ったもので、学習データを配ることは元の盤の画像を配ることとほぼ同じ（suteme の `_docs/starter-model.md`）。
 
+**公開する zip は GitHub Actions が作る**（`.github/workflows/release.yml`。Windows 版だけ。流れは prokishi と同じ）:
+
+1. 手元の `features` で `go run ./_cmd/build.go versionup`（版上げとビルド情報のコミットだけ）をして push する
+2. main 向けの PR に **`release` のラベル**を付けてマージする。Actions がマージのコミットにタグを打ち、
+   入門用モデルを取ってきて zip を作り、リリースの下書きを作る（ラベルが無ければタグだけ。版が上がっていなければ何もしない）
+3. 下書きを見て公開する
+
+- **タグは Actions が打つ。手元では打たない**（2026-12-26 から。`build.go` の `ciTags`）。手元で打って push すると
+  「もうあるタグ」になり、リリースが作られない。`deploy` は使えなくした
+- **焼き込む入門用モデルは `_cmd/starter-model.txt` で決める**（suteme の公開ページの番号と、中のファイルの SHA-256）。
+  番号は suteme の版ともここの版とも別。⚠️ **suteme でそのモデルを先に公開しておくこと** —— 下書きのままだと取ってこられず、
+  タグを打つ前に止まる
+- モデルを上げるのは、suteme が新しい番号を公開したとき。⚠️ go.mod の suteme が、そのモデルのファイル形式
+  （`training_data_v11` の番号）を読める版であること。合わなければ `dist` が `TestEmbeddedModel` で止まる
+
+手元で同じものを作るとき（試すだけ。本体のチェックアウトで）:
+
 ```powershell
-cd ../suteme
-go run ./_cmd/suteme-training -export-starter -gzip -out D:/models/starter <描いた盤>   # 描き方は starter-model.md
-cd ../ikkyoku
-go run ./_cmd/build.go checkmodel D:/models/starter    # 公開してよいモデルかだけを見る（引数なしなら手元の model/）
-go run ./_cmd/build.go dist -model D:/models/starter   # 確かめる → 焼き込みビルド → 確かめ直す → dist/ に zip
+go run ./_cmd/build.go fetchmodel D:/models/starter-1    # 公開された入門用モデルを空のフォルダに置く（-zip で手元の zip から）
+go run ./_cmd/build.go checkmodel D:/models/starter-1    # 公開してよいモデルかだけを見る（引数なしなら手元の model/）
+go run ./_cmd/build.go dist -model D:/models/starter-1   # 確かめる → 焼き込みビルド → 確かめ直す → dist/ に zip
 ```
 
 次のどれかに当てはまれば、zip を作らずに止まる:
@@ -146,9 +161,9 @@ go run ./_cmd/build.go dist -model D:/models/starter   # 確かめる → 焼き
 - できた exe に、確かめたモデルがそのまま入っていない
 - 認識器として読めない・記録の件数と中身の件数が違う（`TestEmbeddedModel`。別のモデルに記録だけ付け替えたとき）
 
-- ⚠️ **`install` / `deploy` / `build:embed` は確かめない**（自分のマシンに入れるもので、手元のモデルを焼き込むのが正しい）。
+- ⚠️ **`install` / `build:embed` は確かめない**（自分のマシンに入れるもので、手元のモデルを焼き込むのが正しい）。
   そちらの exe を公開しないこと
-- ⚠️ **`-model` は手元の `model/` を入れ替える。** 公開用を作ったあとで `install` / `deploy` するなら、
+- ⚠️ **`-model` は手元の `model/` を入れ替える。** 公開用を作ったあとで `install` するなら、
   先に手元のモデルを戻す（suteme の `-export` で書き出し直すか、`-model` で指す）
 - ⚠️ **モデルだけを公開するときも同じ。** 次の節の zip を人に渡す前に `checkmodel` を通す
 - 見ているのは suteme が書いた記録なので、記録を手で書き換えれば通ってしまう。`export.json` を編集しないこと
@@ -208,14 +223,13 @@ Expand-Archive ikkyoku-model.zip -DestinationPath "$env:LOCALAPPDATA\ikkyoku\mod
 ## 版を上げる・常用場所へ入れる（`_cmd/build.go`）
 
 版上げ・ビルド情報の反映・コピー・タグは `_cmd/build.go` 1 本でやる（wails3 スキルの標準。どこから呼んでも
-リポジトリのルートに移って動く）。**CI でビルドしないので、タグは `deploy` が手元で打つ**（push しない）:
+リポジトリのルートに移って動く）。**タグは打たない** —— main への PR のマージで GitHub Actions が打つ
+（上の「公開する zip を作る」）:
 
 ```powershell
 go run ./_cmd/build.go version -all    # 今の版・タグの有無・上がる先
 go run ./_cmd/build.go install         # 試しに入れる: 焼き込みビルド → 起動中のものを止める → コピー（版もタグもそのまま）
-go run ./_cmd/build.go deploy          # 出す: 版上げ → ビルド情報だけコミット → 焼き込みビルド → コピー → v+版のタグ
-go run ./_cmd/build.go deploy minor    # minor を上げて出す（major・1.2.3 も）
-go run ./_cmd/build.go versionup       # 版上げとコミットだけ（タグは打たない。あとの deploy は同じ版で出す）
+go run ./_cmd/build.go versionup       # 版上げ → ビルド情報だけコミット（minor・major・1.2.3 も）
 go run ./_cmd/build.go sync            # 版を上げずにビルド情報を作り直す（コミットしない）
 go run ./_cmd/build.go check           # ビルド情報が version にそろっているか
 go run ./_cmd/build.go dist -model <フォルダ>   # 公開する zip（描いた盤だけのモデルでなければ止まる）
@@ -231,17 +245,16 @@ DEPLOY_DEST=D:/Program Files/ikkyoku
 - **唯一の正は `_cmd/ikkyoku/version`**（1 行）。⚠️ **`version` も `config.yml` の `info.version` も
   `package.json` も `build/windows/info.json` なども手で書き換えない。** ずれると exe に焼き込まれる値と、
   ファイルのプロパティに出る値が食い違う
-- **上がり方**: `v`+今の版のタグがあれば patch +1、無ければ今の版のまま。途中で失敗した `deploy` は
-  タグを打っていないので、引数なしでもう一度動かせば同じ版でやり直せる
+- **上がり方**: `v`+今の版のタグがあれば patch +1、無ければ今の版のまま（まだ出していない版を飛ばさない）。
+  決める前に GitHub のタグを取ってくる
 - **画面とログの版**（`_cmd/ikkyoku/appversion.go`）: `wails3 dev` は `次の版+DEV`、`install` は `次の版+Local`、
-  `deploy` は `version` のまま。**表示だけで `version` ファイルは変わらない。** ビルドのときに
+  `dist` は `version` のまま。**表示だけで `version` ファイルは変わらない。** ビルドのときに
   `build/<OS>/Taskfile.yml` の `BUILD_INFO` が `build.go ldflags` を呼んで埋め込む
   （⚠️ Wails を上げて Taskfile を作り直したら足し直す）。
-  ⚠️ ブランチが最後の deploy のコミットを取り込んでいないと、配った版と同じ番号に印が付く
-- ⚠️ **`deploy` は記録していない変更があると、版を上げる前に止まる**（タグのコミットと exe の中身をそろえるため）。
-  `versionup` / `audit` も `package-lock.json` などに変更が残っていると止まる。意図した変更ならコミット、
+  ⚠️ ブランチが最後の版上げのコミットを取り込んでいないと、配った版と同じ番号に印が付く
+- ⚠️ **`versionup` / `audit` は `package-lock.json` などに記録していない変更が残っていると止まる。**意図した変更ならコミット、
   ビルドで書き換わっただけなら `git checkout -- <パス>`
-- ⚠️ **`install` / `deploy` / `dist` / `audit` は worktree では動かない**（`build.go` の `worktreeBuild`）。本体のチェックアウトで打つ
+- ⚠️ **`install` / `dist` / `audit` は worktree では動かない**（`build.go` の `worktreeBuild`）。本体のチェックアウトで打つ
 - ⚠️ **ビルドは `wails3 build` ではなく `build:embed`**（`build.go` の `BuildTask`）。`wails3 build` の exe は
   認識器が焼き込まれないので、学習データも配布モデルも無い所では盤面を読めない
 - ⚠️ **コピーするのは exe だけ**（`build.go` の `ExeOnly`。`bin/` を丸ごとにしない）。exe の隣に置くログのレベルの設定

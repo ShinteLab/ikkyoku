@@ -237,10 +237,12 @@ go test ./...
 - ⚠️ **`_cmd/ikkyoku`（Wails3 アプリ）は独立したネストモジュールなので `./...` に含まれない**
 - ⚠️ **`frontend/bindings/` は生成物で git に入っていない。** クローン直後・worktree を作った直後は
   `wails3 generate bindings -ts -i` が要る（忘れると `Cannot find module '../bindings/...'` が延々と出る）
-- ⚠️ **配る exe は `task build:embed`**（`_cmd/build.go` の `install` / `deploy` もこれを呼ぶ。`wails3 build` は認識器を焼き込まない）
+- ⚠️ **配る exe は `task build:embed`**（`_cmd/build.go` の `install` / `dist` もこれを呼ぶ。`wails3 build` は認識器を焼き込まない）
 - ⚠️ **公開する exe は `go run ./_cmd/build.go dist` で作ったものだけ。** 描いた盤だけのモデルでなければ止まる
   （手元のモデルは中継の画面から作ったもので、配ることは元の画像を配ることとほぼ同じ）。**この確認を緩めない・
-  `install` / `deploy` / `build:embed` の exe を公開しない**（確かめずに手元のモデルを焼き込む）
+  `install` / `build:embed` の exe を公開しない**（確かめずに手元のモデルを焼き込む）
+- ⚠️ **公開する zip とタグは GitHub Actions が作る**（`.github/workflows/release.yml`。main への PR に `release` のラベル）。
+  手元でタグを打たない。焼き込む入門用モデルは `_cmd/starter-model.txt` で決める（`_docs/skills/ikkyoku-build/SKILL.md`）
 - ⚠️ **exe だけを取り出して配らない。** ライセンス表記（`LICENSE.txt`・`THIRD_PARTY_LICENSES.txt`）は `dist` の zip にしか入らない。
   ほかのリポジトリからコードを写したら、許諾の文をソースの注釈に残す（`_cmd/licenses.go` が拾う）
 - ⚠️ **実機で押していないものは、作業の終わりの返答とコミットメッセージに「実機で見てほしいこと」として書くこと**

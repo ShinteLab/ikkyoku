@@ -1,0 +1,6 @@
+# 公開する exe に焼き込む入門用モデル（描いた盤だけの学習データ）。取ってくるのは _cmd/build.go fetchmodel。
+# version は suteme の公開ページのモデルの番号（starter-v<番号>。suteme やここの版とは別）、あとは「SHA-256  ファイル名」。
+# 上げるとき: 番号を書き換え、公開された zip の starter/ の中のファイルの SHA-256 に替える。
+version 1
+2ff0a1c3a8f00e3bb106431875059f0447c714202992e60fa13c45621307de8e  training_data_v11.bin.gz
+b7924d53faa0d6c828ace39b7a22aac77f0769e5a9dd0ee4018b913891671c9e  strip_data_v1.bin.gz

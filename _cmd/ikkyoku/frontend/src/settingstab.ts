@@ -71,12 +71,11 @@ export function mountSettingsTab(root: HTMLElement, opts: SettingsTabOptions): S
   // （中身を描き直さないので付け直しは要らない）。
   attachHints(root);
 
-  // 設定タブ。「起動時に盤面を探す」と「訂正盤面を suteme に登録する」。
+  // 設定タブ。
   //
   // **変えたその場で保存する**(適用ボタンを置かない)。押し忘れて反映されないほうが
   // 分かりにくいため。保存に失敗したら画面の値を元に戻す(画面の状態と設定ファイルを
   // 食い違わせない)。テキスト欄は change(確定時)で拾うので、1 文字ごとには書かない。
-  const fitOnStartup = root.querySelector<HTMLInputElement>("#fit-on-startup")!;
   // 起動したら前回の検討を開く（2026-12-06）。⚠️ **チェックと設定の値は裏返し**（`skipStudyResume`）。
   const studyResume = root.querySelector<HTMLInputElement>("#study-resume")!;
   const clickThrough = root.querySelector<HTMLInputElement>("#click-through")!;
@@ -177,7 +176,6 @@ export function mountSettingsTab(root: HTMLElement, opts: SettingsTabOptions): S
   };
 
   const showSettings = (s: AppSettings) => {
-    fitOnStartup.checked = s.fitOnStartup;
     studyResume.checked = !s.skipStudyResume;
     clickThrough.checked = s.clickThrough;
     followFirst.checked = s.followFirst;
@@ -373,25 +371,7 @@ export function mountSettingsTab(root: HTMLElement, opts: SettingsTabOptions): S
     })();
   });
 
-  fitOnStartup.addEventListener("change", () => {
-    void (async () => {
-      const want = fitOnStartup.checked;
-      fitOnStartup.disabled = true;
-      settingsStatus.textContent = "";
-      settingsStatus.classList.remove("is-error");
-      try {
-        showSettings(await SettingsService.SetFitOnStartup(want));
-      } catch (err) {
-        fitOnStartup.checked = !want;
-        settingsStatus.textContent = `設定を保存できませんでした: ${String(err)}`;
-        settingsStatus.classList.add("is-error");
-      } finally {
-        fitOnStartup.disabled = false;
-      }
-    })();
-  });
-
-  // 枠の内側の素通し。**切り替えたその場で効く**（起動時に盤面を探す、とはそこが違う）。
+  // 枠の内側の素通し。**切り替えたその場で効く**。
   clickThrough.addEventListener("change", () => {
     void (async () => {
       const want = clickThrough.checked;

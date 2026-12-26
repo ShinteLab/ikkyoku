@@ -26,7 +26,7 @@ tasks:
     # ⚠️ **ビルドで suteme を見ないこと**(何が焼き込まれるかをビルドの副作用で決めない)。
     # MODEL_DIR=<配布モデルのフォルダ> を付けたときだけ、それを手元に写してから焼き込む
     # (wails3 task build:embed MODEL_DIR=D:/models/ikkyoku-20261004)。
-    # build.go install / deploy からは -model <フォルダ> で渡す(ルートの _cmd/build.go がこのタスクを呼ぶ)。
+    # build.go install / dist からは -model <フォルダ> で渡す(ルートの _cmd/build.go がこのタスクを呼ぶ)。
     cmds:
       - powershell -NoProfile -ExecutionPolicy Bypass -File ./build/model.ps1{{if .MODEL_DIR}} -Use "{{.MODEL_DIR}}"{{end}} -Check
       # ⚠️ **BUILD_FLAGS・LDFLAGS を上書きしないこと。** あちらには -tags production や

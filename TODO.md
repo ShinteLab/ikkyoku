@@ -385,7 +385,9 @@ wails3 スキルの `references/build-go.md`(ひな形は `templates/`。実例�
 
 ## 9. 公開するまでに残っていること（2026-12-26）
 
-- **学習ツールの実行ファイルを配る**（今は `go install` で入れてもらう。Go を入れる手間が一番の壁）
-- **単体の入門用モデルを配る。** 学習ツールの `starter/` に置くもの。exe に焼き込んだものは取り出せないので、
-  同じ 3 つのファイルを別の zip にする（`dist` に渡したフォルダそのもの）
-- 上の 2 つを配ったら、`_docs/grow-model.md` の「まだ配っていないもの」と「用意するもの」を直す
+zip を作る GitHub Actions（`_docs/skills/ikkyoku-build/SKILL.md`「公開する zip を作る」）と、説明（`INSTALL.md`・`_docs/grow-model.md`）はできた。
+手元では同じコマンドと actionlint まで。GitHub の上ではまだ動かしていない。
+
+- **先に suteme で、学習ツールと入門用モデル 1 番を公開する**（モデルが無いと、ここのリリースはタグを打つ前に止まる）
+- GitHub に `release` のラベルを作る（無いとリリースまで進まない）
+- ⚠️ `_docs/grow-model.md` は suteme の公開ページに zip がある前提で書いてあるので、**push は suteme の公開のあとにする**

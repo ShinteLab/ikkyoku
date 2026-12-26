@@ -98,7 +98,7 @@ type TrainingConfig struct {
 	// Enabled は「訂正盤面を suteme に登録する」を使うか。
 	// **これは送信ボタンを出すかどうかであって、自動送信のスイッチではない。**
 	//
-	// omitempty を付けないのは FitOnStartup と同じ理由（切ってあること自体を残す）。
+	// omitempty を付けないのは Config.ClickThrough と同じ理由（切ってあること自体を残す）。
 	Enabled bool `json:"enabled"`
 	// URL は suteme の学習用サーバの場所（2026-11-08。`http://127.0.0.1:8080` や、
 	// `-base /st` で載せたなら `http://host:8080/st`）。空なら既定（`training.DefaultURL`）。

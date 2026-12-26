@@ -1,11 +1,9 @@
 package main
 
-// ウィンドウのフック・起動時の自動フィット・窓の重なりと表示状態のログ・位置の保存・ホットキー。
+// ウィンドウのフック・窓の重なりと表示状態のログ・位置の保存・ホットキー。
 // 2026-12-06 に _cmd/ikkyoku/main.go から分けた。
 
 import (
-	"time"
-
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
@@ -18,8 +16,8 @@ import (
 
 // registerHooks はウィンドウのフック・ホットキー・計測を登録する。
 func registerHooks(app *application.App, wins *appWindows, state guide.WindowState, sv services, quit func()) {
-	cfg, settingsSvc, captureSvc, diagSvc := sv.Cfg, sv.Settings, sv.capture, sv.Diag
-	registerFrameHooks(app, wins, state.Frame, captureSvc, cfg.FitOnStartup)
+	settingsSvc, captureSvc, diagSvc := sv.Settings, sv.capture, sv.Diag
+	registerFrameHooks(wins, state.Frame, captureSvc)
 	registerMainHooks(app, wins, state.Main, quit)
 	registerGraphHooks(wins, state.Graph, settingsSvc)
 	registerSideHooks(wins, state.Side, settingsSvc)
@@ -110,15 +108,7 @@ func registerGraphHooks(wins *appWindows, st guide.Window, settings *ikkyokuapp.
 	})
 }
 
-// startupFitDelay は起動時の自動フィットを始めるまでの待ち時間。
-//
-// 直前に `SetSize`/`SetPosition` で枠を復元位置へ動かしているので、その結果が
-// HWND に反映されるのを待つ(**枠の内側を探す一手目がその矩形を基準にする**)。
-// 枠は隠したままなので「描かれ切るのを待つ」必要は無く、短くてよい。
-// **ここを伸ばすと、起動してから枠が出るまでの無言の時間がそのまま伸びる。**
-const startupFitDelay = 200 * time.Millisecond
-
-func registerFrameHooks(app *application.App, wins *appWindows, st guide.Window, svc *CaptureService, fitOnStartup bool) {
+func registerFrameHooks(wins *appWindows, st guide.Window, svc *CaptureService) {
 	frame := wins.frame
 	// WindowRuntimeReady はウィンドウ単位で発火し、この時点なら ScreenNearestDipPoint も
 	// SetSize/SetPosition も確実に効く(ApplicationStarted では不確実)。
@@ -139,13 +129,6 @@ func registerFrameHooks(app *application.App, wins *appWindows, st guide.Window,
 		// (初回起動でメイン画面が画面外へ飛ぶ)。**枠のフックに置いてあるのはこの順序を
 		// 保証するためで、メイン画面側のフックへ移さないこと**(2 つのウィンドウの
 		// WindowRuntimeReady はどちらが先か決まっていない)。
-		if fitOnStartup {
-			// 探しているあいだは枠もメイン画面も画面に無い状態にしておく
-			// (自分のウィンドウが 1 枚も写らないので、塗り潰しも要らない)。
-			// 出すのは合わせ終えてから。
-			startupFit(app, wins, svc)
-			return
-		}
 		// **枠は出さない。** タイトルバーの「枠を表示」を押すまで隠れたまま。
 		svc.revealMain()
 	})
@@ -162,54 +145,6 @@ func registerFrameHooks(app *application.App, wins *appWindows, st guide.Window,
 		e.Cancel()
 		svc.HideFrame()
 	})
-}
-
-// startupFit は起動時に一度だけ盤を探し、**合わせ終えてから枠を出す**(設定 fitOnStartup)。
-//
-// 枠は隠した状態で作ってある(newFrameWindow)。**見えている枠を後から動かすのではなく、
-// 最初から合った位置に出す**のが狙い。ボタンを押したときと違って、枠を隠して撮る
-// 手順(captureWithoutSelf)も走らない — 最初から出ていないので隠す必要が無い。
-// メイン画面もまだ出していない(下記)ので、塗り潰し(maskWindows)も要らない。
-// **起動時は画面に自分のウィンドウが 1 枚も無い**状態で探せる。
-//
-// ⚠️ **この設定のときだけ枠が自動で出る。** 「枠を表示を押すまで出さない」の唯一の
-// 例外だが、**この設定の目的がまさに「最初から盤に合った枠が出ていること」**なので、
-// ここで隠したままにすると設定の意味が無くなる。既定はオフ。
-//
-// 枠そのものは先に作る必要がある。キャプチャ領域は枠のクライアント矩形そのもの
-// (captureservice.go)で、座標の逆算もその矩形との差分で出しているため。
-//
-// 別 goroutine で走らせるのは、探すのに数秒かかるため。ここで待つと
-// WindowRuntimeReady のフックが返らず、起動が止まる。
-//
-// **どの経路を通っても最後に必ず枠とメイン画面を出す。** 盤が見つからなくても、
-// 探索が失敗しても、どちらも出ないままではアプリが操作できない。
-// ⚠️ **メイン画面は枠のあと**(`revealMain` が枠の位置を基準に置くため。
-// 合わせたあとの枠に対して逃がさないと、キャプチャ領域に重なりうる)。
-func startupFit(app *application.App, wins *appWindows, svc *CaptureService) {
-	go func() {
-		defer func() {
-			wins.frame.Show()
-			// ⚠️ **出したことをメイン画面へ知らせる**(タイトルバーのトグル)。
-			// この経路だけ `ShowFrame` を通らないので、落とすと
-			// **枠が出ているのにトグルが「枠を表示」のまま**になる。
-			svc.emitFrameVisible()
-			svc.revealMain()
-		}()
-
-		time.Sleep(startupFitDelay)
-		started := time.Now()
-
-		result, err := svc.FitFrame()
-		if err != nil {
-			log.Warn("起動時の自動フィットに失敗しました", "error", err)
-			app.Event.Emit("fit:done", FitResult{Message: "盤を探せませんでした: " + err.Error()})
-			return
-		}
-		log.Info("起動時の自動フィット",
-			"fitted", result.Fitted, "message", result.Message, "elapsed", time.Since(started))
-		app.Event.Emit("fit:done", result)
-	}()
 }
 
 func registerMainHooks(app *application.App, wins *appWindows, st guide.Window, quit func()) {

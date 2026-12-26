@@ -11,9 +11,8 @@ import (
 // TestSetClickThrough は「枠の内側で後ろの画面を操作する」を固定する。
 //
 // ⚠️ **一番の要点は「保存されたうえで、その場で効くこと」。** これは
-// 中継を触りたくなったその瞬間に切り替える設定なので、次の起動まで待たせない
-// （「起動時に盤面を探す」とはそこが違う）。効かせる相手は枠の HWND を持っている
-// `CaptureService` なので、間にフックが 1 本入っている。
+// 中継を触りたくなったその瞬間に切り替える設定なので、次の起動まで待たせない。
+// 効かせる相手は枠の HWND を持っている `CaptureService` なので、間にフックが 1 本入っている。
 func TestSetClickThrough(t *testing.T) {
 	s := newTestSettings(t, nil)
 	var got []bool
@@ -31,7 +30,7 @@ func TestSetClickThrough(t *testing.T) {
 	}
 
 	// **切ったことも設定ファイルに残ること**（キーが消えると、手で編集する側から
-	// 存在に気づけない。FitOnStartup と同じ扱い）。
+	// 存在に気づけない）。
 	if _, err := s.SetClickThrough(false); err != nil {
 		t.Fatalf("SetClickThrough(false): %v", err)
 	}

@@ -19,11 +19,11 @@ wails3 dev                        # 開発モード
 task build:embed                  # 配布用: 認識器を焼き込んだ exe
 ```
 
-版上げ・常用場所への配置は、リポジトリのルートで `_cmd/build.go`（手順は `_docs/skills/ikkyoku-build/SKILL.md`）:
+版上げ・常用の場所への配置は、リポジトリのルートで `_cmd/build.go`（手順は `_docs/skills/ikkyoku-build/SKILL.md`）:
 
 ```powershell
 go run ./_cmd/build.go install    # 試しに入れる（版は上げない。表示は 次の版+Local）
-go run ./_cmd/build.go deploy     # 出す（版上げ → 焼き込みビルド → コピー → タグ）
+go run ./_cmd/build.go versionup  # 版を上げてコミットする（タグと公開する zip は GitHub Actions が作る）
 ```
 
 ⚠️ **`frontend/bindings/` は生成物で git に入っていない。** クローン直後や

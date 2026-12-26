@@ -12,17 +12,6 @@ export function renderSettingsMarkup(root: HTMLElement): void {
   // `check-css.mjs` が見るのは一覧に載せたファイルだけなので、このファイルも一覧に載せること）。
   root.innerHTML = `
     <h3 class="setting-section">撮る</h3>
-    <label class="setting">
-      <input id="fit-on-startup" type="checkbox" />
-      <span class="setting-body">
-        <span class="setting-title" data-hint="hint-fit">起動時に盤面を探す</span>
-        <span id="hint-fit" class="setting-note is-hint">
-          起動のたびに一度だけ画面から盤を探して、ガイド枠を合わせます。
-          見つからなければ枠はそのままです。
-        </span>
-      </span>
-    </label>
-
     <!-- 枠の内側で後ろの画面を操作する（2026-08-19）。
 
          枠は中継の「上」に重ねる最前面のウィンドウなので、合わせたあとは

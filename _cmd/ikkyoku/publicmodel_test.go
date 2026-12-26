@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,6 +63,57 @@ func TestPublicModelCheck(t *testing.T) {
 				t.Errorf("止まるはずが通った\n%s", out)
 			case tt.want != "" && !strings.Contains(string(out), tt.want):
 				t.Errorf("理由に %q が無い\n%s", tt.want, out)
+			}
+		})
+	}
+}
+
+// 公開する exe に焼き込む入門用モデルは、番号と中身を決めてある（`_cmd/starter-model.txt`）。
+// 公開ページの zip が差し替わったり、別の番号のものを渡したりしたら、何も置かずに止まること。
+func TestFetchModelRejects(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "build.exe")
+	if out, err := exec.Command("go", "build", "-o", bin, "../build.go").CombinedOutput(); err != nil {
+		t.Fatalf("build.go を組み立てられません: %v\n%s", err, out)
+	}
+	const record = `{"source":"synth","version":1,"samples":1,"files":["training_data_v11.bin.gz","strip_data_v1.bin.gz"]}`
+	for _, tt := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"中身が決めたものと違う", map[string]string{"starter/export.json": record, "starter/training_data_v11.bin.gz": "x", "starter/strip_data_v1.bin.gz": "x"}, "is not the file listed"},
+		{"足りない", map[string]string{"starter/export.json": record}, "file does not exist"},
+		{"モデルの zip でない", map[string]string{"README.txt": "x"}, "export.json"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			src := filepath.Join(t.TempDir(), "model.zip")
+			f, err := os.Create(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := zip.NewWriter(f)
+			for name, body := range tt.files {
+				e, err := w.Create(name)
+				if err == nil {
+					_, err = e.Write([]byte(body))
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+			dst := filepath.Join(t.TempDir(), "model")
+			out, err := exec.Command(bin, "fetchmodel", "-zip", src, dst).CombinedOutput()
+			if err == nil || !strings.Contains(string(out), tt.want) {
+				t.Errorf("%q で止まるはず: %v\n%s", tt.want, err, out)
+			}
+			if _, err := os.Stat(dst); !os.IsNotExist(err) {
+				t.Errorf("止まったのにフォルダができている: %v", err)
 			}
 		})
 	}
