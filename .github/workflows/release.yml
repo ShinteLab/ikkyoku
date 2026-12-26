@@ -1,0 +1,217 @@
+# リリース:main への PR のマージで、版が上がっていればタグを打つ。PR に release のラベルがあれば、続けてビルドしてリリースの下書きを作る。
+#
+# 版は手元で上げる(go run ./_cmd/build.go versionup。版上げ・ビルド情報の反映・コミット)。CI では版を上げない。
+# 版の読み取り・ビルド情報の確かめ・配布物づくりも build.go がやる(手元と CI で同じ手順になる)。
+#   版が上がっている PR       → v+version のタグを打つ(ラベルが無ければタグだけ)
+#   release のラベルがある PR → タグを打ったあと、ビルドしてリリースの下書きを作る
+#   版が上がっていない PR     → 何もしない(docs だけの PR など)
+# 打ってあるタグをあとからリリースするときは、Actions の画面でこのワークフローを選び、タグを指定して動かす(workflow_dispatch)。
+# CI で使う Go・Wails・Node の版は .github/variables にまとめてある。
+#
+# exe に焼き込むのは、suteme が公開している入門用モデル(描いた盤だけの学習データ)。どれを使うかは _cmd/starter-model.txt。
+# ⚠️ そのモデルを先に公開しておくこと(下書きのままだと取ってこられない)。
+#
+# タグもリリースも GITHUB_TOKEN で作る。ビルドは同じワークフローの中で続けて動かすので、PAT は要らない。
+# (GITHUB_TOKEN で push したタグではほかのワークフローが起動しないが、ここでは起動させる必要が無い)
+name: Release
+
+on:
+  pull_request:
+    branches: [ main ]
+    types: [ closed ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'リリースする、打ってあるタグ(例 v1.2.3)'
+        required: true
+
+# 続けてマージしたときに、タグの確認と作成が重ならないよう 1 つずつ動かす
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+
+  tag:
+
+    # マージされた PR か、手で動かしたときだけ(マージせずに閉じた PR では動かさない)
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # タグの push
+
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+      release: ${{ steps.decide.outputs.release }}
+
+    steps:
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # マージでできた main のコミット(手で動かしたときは指定したタグ)
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.pull_request.merge_commit_sha }}
+
+      - name: Load variables
+        shell: bash
+        run: cat .github/variables >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        # build.go を動かすだけ(標準ライブラリだけなので依存は取ってこない)
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Decide tag and release
+        id: decide
+        shell: bash
+        env:
+          HAS_RELEASE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'release') }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          # 手で動かしたとき:打ってあるタグをリリースするだけ
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if ! git ls-remote --exit-code --tags origin "refs/tags/$INPUT_TAG" >/dev/null; then
+              echo "::error::タグ $INPUT_TAG がありません"
+              exit 1
+            fi
+            case "$INPUT_TAG" in
+              v*-*|v*+*) echo "::error::記号の付いたタグ($INPUT_TAG)はリリースしません"; exit 1 ;;
+            esac
+            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          VERSION="$(go run ./_cmd/build.go version)"
+          TAG="v$VERSION"
+
+          # 版が上がっていない(タグがもうある)なら何もしない
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            if [ "$HAS_RELEASE_LABEL" = "true" ]; then
+              echo "::error::release のラベルがありますが、$TAG はもうあります。手元で版を上げて(go run ./_cmd/build.go versionup)からマージしてください"
+              exit 1
+            fi
+            echo "::notice::$TAG はもうあるので、タグもリリースも作りません"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # ビルド情報が version にそろっているか(手元の versionup・sync を忘れていないか)。CI では作り直さない
+          go run ./_cmd/build.go check
+
+          # 焼き込むモデルが公開されているか(タグを打ってからビルドで止まると、その版が宙に浮く)
+          if [ "$HAS_RELEASE_LABEL" = "true" ]; then
+            go run ./_cmd/build.go fetchmodel "$RUNNER_TEMP/starter"
+          fi
+
+          git tag "$TAG"
+          git push origin "$TAG"
+          echo "::notice::$TAG を打ちました(release のラベル: $HAS_RELEASE_LABEL)"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "release=$HAS_RELEASE_LABEL" >> "$GITHUB_OUTPUT"
+
+  build:
+
+    needs: tag
+    if: needs.tag.outputs.release == 'true'
+
+    # 配るのは Windows だけ(ほかの OS では試していない)
+    runs-on: windows-latest
+
+    steps:
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+
+      - name: Load variables
+        shell: bash
+        run: cat .github/variables >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          # アプリ(_cmd/ikkyoku)は別のモジュール
+          cache-dependency-path: |
+            go.sum
+            _cmd/ikkyoku/go.sum
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # wails3 の CLI を版ごとに取っておき、毎回の go install(1 分近く)を省く
+      - name: Cache Wails CLI
+        id: wails-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails3*
+          key: wails3-${{ runner.os }}-${{ env.WAILS_VERSION }}-go${{ env.GO_VERSION }}
+
+      - name: Install Wails CLI
+        if: steps.wails-cache.outputs.cache-hit != 'true'
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+
+      - name: Display version
+        run: |
+          go version
+          node -v
+          npm -v
+          wails3 version
+
+      - name: Fetch starter model
+        shell: bash
+        run: go run ./_cmd/build.go fetchmodel "$RUNNER_TEMP/starter"
+
+      # 配布物の zip を dist/ に作る。描いた盤だけのモデルでなければ止まり、焼き込んだあとの exe でも確かめる
+      - name: Build distribution
+        shell: bash
+        run: go run ./_cmd/build.go dist -model "$RUNNER_TEMP/starter"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-asset
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+
+    needs: [ tag, build ]
+
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+    - name: Download all artifacts
+      uses: actions/download-artifact@v8
+      with:
+        path: ./all-zips
+        merge-multiple: true
+
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@v3
+      with:
+        # タグは tag のジョブ(または手元)で打ってあるものを使う
+        tag_name: ${{ needs.tag.outputs.tag }}
+        name: Release ${{ needs.tag.outputs.tag }}
+        files: ./all-zips/*.zip
+        # リリースノートの先頭に、マージした PR の本文を入れる(その下に GitHub が作る変更の一覧が続く)。
+        # 手で動かした(workflow_dispatch)ときは PR が無いので、INSTALL.md への案内と一覧だけになる。
+        # 初回起動の注意(SmartScreen など)は毎回書かず、INSTALL.md へ案内する
+        body: |
+          ${{ github.event.pull_request.body }}
+
+          ---
+          初回起動の注意(Windows の SmartScreen など)は [INSTALL.md](https://github.com/${{ github.repository }}/blob/${{ needs.tag.outputs.tag }}/INSTALL.md) を見てください。
+        generate_release_notes: true
+        draft: true
+        prerelease: false

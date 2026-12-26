@@ -97,6 +97,7 @@ ABEMA でも YouTube でもキャプチャボードでも同じ経路で扱え�
 
 ## インストール・ビルド・使い方
 
+使うだけなら [`INSTALL.md`](INSTALL.md)（Windows 版の zip と、初回起動の警告について）。
 CLI は無い。ビルドと使い方は下記「GUI アプリ（Wails3）」を参照。
 
 **盤面の読み違いを減らすには、見る画面の局面を数枚教える。** 手順は
@@ -107,8 +108,8 @@ CLI は無い。ビルドと使い方は下記「GUI アプリ（Wails3）」を
 開発中は設定で `suteme` のリポジトリを指すほうが正しい（**育て続けるデータ**なので、
 焼き込みに倒れると更新が反映されない）。
 
-**公開する zip は `go run ./_cmd/build.go dist -model <入門用モデル>` で作る。** 再配布できるフォントで描いた盤だけから
-作ったモデル（suteme の `-export-starter`）でなければ止まる。
+**公開する zip は GitHub Actions が作る**（`.github/workflows/release.yml`）。焼き込むのは、再配布できるフォントで描いた盤だけから
+作った入門用モデル（suteme の公開ページにあるもの。番号は `_cmd/starter-model.txt`）で、それ以外なら止まる。
 zip には exe のほかに `LICENSE.txt` と `THIRD_PARTY_LICENSES.txt`（入っているライブラリ・フォント・アイコンのライセンス表記）が入る。
 
 ## 採用ライブラリと cgo 確認
