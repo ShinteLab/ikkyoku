@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -32,8 +33,8 @@ func pickFile(a *application.App) ikkyokuapp.FilePicker {
 		dlg.SetTitle(title)
 		dlg.CanChooseFiles(true)
 		dlg.CanChooseDirectories(false)
-		if startDir != "" {
-			dlg.SetDirectory(startDir)
+		if dir := existingDir(startDir); dir != "" {
+			dlg.SetDirectory(dir)
 		}
 		// filters は「表示名, ワイルドカード」の対で来る。
 		// ⚠️ **端数は捨てる**（対になっていない指定でダイアログを壊さない）。
@@ -42,6 +43,23 @@ func pickFile(a *application.App) ikkyokuapp.FilePicker {
 		}
 		return dialogPath(dlg.PromptForSingleSelection())
 	}
+}
+
+// existingDir は dir が実在するディレクトリならそのまま、無ければ空文字を返す。
+//
+// ⚠️ **ダイアログの `SetDirectory` へ渡すパスは必ずこれを通すこと。** Windows は無いフォルダを
+// 渡すと**窓を開かずにエラーを返す**（"GetFileAttributesEx …: The system cannot find the file
+// specified."）。撮った画像の置き場所は**一度撮るまで無い**ので、初めて使う人は
+// 「画像ファイルを読み込む」を必ず開けなかった（2026-12-26 に v0.9.0 の試しで判明）。
+// 空文字なら Windows が前回の場所か既定の場所から開く。
+func existingDir(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return dir
 }
 
 // dialogCancelledMsg は Wails が Windows でダイアログを取り消したときに返すエラーの文言

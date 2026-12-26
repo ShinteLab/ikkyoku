@@ -341,7 +341,8 @@ func (s *CaptureService) OpenImage() (CaptureResult, error) {
 	dlg.AddFilter("画像 (*.png, *.jpg, *.gif)", "*.png;*.jpg;*.jpeg;*.gif")
 	// 撮った PNG の置き場所から開く。**撮ったものを撮り直しに使う**のが一番多い
 	// （認識を試し直す・学習に回す）ので、そこが既定の入口として素直。
-	if dir, err := ikkyoku.DefaultOutDir(); err == nil {
+	// 一度も撮っていなければまだ無いので、`existingDir` を通す。
+	if dir, err := ikkyoku.DefaultOutDir(); err == nil && existingDir(dir) != "" {
 		dlg.SetDirectory(dir)
 	}
 	path, err := dialogPath(dlg.PromptForSingleSelection())
