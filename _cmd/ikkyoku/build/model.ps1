@@ -46,10 +46,18 @@ function Get-PackFiles([string]$dir) {
 
 # suteme で手元を作るコマンド(ikkyoku の隣の suteme を見つけられれば、そのまま貼れる形で)。
 function Get-ExportHint {
-    $workspace = Split-Path -Parent $root
-    $wtWorkspace = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $root)))
-    $suteme = @((Join-Path $workspace 'suteme'), (Join-Path $wtWorkspace 'suteme')) |
-        Where-Object { Test-Path (Join-Path $_ 'go.mod') } | Select-Object -First 1
+    # 隣(1 つ上)か、worktree(<ikkyoku>/.claude/worktrees/<名前>)から見たワークスペース(4 つ上)。
+    # ⚠️ **ドライブの一番上に着いたら止める。** その上は空文字になり、Split-Path も Join-Path も失敗する
+    # (GitHub Actions の D:\a\ikkyoku\ikkyoku がこれで止まった。2026-12-27)。
+    $suteme = $null
+    $dir = $root
+    foreach ($up in 1..4) {
+        $dir = Split-Path -Parent $dir
+        if (-not $dir) { break }
+        if ($up -ne 1 -and $up -ne 4) { continue }
+        $candidate = Join-Path $dir 'suteme'
+        if (Test-Path (Join-Path $candidate 'go.mod')) { $suteme = $candidate; break }
+    }
     # ⚠️ **スラッシュで出す**(Git Bash に貼ると \ が消え、suteme の中に変な名前のフォルダができる)。
     $cd = if ($suteme) { "cd `"$($suteme -replace '\\', '/')`"" } else { 'cd <suteme のリポジトリ>' }
     return @("    $cd", "    go run ./_cmd/suteme-training -export -gzip -out `"$($modelDir -replace '\\', '/')`"")
