@@ -3,7 +3,11 @@
 package main
 
 import (
+	"compress/gzip"
+	"io"
 	"testing"
+
+	"github.com/ShinteLab/suteme"
 
 	"github.com/ShinteLab/ikkyoku/recognize"
 )
@@ -33,4 +37,37 @@ func TestEmbeddedModel(t *testing.T) {
 	if s.Date.IsZero() {
 		t.Errorf("書き出しの記録（export.json）から日時が読めません（配布モデルとの新旧を比べられない）: %q", s.Source)
 	}
+	if n := embeddedSamples(t); n != s.Samples {
+		t.Errorf("記録（export.json）は %d サンプル、中身は %d サンプル。別のモデルの記録が付いています", s.Samples, n)
+	}
+}
+
+// embeddedSamples は焼き込んだ学習データの件数（**記録ではなく中身**を数える）。
+// 公開してよいか（`_cmd/build.go` の checkPublicModel）は記録で決めるので、記録だけ付け替わっていないかを見る。
+func embeddedSamples(t *testing.T) int {
+	t.Helper()
+	fsys := embeddedModel()
+	var r io.Reader
+	if f, err := fsys.Open(suteme.DefaultDataFile + ".gz"); err == nil {
+		defer f.Close()
+		if r, err = gzip.NewReader(f); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		f, err := fsys.Open(suteme.DefaultDataFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		r = f
+	}
+	p, err := suteme.PredictorFrom(r, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, ok := p.(interface{ Len() int })
+	if !ok {
+		t.Fatalf("件数を数えられない推論器です: %T", p)
+	}
+	return n.Len()
 }

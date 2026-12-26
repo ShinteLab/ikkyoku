@@ -126,6 +126,34 @@ wails3 task build:embed MODEL_DIR=D:/models/x       # 置いてある配布モ�
 
 詳しくは `_docs/recognize-sources.md`（「認識器は 3 段」「焼き込みの中身とビルド手順」）。
 
+### 公開する zip を作る（`build.go dist`。2026-12-26）
+
+**公開してよいのは、描いた盤だけから作ったモデルを焼き込んだ exe だけ。** 手元のモデルは中継やゲームの画面から
+作ったもので、学習データを配ることは元の盤の画像を配ることとほぼ同じ（suteme の `_docs/starter-model.md`）。
+
+```powershell
+cd ../suteme
+go run ./_cmd/suteme-training -export-starter -gzip -out D:/models/starter <描いた盤>   # 描き方は starter-model.md
+cd ../ikkyoku
+go run ./_cmd/build.go checkmodel D:/models/starter    # 公開してよいモデルかだけを見る（引数なしなら手元の model/）
+go run ./_cmd/build.go dist -model D:/models/starter   # 確かめる → 焼き込みビルド → 確かめ直す → dist/ に zip
+```
+
+次のどれかに当てはまれば、zip を作らずに止まる:
+
+- 記録（`export.json`）の `source` が `synth`（描いた盤だけ）でない・記録が無い
+- 記録に無いファイルが `model/` にある（⚠️ **`go:embed` はフォルダごと埋め込む**ので、残っていた前のモデルも exe に入る）
+- できた exe に、確かめたモデルがそのまま入っていない
+- 認識器として読めない・記録の件数と中身の件数が違う（`TestEmbeddedModel`。別のモデルに記録だけ付け替えたとき）
+
+- ⚠️ **`install` / `deploy` / `build:embed` は確かめない**（自分のマシンに入れるもので、手元のモデルを焼き込むのが正しい）。
+  そちらの exe を公開しないこと
+- ⚠️ **`-model` は手元の `model/` を入れ替える。** 公開用を作ったあとで `install` / `deploy` するなら、
+  先に手元のモデルを戻す（suteme の `-export` で書き出し直すか、`-model` で指す）
+- ⚠️ **モデルだけを公開するときも同じ。** 次の節の zip を人に渡す前に `checkmodel` を通す
+- 見ているのは suteme が書いた記録なので、記録を手で書き換えれば通ってしまう。`export.json` を編集しないこと
+- macOS の `dist`（`wails3 package`）はモデルを焼き込まないので確かめない。焼き込むようにするなら同じ確認を通す
+
 ### 配布モデルを置く（2026-10-04。今は手で置く）
 
 認識器は **学習データ → 配布モデル → 焼き込み** の 3 段（`_docs/design-capture.md` の
@@ -167,6 +195,7 @@ go run ./_cmd/build.go deploy minor    # minor を上げて出す（major・1.2.
 go run ./_cmd/build.go versionup       # 版上げとコミットだけ（タグは打たない。あとの deploy は同じ版で出す）
 go run ./_cmd/build.go sync            # 版を上げずにビルド情報を作り直す（コミットしない）
 go run ./_cmd/build.go check           # ビルド情報が version にそろっているか
+go run ./_cmd/build.go dist -model <フォルダ>   # 公開する zip（描いた盤だけのモデルでなければ止まる）
 go run ./_cmd/build.go audit           # npm audit fix → package.json と lock だけコミット（-check は見るだけ）
 ```
 

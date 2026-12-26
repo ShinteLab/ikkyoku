@@ -10,7 +10,8 @@
 //	go run ./_cmd/build.go check                   check that the build info matches version (CI, before tagging)
 //	go run ./_cmd/build.go install                 build all apps, stop running ones and copy them (-only, -dest, -model; shows next+Local)
 //	go run ./_cmd/build.go deploy                  versionup -> build -> copy -> tag v+version (repositories with ciTags = false; -dest, -model)
-//	go run ./_cmd/build.go dist                    make the release zips in dist/ (-model)
+//	go run ./_cmd/build.go dist                    make the release zips in dist/ (-model; stops unless the embedded model is made only of drawn boards)
+//	go run ./_cmd/build.go checkmodel [dir]        only run that check (default: the model to embed)
 //	go run ./_cmd/build.go audit                   run npm audit fix in every frontend and commit only package.json and the lock
 //	go run ./_cmd/build.go audit -check            only run npm audit (changes nothing)
 //	go run ./_cmd/build.go ldflags -next -label Local -commit   print the -X flags to embed (for build/<OS>/Taskfile.yml)
@@ -31,12 +32,15 @@
 //   - 配る exe は wails3 build ではなく wails3 task build:embed で作る（認識器を焼き込む。App.BuildTask）
 //   - install・deploy・dist の -model で、焼き込むモデルを入れ替える（MODEL_DIR として build:embed に渡す）
 //   - コピーと zip は exe だけ（App.ExeOnly）
+//   - dist は、焼き込むモデルが描いた盤だけのものでなければ止まる（App.ModelDir・checkPublicModel。checkmodel で単独でも確かめられる）
 
 package main
 
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -82,6 +86,8 @@ var apps = []App{
 		BuildTask: "build:embed",
 		// ⚠️ bin/ を丸ごとコピーしない（exe の隣に置くログのレベルの設定 ikkyoku-log.json を、bin/ で試したときのもので上書きしうる）
 		ExeOnly: true,
+		// 公開する exe に、中継やゲームの画面から作ったモデルを入れない
+		ModelDir: "_cmd/ikkyoku/model",
 	},
 }
 
@@ -97,6 +103,7 @@ type App struct {
 	Extras       []Extra // Go executables to put in the same bin/ (not Wails; CLIs etc.)
 	BuildTask    string  // ikkyoku: ビルドに使う wails3 のタスク。空なら wails3 build
 	ExeOnly      bool    // ikkyoku: bin/ から出すのを Name と Extras の exe だけにする。false なら bin/ を丸ごと
+	ModelDir     string  // ikkyoku: BuildTask が exe に焼き込むモデルのフォルダ。dist が中身の出所を確かめる。空なら確かめない
 }
 
 // Extra is a Go executable that is not Wails. Built with CGO_ENABLED=0, with the version passed by -X
@@ -132,7 +139,8 @@ commands:
   check                           check that the build info matches version
   install [-only name] [-dest dir] [-model dir]  build, stop running apps and copy them (shows next+Local)
   deploy [minor|major|X.Y.Z] [-dest dir] [-model dir]  versionup -> build -> copy -> tag v+version (when ciTags = false)
-  dist [-model dir]               make the release zips in dist/
+  dist [-model dir]               make the release zips in dist/ (stops unless the model is made only of drawn boards)
+  checkmodel [dir]                only run that check (default: the model to embed)
   audit [-check] [npm args]       npm audit fix and commit only package.json and the lock (-check: only look)
   ldflags [-next] [-label L] [-commit]  print the -X flags to embed
 `
@@ -162,6 +170,8 @@ func main() {
 		err = cmdDeploy(args)
 	case "dist":
 		err = cmdDist(args)
+	case "checkmodel":
+		err = cmdCheckModel(args)
 	case "audit":
 		err = cmdAudit(args)
 	case "ldflags":
@@ -655,6 +665,21 @@ func cmdDist(args []string) error {
 	if err != nil {
 		return err
 	}
+	// ikkyoku: 長いビルドの前に、焼き込む予定のモデルを確かめる（ビルドの後に、焼き込んだものをもう一度見る）
+	if runtime.GOOS != "darwin" {
+		for _, a := range apps {
+			dir := a.ModelDir
+			if dir == "" {
+				continue
+			}
+			if *model != "" {
+				dir = *model
+			}
+			if err := checkPublicModel(dir); err != nil {
+				return err
+			}
+		}
+	}
 	if err := os.MkdirAll("dist", 0755); err != nil {
 		return err
 	}
@@ -666,7 +691,9 @@ func cmdDist(args []string) error {
 		case mac:
 			err = run(a.Dir, "wails3", "package")
 		default:
-			err = wailsBuild(a, modelVars(*model)...)
+			if err = wailsBuild(a, modelVars(*model)...); err == nil && a.ModelDir != "" {
+				err = checkEmbeddedModel(a)
+			}
 		}
 		if err != nil {
 			return err
@@ -698,6 +725,116 @@ func cmdDist(args []string) error {
 		fmt.Println("dist:", zipPath)
 	}
 	return nil
+}
+
+// ---------------------------------------------------------------------------
+// ikkyoku: 公開する exe に焼き込むモデルの確認
+//
+// モデル（学習データ）を配ることは、元にした盤の画像を配ることとほぼ同じ（suteme の _docs/starter-model.md）。
+// 手元のモデルは中継やゲームの画面から作ったものなので、公開する zip（dist）には描いた盤だけのものしか入れない。
+// install・deploy は自分のマシンに入れるだけなので確かめない。
+
+// drawnSource は、描いた盤だけから作ったモデルの記録（export.json の source）に suteme が書く印
+const drawnSource = "synth"
+
+func cmdCheckModel(args []string) error {
+	if len(args) > 1 {
+		return errors.New("checkmodel: only one directory")
+	}
+	if len(args) == 1 {
+		return checkPublicModel(args[0])
+	}
+	for _, a := range apps {
+		if a.ModelDir != "" {
+			if err := checkPublicModel(a.ModelDir); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkPublicModel は dir のモデルが公開してよいもの（描いた盤だけ）か確かめる。
+// ⚠️ **記録に無いファイルが 1 つでもあれば止める。** go:embed はフォルダごと埋め込むので、
+// 残っていた前のモデルなども exe に入る
+func checkPublicModel(dir string) error {
+	bad := func(format string, args ...any) error {
+		return fmt.Errorf(`this model must not be published: %s
+  %s
+A public build may embed only a model made from drawn boards. Make one with suteme:
+  suteme-training -export-starter -gzip -out <dir> <output of suteme-synth>
+  go run ./_cmd/build.go dist -model <dir>`, filepath.ToSlash(dir), fmt.Sprintf(format, args...))
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "export.json"))
+	if err != nil {
+		return bad("no record of where it came from: %v", err)
+	}
+	var info struct {
+		Source  string   `json:"source"`
+		Samples int      `json:"samples"`
+		Files   []string `json:"files"`
+	}
+	if err := json.Unmarshal(b, &info); err != nil {
+		return bad("export.json is broken: %v", err)
+	}
+	if info.Source != drawnSource {
+		return bad("export.json does not say it is made only of drawn boards (source is %q, want %q)", info.Source, drawnSource)
+	}
+	if len(info.Files) == 0 {
+		return bad("export.json lists no files")
+	}
+	listed := map[string]bool{"export.json": true}
+	for _, f := range info.Files {
+		listed[f] = true
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.IsDir() || !listed[e.Name()] {
+			return bad("%s is not listed in export.json", e.Name())
+		}
+		delete(listed, e.Name())
+	}
+	for f := range listed {
+		return bad("%s is listed in export.json but missing", f)
+	}
+	fmt.Printf("model: made only of drawn boards (%d samples): %s\n", info.Samples, filepath.ToSlash(dir))
+	return nil
+}
+
+// checkEmbeddedModel は、できた exe に焼き込まれたモデルを確かめる。
+//
+// ビルドの前に見たものと焼き込まれたものは同じとは限らない（-model は途中で ModelDir へ写す）ので、
+// ModelDir をもう一度確かめ、その中身がそのまま exe に入っているか、認識器として読めるかまで見る。
+func checkEmbeddedModel(a App) error {
+	if err := checkPublicModel(a.ModelDir); err != nil {
+		return err
+	}
+	ext := ""
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	exePath := filepath.Join(a.Dir, "bin", a.Name+ext)
+	exe, err := os.ReadFile(exePath)
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(a.ModelDir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		b, err := os.ReadFile(filepath.Join(a.ModelDir, e.Name()))
+		if err != nil {
+			return err
+		}
+		if !bytes.Contains(exe, b) { // go:embed は中身をそのまま置く
+			return fmt.Errorf("%s does not contain %s/%s. The model changed during the build, or it was not embedded", exePath, a.ModelDir, e.Name())
+		}
+	}
+	return run(a.Dir, "go", "test", "-count=1", "-tags", "embedmodel", "-run", "^TestEmbeddedModel$", ".")
 }
 
 func zipMac(bin string, a App, zipPath string) error {

@@ -88,6 +88,9 @@ wails3 task build:embed MODEL_DIR=<フォルダ>     # 置いてある配布モ�
 - **ビルドが通ることでは足りない。** 中身が壊れていても `go:embed` は通るので、
   配布ビルドの前に `cd _cmd\ikkyoku; go test -tags embedmodel -skip Clipboard .`
   （`embedmodel_test.go`）で**実際に認識器として組み立てられること**を確かめる
+- ⚠️ **公開する zip（`build.go dist`）には、描いた盤だけのモデルしか焼き込めない**（`_cmd/build.go` の `checkPublicModel`。
+  記録 `export.json` の `source` が `synth`・記録に無いファイルが無い・exe に入ったものが同じ・件数が合う）。
+  手順と止まる条件はスキル `ikkyoku-build` の「公開する zip を作る」
 - 通常のビルド（タグなし）には**データが入らない**（`embedmodel_off.go` が nil を返す）。
   開発中に 15MB をリンクすることはなく、`model/` が空でもビルドが通る
 
