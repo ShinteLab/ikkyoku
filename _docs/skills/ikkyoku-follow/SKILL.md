@@ -100,6 +100,7 @@ IKKYOKU_REPLAY=<動画> IKKYOKU_REPLAY_MODEL=<設定の sutemeDataDir> IKKYOKU_R
 
 - 平手から始める。途中から流すなら `IKKYOKU_REPLAY_FROM` / `_TO`（秒）と、そこまでの手順 `IKKYOKU_REPLAY_MOVES`（USI を空白区切り）
 - 正しい手順 `IKKYOKU_REPLAY_TRUTH` を渡すと、食い違う手を足したところで直して追い直す（人が手で直したのと同じ）。
+  ⚠️ **実際の対局の手順をリポジトリに書かない**（棋譜の再配布になる）。動画の隣に `<動画の名前>.moves.txt` で置く（`_cmd/ikkyoku-trim/` では `.gitignore` 済み）。
   打った駒を聞かれたら（帯の候補）、正しい手順の候補を選ぶ（2026-12-10。ログに「再生: 打った駒を選びました」）。
   ⚠️ **渡さないと、打ってすぐ取られた駒を聞かれたところで人の答えを待って手が増えない**。
   `IKKYOKU_REPLAY_NOANSWER=1` で、正しい手順を渡しても聞かれたときに選ばない（人が気づかなかったのと同じ。2026-12-10）

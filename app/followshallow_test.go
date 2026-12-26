@@ -1,6 +1,6 @@
 package app
 
-// 盤の同じになる浅い別の手順に、正しい手順を取られないこと（2026-12-09。高槻の中継の 61 手目）。
+// 盤の同じになる浅い別の手順に、正しい手順を取られないこと（2026-12-09。中継の録画で見た形）。
 //
 // ▲2三歩成 △同飛 ▲2四歩打 の 3 手のあとの盤は、▲2三角打 △同飛 の 2 手のあとの盤とまったく同じ（違うのは手番と持ち駒だけ）。
 // 先端から探すと浅い 2 手のほうが一意に繋がるので、▲2四歩打 のあとの 1 枚だけを見ると手番がずれる。
@@ -12,10 +12,10 @@ import (
 	"testing"
 )
 
-// takatsukiAt60 は高槻の中継の 60 手目 △6二銀 のあとの局面から追う解析タブ（`takatsukiLine65` の頭 60 手）。
-func takatsukiAt60(t *testing.T) *StudyService {
+// madeUpAt44 は架空の手順 `madeUpRookLine` の 44 手目のあと（▲2三歩成 を指す前）の局面から追う解析タブ。
+func madeUpAt44(t *testing.T) *StudyService {
 	t.Helper()
-	return studyAt(t, hirateBoard+" b - 1", takatsukiLine65[:60]...)
+	return studyAt(t, hirateBoard+" b - 1", madeUpRookLine[:44]...)
 }
 
 // ⚠️ **速い経路でも、答えの行き着く局面が同じなら 1 本目で控えること**（案 2。`followSameEnd`）。
@@ -23,8 +23,8 @@ func takatsukiAt60(t *testing.T) *StudyService {
 // 成っていたかは盤に残らないので決めようが無く、以前は決めずに 81 マスへ回し、そのあいだに ▲2四歩打 が指されて
 // この 1 枚の答えを落とした。
 func TestFollowCellsSameEndGoesWithFirst(t *testing.T) {
-	s := takatsukiAt60(t)
-	shot := append(slices.Clone(takatsukiLine65[:60]), "2d2c+", "2a2c")
+	s := madeUpAt44(t)
+	shot := append(slices.Clone(madeUpRookLine[:44]), "2d2c+", "2a2c")
 	a := followCellsRead(t, s, cellIdx("2a", "2c", "2d"), false, shot...)
 	if a.Applied || !a.Pending {
 		t.Fatalf("1 枚目で足したか、控えていません: %+v", a)
@@ -47,9 +47,9 @@ func TestFollowCellsSameEndGoesWithFirst(t *testing.T) {
 // 以前はそれで控えを上書きし、手番が 1 つずれた。控えの先からは ▲2四歩打 の 1 手で繋がる。
 // 足すのは 2 枚で揃った控えの 2 手だけで、▲2四歩打 は控え直して次の 1 枚で確かめる。
 func TestFollowAutoExtendsPendingOverShallowAnswer(t *testing.T) {
-	s := takatsukiAt60(t)
+	s := madeUpAt44(t)
 	s.setPending(&followPending{tip: s.mainTip(), moves: []string{"2d2c+", "2a2c"}})
-	board := boardAfter(t, append(slices.Clone(takatsukiLine65[:60]), "2d2c+", "2a2c", "P*2d")...)
+	board := boardAfter(t, append(slices.Clone(madeUpRookLine[:44]), "2d2c+", "2a2c", "P*2d")...)
 	// 前提: 先端からは浅い 2 手で一意に繋がる（これが取り違えの元）。
 	if p, err := probe(t, s, board, evenConf(0.9)); err != nil || len(p.Candidates) == 0 || !slices.Equal(p.Candidates[0].Moves, []string{"B*2c", "2a2c"}) {
 		t.Fatalf("前提: 先端からは ▲2三角打 △同飛 のはず: %+v（%v）", p, err)
@@ -89,7 +89,7 @@ func TestFollowAutoIgnoresPendingThatDoesNotExtend(t *testing.T) {
 // 控えた ▲2三歩成 △同飛 のあと ▲2四歩打 まで進んだ 1 枚は、変わったマスが 2一・2三 だけ（2四 は歩に戻った）で、
 // 速い経路の答えは ▲2三角打 △同飛 しかない。
 func TestFollowCellsDefersWhenPendingDisagrees(t *testing.T) {
-	s := takatsukiAt60(t)
+	s := madeUpAt44(t)
 	s.setPending(&followPending{tip: s.mainTip(), moves: []string{"2d2c+", "2a2c"}})
 	a, err := s.FollowCells(cellIdx("2a", "2c"), nil, nil)
 	if err != nil {

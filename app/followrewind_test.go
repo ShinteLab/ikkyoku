@@ -622,16 +622,18 @@ func TestFollowCellsRewindKeepsDropWhoseKindIsSeen(t *testing.T) {
 	}
 }
 
-// takatsukiLine65 は 2026-10-17 の中継（実物の盤。高槻）の 65 手目 ▲4一角打 までの手順（平手から）。
-var takatsukiLine65 = strings.Fields("2g2f 3c3d 2f2e 2b3c 3i4h 5c5d 5g5f 8b5b 5i6h 5a6b 6h7h 6b7b 7g7f 3a4b 4i5h 3c8h+ 7i8h 4b3c " +
-	"8h7g 5d5e 5f5e 5b5e 5h6h 7b8b 9g9f 9c9d 1g1f 7a7b 7g6f 5e5a 4h5g 4a3b P*5e 3c4d 5g5f 2a3c 4g4f 6c6d 3g3f 1c1d 7h8h " +
-	"7b6c 6i7h 6a7b 8g8f 7c7d 8i7g 1a1b 2e2d 2c2d 2h2d B*1c 2d1d 5a2a P*2d P*1a 4f4e 4d5c 5e5d 5c6b 2d2c+ 2a2c P*2d 1c2d B*4a")
+// madeUpRookLine は平手からの架空の 49 手（実際の対局の棋譜ではない。⚠️ **実際の棋譜をテストに置かないこと** —— 再配布になる）。
+// 中継（実物の盤。2026-10-17）で見た形を、別の手順で作ったもの。44 手目までで、先手が 2四 に歩を打ち、後手の飛車が 2一・角が 1三 にいる
+// 局面になる。そのあとは ▲2三歩成 △同飛 ▲2四歩打 △同角 ▲4一角打。
+var madeUpRookLine = strings.Fields("7g7f 3c3d 2g2f 2b8h+ 7i8h 3a4b 2f2e 5c5d 3i4h 4b5c 5i6h 8b5b 6h7h 5a6b 8h7g 6b7b 7h8h 7b8b 6i7h 7a7b " +
+	"4i5h 9c9d 9g9f 5b5a 1g1f 1c1d 5h6h 4a3b 5g5f 2a3c 6g6f 6c6d 4g4f 7c7d 4f4e 1a1b 2e2d 2c2d 2h2d B*1c 2d1d 5a2a P*2d 8c8d " +
+	"2d2c+ 2a2c P*2d 1c2d B*4a")
 
-// takatsukiFrame68 / takatsukiFrame68Conf は同じ中継で △2九飛成（68 手目）を指した直後の 1 枚を読んだ盤と確信度。
-// 2九 の竜を**先手の歩**と読み、7八 の空きは確かさ 0.33 と弱い。
-const takatsukiFrame68 = "ln3B2p/1kgs2g1l/1p1s1pn2/p1ppP1p1R/5P3/PPPSS1P1P/2NP5/1K1G5/L6PL"
+// madeUpRookFrame は `madeUpRookLine` から △6八角成 ▲同金 △2九飛成 と進んだ直後の 1 枚を読んだ盤で、2九 の竜を**先手の歩**と読んでいる。
+// madeUpRookFrameConf の確信度は、中継の同じ形の 1 枚で実際に出たもの（7八 の空きは確かさ 0.33 と弱い）。
+const madeUpRookFrame = "ln1g1B3/1ks3g1l/4spn2/ppppp1p1R/5P3/P1PPP3P/1PS3P2/1K1G1S3/LN5PL"
 
-var takatsukiFrame68Conf = []float64{
+var madeUpRookFrameConf = []float64{
 	1.00, 1.00, 0.90, 0.72, 0.98, 1.00, 0.07, 0.95, 1.00,
 	0.82, 1.00, 1.00, 1.00, 0.46, 0.88, 1.00, 0.59, 1.00,
 	0.87, 1.00, 0.78, 1.00, 0.57, 1.00, 1.00, 0.80, 1.00,
@@ -649,11 +651,11 @@ var takatsukiFrame68Conf = []float64{
 // 先端からは 2三 が空いたことを説明できず、△1三飛 ▲2四飛 △1四飛 ▲同飛 に差し替えた（角も飛も盤のどこにも動いていない）。
 // 差し替えると戻した ▲同金 の金が 7八 に残るが、7八 は空きと読めていた（確かさ 0.33 で、食い違いの合計では安い）。
 func TestFollowRewindKeepsAgreedCells(t *testing.T) {
-	s := studyAt(t, "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1", takatsukiLine65...)
+	s := studyAt(t, "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1", madeUpRookLine...)
 	guessMoves(t, s, "2d6h+")
 	guessMoves(t, s, "7h6h")
 	for i := 0; i < 3; i++ {
-		a, err := s.FollowAuto(takatsukiFrame68, takatsukiFrame68Conf, nil, []PromoEvidence{})
+		a, err := s.FollowAuto(madeUpRookFrame, madeUpRookFrameConf, nil, []PromoEvidence{})
 		if err != nil {
 			t.Fatalf("FollowAuto: %v", err)
 		}

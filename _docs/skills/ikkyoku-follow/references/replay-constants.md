@@ -10,9 +10,9 @@
   比べるのは**盤上の駒と手番だけ**（`replay_compare.py` の既定）。持ち駒まで比べると、78 手目付近の
   「△5五歩打 ▲同角 △6四銀打 ▲2八角」を「△6四銀打 ▲2八角」の 2 手で説明した回（盤は同じ・持ち駒が歩 1 枚違う）が全部外れになる
 
-```
-2g2f 3c3d 2f2e 2b3c 3i4h 5c5d 5g5f 8b5b 5i6h 5a6b 6h7h 6b7b 7g7f 3a4b 4i5h 3c8h+ 7i8h 4b3c 8h7g 5d5e 5f5e 5b5e 5h6h 7b8b 9g9f 9c9d 1g1f 7a7b 7g6f 5e5a 4h5g 4a3b P*5e 3c4d 5g5f 2a3c 4g4f 6c6d 3g3f 1c1d 7h8h 7b6c 6i7h 6a7b 8g8f 7c7d 8i7g 1a1b 2e2d 2c2d 2h2d B*1c 2d1d 5a2a P*2d P*1a 4f4e 4d5c 5e5d 5c6b 2d2c+ 2a2c P*2d 1c2d B*4a 2d6h+ 7h6h 2c2i+ 4a3b+ 1b1d 6h7h R*2h G*6h N*8d 6f6e 6d6e B*4f P*5e 4f5e S*6d 5e2h 8d7f 8h9h 2i2h 5d5c+ 2h6h 5c6b G*8h 9h9g G*8g 7h8g 8h8g 9g8g 6h8h 8g7f G*7e
-```
+  - ⚠️ **手順そのものはここに書かない**（実際の対局の棋譜の再配布になる）。動画と同じ `_cmd/ikkyoku-trim/` に
+    `takatsuki_2026-10-17-trim.moves.txt` として手元にだけ置く（`.gitignore` 済み。USI を空白区切り）。
+    無くしたら、動画をもう一度追わせて作る
 
 ## ⚠️ まず: 同じ定数でも、通るのは半分ほど
 
