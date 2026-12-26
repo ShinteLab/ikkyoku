@@ -14,6 +14,7 @@
 // `captureStatus` で借りる（撮ったのか読み込んだのかで別の面を作らない）。
 import { Events } from "@wailsio/runtime";
 import { AnalyzeService } from "../bindings/github.com/ShinteLab/ikkyoku/app";
+import type { EditState } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
 import type { RecognizerStatus } from "../bindings/ikkyoku/models";
 // 認識の観測情報。**型を手で書き写さない**(Go 側は suteme の型をそのまま通しており、
 // ここで別に定義すると矩形の意味がずれても気づけない)。
@@ -108,6 +109,8 @@ export interface EditTabHandle {
   // shotPath は今の局面を起こした 1 枚のパス（画像の無い局面なら空）。nearWhite は撮った画像が後手目線か。
   shotPath(): string;
   nearWhite(): boolean;
+  // showViewpoint は外から変わった目線を描く（中継を追うときの「目線を変えて追い直す」。`EditorHandle.showViewpoint`）。
+  showViewpoint(state: EditState): void;
   // showRecognizer は認識器の状態を描く（「認識詳細情報」の 1 行。設定タブへも流す）。
   showRecognizer(status: RecognizerStatus): void;
   // setTrainEnabled は設定「訂正盤面を suteme に登録する」（送信の行を出し直す）。
@@ -547,6 +550,7 @@ export function mountEditTab(root: HTMLElement, opts: EditTabOptions): EditTabHa
     },
     shotPath: () => refShot()?.path ?? "",
     nearWhite: () => editNearWhite,
+    showViewpoint: (st) => editor.showViewpoint(st),
     showRecognizer,
     setTrainEnabled: (on) => {
       trainUI.setEnabled(on);

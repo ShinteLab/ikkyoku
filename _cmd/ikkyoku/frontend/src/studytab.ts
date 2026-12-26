@@ -23,6 +23,7 @@ import {
 } from "../bindings/github.com/ShinteLab/ikkyoku/app";
 import type {
   AppSettings,
+  EditState,
   StudyState,
 } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
 import { CaptureService } from "../bindings/ikkyoku";
@@ -50,6 +51,8 @@ export interface StudyTabOptions {
   frameVisible(): boolean;
   // onSettings は側の列で設定を書き換えたとき（設定タブを描き直す）。
   onSettings(settings: AppSettings): void;
+  // onFlipped は「目線を変えて追い直す」で訂正タブの目線が変わったとき（訂正タブを描き直す）。
+  onFlipped(state: EditState): void;
   // openInput は入力タブへ移る（局面が無いときの「入力へ」。2026-12-06）。
   openInput(): void;
 }
@@ -365,6 +368,11 @@ ${st.turnLabel}${n}`;
     setSideStatus: (text) => sidePane.setStatus(text),
     frameVisible: opts.frameVisible,
     kifuFollowOn: () => kifuFollowOn,
+    // ⚠️ **見え方を中継の画面に合わせる**（局面は変わらない。訂正タブから採ったときと同じ。`adoptToStudy`）。
+    onFlipped: (st) => {
+      setStudyViewpoint(!st.nearWhite);
+      opts.onFlipped(st);
+    },
   });
 
   // 解析タブの盤の操作（手を進める UI）。**合法手だけ。**

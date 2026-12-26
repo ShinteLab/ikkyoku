@@ -520,6 +520,7 @@ export function mountMainScreen(root: HTMLElement): void {
     isShown: () => studyTab.classList.contains("is-active"),
     frameVisible: () => frameVisible,
     onSettings: (st) => settingsUI.showSettings(st),
+    onFlipped: (st) => editUI.showViewpoint(st),
     openInput: () => selectTab(inputTab),
   });
   // 訂正タブ → 解析タブ。**受け渡しはこの 1 か所だけ。**

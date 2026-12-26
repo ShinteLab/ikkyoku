@@ -177,6 +177,8 @@ Frameless にすると移動もリサイズも OS 任せでなくなる。
   ⚠️ **押したら `follow:choose` を投げるだけ**（足すのはメイン画面 → `StudyService.FollowChoose`）・⚠️ **ボタンも帯の高さを
   測る前に描く**（帯の高さは中身の高さ）・⚠️ **メイン画面は同じ候補を毎周出し直さない**（帯が伸び縮みする）・
   枠が出ていないときは文だけ（追っているあいだは枠が出ている）
+- **盤が上下逆で止めた知らせには「目線を変えて追い直す」が付く**（2026-12-27。`choices` の `flip`。同じ `follow:choose` で来て、
+  メイン画面が `StudyService.RefollowFlipped` を呼ぶ）。⚠️ **こちらは止まっているときに押す**（追っているかで弾かない）
 
 - **寸法の唯一のソースは Go 側**(`captureservice.go` の `guideBorderPx` /
   `toolbarHeightPx`。帯の高さは `SetFrameFooter`)。フロントは起動時に `CaptureService.Layout()` を呼び、

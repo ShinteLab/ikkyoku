@@ -69,14 +69,16 @@ type FollowNotice struct {
 	Kind string `json:"kind"`
 	// Fade はしばらくして消すか（人が自分で止めた「止めました」など。読めば済むもの）。
 	Fade bool `json:"fade"`
-	// Choices は人に選んでもらう候補（打った駒が決まらないとき。帯にボタンで並ぶ）。
+	// Choices は人に選んでもらうもの（打った駒が決まらないときの候補・盤が上下逆のときの追い直し。帯にボタンで並ぶ）。
 	Choices []FollowNoticeChoice `json:"choices,omitempty"`
 }
 
-// FollowNoticeChoice は帯に並べる候補 1 つ（押されたら `ChooseFollow` に Moves が来る）。
+// FollowNoticeChoice は帯に並べるボタン 1 つ（押されたら `ChooseFollow` に Moves が来る。Flip なら `RefollowFlipped`）。
 type FollowNoticeChoice struct {
 	Label string   `json:"label"`
 	Moves []string `json:"moves"`
+	// Flip は「目線を変えて追い直す」（2026-12-27。盤が上下逆で止めたとき）。
+	Flip bool `json:"flip"`
 }
 
 const (
@@ -130,6 +132,9 @@ type follower struct {
 	awaitingFaint []int
 	// dropKey は帯に出している打った駒の候補（空なら出していない）。同じ候補を毎周出し直さない。
 	dropKey string
+	// flipTo は**盤が上下逆で止めたときに勧めた目線**（手前が後手か。勧めていなければ nil。`RefollowFlipped`）。
+	// ⚠️ **「今の逆」ではなく行き先で持つ**（止めたあとに人が訂正タブで直していたら、押すと元の逆に戻ってしまう）。
+	flipTo *bool
 	// status / statusKind は最後に出した状態の行（読んでいない周は前のまま残す）。
 	status, statusKind string
 
@@ -173,6 +178,7 @@ func (f *follower) StartFollow() error {
 	done := fs.done
 	fs.lost, fs.awaiting, fs.awaitingCells, fs.awaitingFaint, fs.dropKey = 0, false, nil, nil, ""
 	fs.status, fs.statusKind = "", ""
+	fs.flipTo = nil // 前の回の勧めは、追い始めたら無効
 	fs.mu.Unlock()
 
 	f.smu.Lock()
@@ -183,6 +189,28 @@ func (f *follower) StartFollow() error {
 	f.followPublish(gen, "追う盤を決めています…", "", &FollowNotice{})
 	go f.followLoop(gen, done)
 	return nil
+}
+
+// RefollowFlipped は `StudyService.RefollowFlipped` の中身（約束はあちらの説明。フロントの補完に出るのはあちら）。
+func (f *follower) RefollowFlipped() (EditState, error) {
+	f.mu.Lock()
+	to := f.flipTo
+	f.mu.Unlock()
+	if to == nil {
+		return f.src.State(), errors.New("追い直す目線が決まっていません。「中継を追う」から始めてください")
+	}
+	// ⚠️ **追い始める前に変えること**（始めた瞬間から 1 枚目を読む）。
+	before := f.src.followRotated()
+	st, err := f.src.SetViewpoint(*to)
+	if err != nil {
+		return st, err
+	}
+	if err := f.StartFollow(); err != nil {
+		st, _ = f.src.SetViewpoint(before) // 始められなかったら目線も戻す
+		return st, err
+	}
+	log.Follow.Info("目線を変えて追い直します", "手前が後手", *to)
+	return st, nil
 }
 
 // StopFollow は `StudyService.StopFollow` の中身（約束はあちらの説明。フロントの補完に出るのはあちら）。
@@ -236,7 +264,8 @@ func (f *follower) FollowHideRefused(message string) {
 // ⚠️ **どの止まり方でも撮る側の持ち物を捨てること**（`EndFollow`。2026-10-10。止まり方によって忘れ損ねると、
 // 外部エンジンの優先度が下がったまま残り、次に追ったときの録画が前の回のディレクトリに混ざった）。
 // kind が空なら**人が自分で止めた**ときで、読めば済むのでしばらくして消す。
-func (f *follower) followStop(gen int, message, kind string) <-chan struct{} {
+// choices は止めた知らせに並べるボタン（盤が上下逆のときの追い直し）。
+func (f *follower) followStop(gen int, message, kind string, choices ...FollowNoticeChoice) <-chan struct{} {
 	fs := f
 	fs.mu.Lock()
 	if !fs.on || (gen >= 0 && gen != fs.gen) {
@@ -258,7 +287,7 @@ func (f *follower) followStop(gen int, message, kind string) <-chan struct{} {
 	}
 	log.Follow.Info("中継の追跡を止めました", "理由", message)
 	f.followEmit(FollowUpdate{On: false, Waiting: followWaitingOf(f.State()),
-		Notice: &FollowNotice{Text: message, Kind: kind, Fade: kind == ""}})
+		Notice: &FollowNotice{Text: message, Kind: kind, Fade: kind == "", Choices: choices}})
 	return done
 }
 
@@ -557,9 +586,14 @@ func (f *follower) followAfter(gen int, got FollowAuto, read *followcam.Shot) bo
 		return true
 	}
 	// ⚠️ **盤が上下逆なら、それを言うのが先**（2026-09-15）。⚠️ **勝手に回さないこと**（盤の向きは局面の解釈そのもの）。
+	// 直すのは人が押す「目線を変えて追い直す」の 1 つ（2026-12-27。`RefollowFlipped`）。
 	if got.Flipped {
-		f.followStop(gen, fmt.Sprintf("盤が上下逆に映っているようです（逆向きなら %s で繋がります）。", got.FlipMove)+
-			"訂正タブの「目線」を『後手が手前』にして、撮り直して「この局面を解析する」からやり直してください", "warn")
+		to := !f.src.followRotated()
+		fs.mu.Lock()
+		fs.flipTo = &to
+		fs.mu.Unlock()
+		f.followStop(gen, fmt.Sprintf("盤が上下逆に映っているようです（逆向きなら %s で繋がります）", got.FlipMove), "warn",
+			FollowNoticeChoice{Label: "目線を変えて追い直す", Moves: []string{}, Flip: true})
 		return false
 	}
 	// ⚠️ **何かが盤に被っている周も迷子ではない**（2026-10-06）。待つだけで「見失っています」に数えない。
