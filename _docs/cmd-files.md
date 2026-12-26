@@ -45,6 +45,7 @@
   こと**・**直ったら ⚠ から消えること**・**帯の判定データは駒種の推論器と別の問題として
   出すこと**（直す場所を間違えないように）
 - `publicmodel_test.go` — **公開用のビルドが、描いた盤だけのモデルしか通さない**こと（`../build.go checkmodel` を外から呼ぶ）
+- `licenses_test.go` — **ライセンス表記（`../licenses.go`）が、表記の無いものを見つけたら止まる**こと（作り物のアプリで見る）
 - `embedmodel_test.go`（`-tags embedmodel` のときだけ）— **焼き込んだ `model/` が実際に認識器として
   組み立てられること**。go:embed はファイルがあれば通るので、中身が壊れていても（gzip でない・
   版が違う）ビルドでは気づけない。**配布ビルドの前に `go test -tags embedmodel -skip Clipboard .`**

@@ -154,6 +154,29 @@ go run ./_cmd/build.go dist -model D:/models/starter   # 確かめる → 焼き
 - 見ているのは suteme が書いた記録なので、記録を手で書き換えれば通ってしまう。`export.json` を編集しないこと
 - macOS の `dist`（`wails3 package`）はモデルを焼き込まないので確かめない。焼き込むようにするなら同じ確認を通す
 
+#### ライセンス表記（2026-12-26）
+
+`dist` は zip に、exe と並べて `LICENSE.txt`（ikkyoku の MIT）と `THIRD_PARTY_LICENSES.txt` を入れる。
+後者は `_cmd/licenses.go` がビルドのたびに作る（**コミットしない**。一覧を手で持つと、依存を上げたときにずれる）。
+
+```powershell
+go run ./_cmd/licenses.go -out licenses.txt    # 手元の _cmd/ikkyoku/bin/ の exe の分だけを見る
+```
+
+- **何が入っているかは、できた exe のビルド情報から読む**（モジュールの版・ビルドのタグ・OS）。ソースと食い違えば止まる
+- 集めるのは、Go のモジュールと npm のパッケージ（lock で dev でないもの）のライセンスのファイルと、
+  ソースの注釈に許諾の文ごと書かれているもの（ほかから取り込んだコード）。駒の字の OFL は `core/web/OFL.txt` から入る
+- **文がどこにも付いてこないものは `_cmd/licenses/*.txt` に写しを置き、`licenses.go` の `extras` に並べる**
+  （Feather のアイコン・Wails が取り込んだ w32 / winc / clipboard / go-webview2・Go の `math` の元の fdlibm）
+- **止まったら**: 元のリポジトリからライセンスの文を写して `extras` に足す。止まるのは、ルートにライセンスのファイルが無い
+  依存が増えたときと、まだ表記の無い react-icons のアイコン集（`react-icons/fi` 以外）を使ったとき
+- ⚠️ **気づけないもの**: 取り込んだ側が権利者の名前だけを書いて許諾の文を付けていないコード（上の w32 など）。
+  Wails を上げたら、`pkg/w32` と `internal/` に新しい `Copyright` が増えていないかを見る。
+  Windows 版だけを見て作ってある —— macOS・Linux でしか入らないコードの分は確かめていない
+- `modernc.org/libc` と `modernc.org/sqlite` の注釈には GCC のヘッダ（GPLv3）の文が残っているが、
+  GCC Runtime Library Exception 3.1 が付いた、定数だけのヘッダなので、ここでは載せていない
+- 入門用モデルの盤を描いたフォントの表記は要らない（OFL は、フォントで作ったもの〔画像〕には及ばない。フォント自体は入っていない）
+
 ### 配布モデルを置く（2026-10-04。今は手で置く）
 
 認識器は **学習データ → 配布モデル → 焼き込み** の 3 段（`_docs/design-capture.md` の

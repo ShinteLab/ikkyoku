@@ -106,6 +106,7 @@ CLI は無い。ビルドと使い方は下記「GUI アプリ（Wails3）」を
 
 **公開する zip は `go run ./_cmd/build.go dist -model <入門用モデル>` で作る。** 再配布できるフォントで描いた盤だけから
 作ったモデル（suteme の `-export-starter`）でなければ止まる。
+zip には exe のほかに `LICENSE.txt` と `THIRD_PARTY_LICENSES.txt`（入っているライブラリ・フォント・アイコンのライセンス表記）が入る。
 
 ## 採用ライブラリと cgo 確認
 

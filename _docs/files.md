@@ -21,6 +21,7 @@
 | `piecefont/` / `training/` | 端末のフォントから駒の字を焼く / 訂正した局面を `suteme` へ登録するクライアント |
 | `_cmd/ikkyoku/` | **Wails3 アプリ**（独立したネストモジュール。**Wails の口が要るものだけ**。CLI は無い）。ウィンドウ 5 枚（枠 / メイン画面 / 評価値グラフ / 候補手 / 手順）・キャプチャ領域は枠のクライアント矩形そのもの。`_cmd/ikkyoku/AGENTS.md`、画面は `_cmd/ikkyoku/frontend/src/AGENTS.md` |
 | `_cmd/build.go` | **版上げ・ビルド情報の反映・常用場所への配置・タグ**（wails3 スキルの標準。`go run ./_cmd/build.go`。使い方はスキル `ikkyoku-build`）。標準ライブラリだけで書く |
+| `_cmd/licenses.go` / `_cmd/licenses/` | **公開する zip に入れるライセンス表記を作る**（`build.go dist` が呼ぶ。何が入っているかは、できた exe から読む）/ 文がどこにも付いてこないものの写し。スキル `ikkyoku-build` の「ライセンス表記」 |
 | `_cmd/ikkyoku-trim/` | **録画した動画を、盤が変わった前後だけに詰める開発用のコマンド**（2026-10-11。ルートモジュールの中・Wails を使わない・ffmpeg を外から呼ぶ）。ikkyoku アプリとは関わらない。`_cmd/ikkyoku-trim/README.md` |
 
 ## 依存

@@ -33,6 +33,7 @@
 //   - install・deploy・dist の -model で、焼き込むモデルを入れ替える（MODEL_DIR として build:embed に渡す）
 //   - コピーと zip は exe だけ（App.ExeOnly）
 //   - dist は、焼き込むモデルが描いた盤だけのものでなければ止まる（App.ModelDir・checkPublicModel。checkmodel で単独でも確かめられる）
+//   - dist の zip に、LICENSE と、入っているもののライセンス表記を入れる（App.Licenses・writeLicenses）
 
 package main
 
@@ -88,6 +89,7 @@ var apps = []App{
 		ExeOnly: true,
 		// 公開する exe に、中継やゲームの画面から作ったモデルを入れない
 		ModelDir: "_cmd/ikkyoku/model",
+		Licenses: "_cmd/licenses.go",
 	},
 }
 
@@ -104,6 +106,7 @@ type App struct {
 	BuildTask    string  // ikkyoku: ビルドに使う wails3 のタスク。空なら wails3 build
 	ExeOnly      bool    // ikkyoku: bin/ から出すのを Name と Extras の exe だけにする。false なら bin/ を丸ごと
 	ModelDir     string  // ikkyoku: BuildTask が exe に焼き込むモデルのフォルダ。dist が中身の出所を確かめる。空なら確かめない
+	Licenses     string  // ikkyoku: できた exe に入っているもののライセンス表記を作る Go のファイル。dist が zip に入れる。空なら入れない
 }
 
 // Extra is a Go executable that is not Wails. Built with CGO_ENABLED=0, with the version passed by -X
@@ -713,13 +716,18 @@ func cmdDist(args []string) error {
 		}
 		zipPath := filepath.Join("dist", fmt.Sprintf("%s-%s_%s_%s.zip", name, v, runtime.GOOS, arch))
 		bin := filepath.Join(a.Dir, "bin")
+		docs, err := writeLicenses(a)
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(docs)
 		if mac {
 			// ditto keeps the .app's extended attributes, symlinks and signature.
 			// Only the .app and Extras go in (bin/ also holds the bare exe from before packaging)
-			if err := zipMac(bin, a, zipPath); err != nil {
+			if err := zipMac(bin, a, zipPath, docs); err != nil {
 				return err
 			}
-		} else if err := zipDir(bin, zipPath, shipFiles(a)); err != nil {
+		} else if err := zipDir(bin, zipPath, shipFiles(a), docs); err != nil {
 			return err
 		}
 		fmt.Println("dist:", zipPath)
@@ -837,7 +845,29 @@ func checkEmbeddedModel(a App) error {
 	return run(a.Dir, "go", "test", "-count=1", "-tags", "embedmodel", "-run", "^TestEmbeddedModel$", ".")
 }
 
-func zipMac(bin string, a App, zipPath string) error {
+// writeLicenses は zip に入れる LICENSE.txt と THIRD_PARTY_LICENSES.txt を一時フォルダに書く（呼んだ側が消す）。
+// ⚠️ **ビルドの後に呼ぶ**（何が入っているかは、できた exe から読む）。表記の無いものが入っていれば止まる
+func writeLicenses(a App) (string, error) {
+	if a.Licenses == "" {
+		return "", nil
+	}
+	dir, err := os.MkdirTemp("", "licenses-")
+	if err != nil {
+		return "", err
+	}
+	// Windows でダブルクリックして開けるよう .txt を付ける
+	if err = copyFile("LICENSE", filepath.Join(dir, "LICENSE.txt")); err == nil {
+		err = run("", "go", "run", "./"+a.Licenses, "-app", a.Dir, "-out", filepath.Join(dir, "THIRD_PARTY_LICENSES.txt"))
+	}
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", err
+	}
+	return dir, nil
+}
+
+// zipMac puts the .app and Extras in the zip (ikkyoku: docs が空でなければ、その中のファイルも)
+func zipMac(bin string, a App, zipPath, docs string) error {
 	stage, err := os.MkdirTemp("", "dist-")
 	if err != nil {
 		return err
@@ -856,6 +886,11 @@ func zipMac(bin string, a App, zipPath string) error {
 			if err := run("", "ditto", filepath.Join(bin, e.Name()), filepath.Join(stage, e.Name())); err != nil {
 				return err
 			}
+		}
+	}
+	if docs != "" {
+		if err := run("", "ditto", docs, stage); err != nil {
+			return err
 		}
 	}
 	return run("", "ditto", "-c", "-k", "--sequesterRsrc", stage, zipPath)
@@ -877,8 +912,8 @@ func shipFiles(a App) map[string]bool {
 	return files
 }
 
-// zipDir zips the contents of dir without the parent folder (ikkyoku: only が nil でなければ、その名前のファイルだけ)
-func zipDir(dir, zipPath string, only map[string]bool) error {
+// zipDir zips the contents of dir without the parent folder (ikkyoku: only が nil でなければ、その名前のファイルだけ。docs が空でなければ、その中のファイルも全部)
+func zipDir(dir, zipPath string, only map[string]bool, docs string) error {
 	if err := checkShipFiles(dir, only); err != nil {
 		return err
 	}
@@ -888,7 +923,18 @@ func zipDir(dir, zipPath string, only map[string]bool) error {
 	}
 	defer f.Close()
 	zw := zip.NewWriter(f)
-	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	if err = addToZip(zw, dir, only); err == nil && docs != "" {
+		err = addToZip(zw, docs, nil)
+	}
+	if err != nil {
+		zw.Close()
+		return err
+	}
+	return zw.Close()
+}
+
+func addToZip(zw *zip.Writer, dir string, only map[string]bool) error {
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -921,11 +967,6 @@ func zipDir(dir, zipPath string, only map[string]bool) error {
 		_, err = io.Copy(w, src)
 		return err
 	})
-	if err != nil {
-		zw.Close()
-		return err
-	}
-	return zw.Close()
 }
 
 // buildExtras builds the non-Wails executables into the app's bin/
