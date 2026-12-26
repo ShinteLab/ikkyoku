@@ -378,16 +378,11 @@ suteme 側の課題（確率分布・駒台・速さなど）は `suteme/TODO.md
 
 ---
 
-## 8. 版上げ・ローカルデプロイを wails3 スキルの標準に移す（2026-12-20）
+## 8. 公開したあとに残っていること（2026-12-27 に 0.9.1 を公開した）
 
-`_cmd/version.go` と `_cmd/ikkyoku/Taskfile.local.yml` を、`_cmd/build.go`(`ciTags = false`)と Git 管理外の `_cmd/local.env`(`DEPLOY_DEST`)に置き換える。`build/<OS>/Taskfile.yml` の `BUILD_INFO` は `go run ./_cmd/build.go ldflags` にする。
-wails3 スキルの `references/build-go.md`(ひな形は `templates/`。実例は brender)。何かのついでに入れる。
+出し方は `_docs/skills/ikkyoku-build/SKILL.md`「公開する zip を作る」。`v0.9.0` はタグだけで、リリースは無い（ビルドが止まり、0.9.1 で出し直した）。
 
-## 9. 公開するまでに残っていること（2026-12-26）
-
-zip を作る GitHub Actions（`_docs/skills/ikkyoku-build/SKILL.md`「公開する zip を作る」）と、説明（`INSTALL.md`・`_docs/grow-model.md`）はできた。
-手元では同じコマンドと actionlint まで。GitHub の上ではまだ動かしていない。
-
-- **先に suteme で、学習ツールと入門用モデル 1 番を公開する**（モデルが無いと、ここのリリースはタグを打つ前に止まる）
-- GitHub に `release` のラベルを作る（無いとリリースまで進まない）
-- ⚠️ `_docs/grow-model.md` は suteme の公開ページに zip がある前提で書いてあるので、**push は suteme の公開のあとにする**
+- **exe に署名が無い。** 初回起動で SmartScreen の警告が出る。Windows 11 のスマート アプリ コントロールがオンだと起動できない
+  （`INSTALL.md` で案内している）。署名するかは決めていない
+- **配ったのは Windows 版だけ。** ほかの OS では試していない
+- 配った先で画面が黒くなったときの手掛かりが残らない（2 の「画面の診断」）
