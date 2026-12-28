@@ -224,7 +224,7 @@
 | `followcam/` | 中継を追うときの撮る側。局面を知らない・Wails に依存しない |
 | `piecefont/` / `training/` | 端末のフォントから駒の字を焼く / 訂正した局面を `suteme` へ登録する |
 | `_cmd/ikkyoku/` | **Wails3 アプリ**（独立したネストモジュール。**Wails の口が要るものだけ**）。画面は `frontend/src/` |
-| `_cmd/build.go` / `_cmd/ikkyoku-trim/` | 版上げ・配置・タグ（スキル `ikkyoku-build`） / 録画した動画を詰める開発用のコマンド |
+| `_cmd/build.go` / `_cmd/video-trim/` | 版上げ・配置・タグ（スキル `ikkyoku-build`） / 録画した動画を詰める開発用のコマンド |
 
 ## ビルドと実機確認 — スキル `ikkyoku-build`
 
