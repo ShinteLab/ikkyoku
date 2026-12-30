@@ -63,6 +63,28 @@ export async function confirmStopFollow(what: string): Promise<boolean> {
   if (!following) {
     return true;
   }
+  // 聞いている間の 2 回目は「いいえ」と同じにする（ダイアログが出る前の連打で 2 つ開かないように）。
+  if (asking) {
+    return false;
+  }
+  asking = true;
+  let got: string;
+  try {
+    got = await askStopFollow(what);
+  } finally {
+    asking = false;
+  }
+  if (got !== "Yes") {
+    return false;
+  }
+  await stopFollow();
+  return true;
+}
+
+// asking は「追跡を止めて続けますか」のダイアログを出しているか（窓ごと。親は呼び出し元の窓が自動で付く）。
+let asking = false;
+
+function askStopFollow(what: string): Promise<string> {
   // ⚠️ **ボタンの Label は "Yes" / "No" から変えないこと**（2026-10-07 に実機で踏んだ）。
   // Windows の Wails（beta.26）は OS 標準の MessageBox（MB_YESNO）で出すので、**付けた文字は
   // 画面に出ず**（OS の言語で「はい」「いいえ」になる）、押した結果は "Yes" / "No" で返る。
@@ -72,7 +94,7 @@ export async function confirmStopFollow(what: string): Promise<boolean> {
   // ⚠️ **既定を「いいえ」にするのも Label "No" + IsDefault が条件**（MB_DEFBUTTON2 になる）
   // —— Enter の連打で追跡が止まらないように。
   // ボタンに意味を書けないので、**「はい」が何をするかは本文で言い切ること**。
-  const got = await Dialogs.Question({
+  return Dialogs.Question({
     Title: "中継を追っています",
     Message: `${what}と、中継の追跡が正しく続けられなくなります。\n追跡を止めて続けますか？`,
     Buttons: [
@@ -80,11 +102,6 @@ export async function confirmStopFollow(what: string): Promise<boolean> {
       { Label: "No", IsCancel: true, IsDefault: true },
     ],
   });
-  if (got !== "Yes") {
-    return false;
-  }
-  await stopFollow();
-  return true;
 }
 
 // stopFollow は**聞かずに**追跡を止める（追っていなければ何もしない）。どの窓からでも Go を直に呼ぶ。

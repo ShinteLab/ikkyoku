@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"fmt"
 	"image"
@@ -330,11 +331,16 @@ func (s *CaptureService) applyFollowDebug(v bool) {
 //
 // **取り消しはエラーではない。** `dialogPath` で空のパスに揃え、そのまま何もせずに返す
 // （イベントも出ないので、画面は 1 つも変わらない）。
-func (s *CaptureService) OpenImage() (CaptureResult, error) {
+func (s *CaptureService) OpenImage(ctx context.Context) (CaptureResult, error) {
 	if s.app == nil {
 		return CaptureResult{}, fmt.Errorf("ダイアログを開けません")
 	}
-	dlg := s.app.Dialog.OpenFile()
+	owner, end, ok := beginDialog(ctx, s.wins.main)
+	if !ok {
+		return CaptureResult{}, nil // もう開いている。取り消しと同じ扱い
+	}
+	defer end()
+	dlg := s.app.Dialog.OpenFile().AttachToWindow(owner)
 	dlg.SetTitle("盤面の画像を選ぶ")
 	dlg.CanChooseFiles(true)
 	dlg.CanChooseDirectories(false)

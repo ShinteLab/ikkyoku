@@ -4,8 +4,10 @@ package main
 // 2026-12-06 に _cmd/ikkyoku/main.go から分けた。
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -24,12 +26,19 @@ import (
 // 深いディレクトリに置かれることが多く、打ち間違いが一番起きやすい入口。
 // ただし**テキスト欄も残してある**（貼り付けと確認のため）ので、
 // ダイアログが開けなくても設定はできる（設計原則3）。
-func pickFile(a *application.App) ikkyokuapp.FilePicker {
-	return func(title, startDir string, filters ...string) (string, error) {
+//
+// main は呼び出し元のウィンドウが ctx から分からないときの親（`beginDialog`）。
+func pickFile(a *application.App, main application.Window) ikkyokuapp.FilePicker {
+	return func(ctx context.Context, title, startDir string, filters ...string) (string, error) {
 		if a == nil {
 			return "", fmt.Errorf("ダイアログを開けません")
 		}
-		dlg := a.Dialog.OpenFile()
+		owner, end, ok := beginDialog(ctx, main)
+		if !ok {
+			return "", nil // もう開いている。取り消しと同じ扱い
+		}
+		defer end()
+		dlg := a.Dialog.OpenFile().AttachToWindow(owner)
 		dlg.SetTitle(title)
 		dlg.CanChooseFiles(true)
 		dlg.CanChooseDirectories(false)
@@ -78,4 +87,41 @@ func dialogPath(path string, err error) (string, error) {
 		return "", nil
 	}
 	return path, err
+}
+
+// dialogGuard は、同じウィンドウから幾つもダイアログを開かないようにする。ゼロ値のまま使える。
+//
+// 親を付けたダイアログは、出ている間は親のウィンドウを操作できなくする。
+// ただし、ボタンを押してからダイアログが出るまでは少し間があり、その間の連打で 2 つ目が開く。
+type dialogGuard struct {
+	opened sync.Map // key: ウィンドウの ID
+}
+
+// begin は windowID のウィンドウでダイアログを開き始める。もう開いていれば false。
+// true のときは、ダイアログが閉じたら end を呼ぶ。
+func (g *dialogGuard) begin(windowID uint) (end func(), ok bool) {
+	if _, loaded := g.opened.LoadOrStore(windowID, struct{}{}); loaded {
+		return nil, false
+	}
+	return func() { g.opened.Delete(windowID) }, true
+}
+
+// openDialogs はダイアログを開いているウィンドウ（`beginDialog`）。
+var openDialogs dialogGuard
+
+// beginDialog はダイアログの親にするウィンドウ（呼び出し元。分からなければ main）を返す。
+//
+// ⚠️ **ダイアログには必ず `AttachToWindow` でこれを付けること。** Wails は Go から出すダイアログに
+// 親を付けない。付けないと OS が覚えている前の位置に出て、元の画面を操作できるまま幾つも開ける。
+// 呼び出し元は Wails が ctx に入れる（先頭の引数が `context.Context` のメソッドに渡る。bindings の引数には出ない）。
+//
+// ok が false なら、そのウィンドウではもう開いている（ダイアログが出る前の連打）。取り消しと同じ扱いにする。
+// true のときは、ダイアログが閉じたら end を呼ぶ。
+func beginDialog(ctx context.Context, main application.Window) (owner application.Window, end func(), ok bool) {
+	owner, ok = ctx.Value(application.WindowKey).(application.Window)
+	if !ok {
+		owner = main
+	}
+	end, ok = openDialogs.begin(owner.ID())
+	return owner, end, ok
 }

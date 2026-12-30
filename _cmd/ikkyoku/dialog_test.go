@@ -75,3 +75,26 @@ func TestSetDirectoryChecked(t *testing.T) {
 		t.Error("SetDirectory が 1 つも見つからない（このテストが見る場所を直すこと）")
 	}
 }
+
+// 開いている間は同じウィンドウの 2 つ目を止め、ほかのウィンドウと閉じたあとは止めない
+func TestDialogGuard(t *testing.T) {
+	var g dialogGuard
+
+	end, ok := g.begin(1)
+	if !ok {
+		t.Fatal("begin(1) = false, want true")
+	}
+	if _, ok := g.begin(1); ok {
+		t.Error("開いている間の begin(1) = true, want false")
+	}
+	end2, ok := g.begin(2)
+	if !ok {
+		t.Fatal("begin(2) = false, want true")
+	}
+	defer end2()
+
+	end()
+	if _, ok := g.begin(1); !ok {
+		t.Error("閉じたあとの begin(1) = false, want true")
+	}
+}

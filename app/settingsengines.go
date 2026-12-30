@@ -4,6 +4,7 @@ package app
 // 2026-12-06 に settings.go から分けた。option は settingsengineoptions.go。
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -189,7 +190,7 @@ func (s *SettingsService) AddEngine(path string) (AppSettings, error) {
 //
 // **パスを手で打たせない。** 将棋エンジンは深いディレクトリに置かれることが多く、
 // 打ち間違いが一番起きやすい入口。startDir はダイアログの開き始めの場所。
-func (s *SettingsService) pickEngineFile(startDir string) (string, error) {
+func (s *SettingsService) pickEngineFile(ctx context.Context, startDir string) (string, error) {
 	if s.PickFile == nil {
 		return "", fmt.Errorf("ダイアログを開けません")
 	}
@@ -197,7 +198,7 @@ func (s *SettingsService) pickEngineFile(startDir string) (string, error) {
 	if runtime.GOOS == "windows" {
 		filters = []string{"実行ファイル", "*.exe"}
 	}
-	picked, err := s.PickFile("USI エンジンの実行ファイルを選ぶ", startDir, filters...)
+	picked, err := s.PickFile(ctx, "USI エンジンの実行ファイルを選ぶ", startDir, filters...)
 	if err != nil {
 		return "", fmt.Errorf("ファイルを選べませんでした: %w", err)
 	}
@@ -207,7 +208,7 @@ func (s *SettingsService) pickEngineFile(startDir string) (string, error) {
 // BrowseEngine は実行ファイルを選ぶダイアログを出し、選ばれたものを一覧に**足す**。
 //
 // 取り消したら何もしない。
-func (s *SettingsService) BrowseEngine() (AppSettings, error) {
+func (s *SettingsService) BrowseEngine(ctx context.Context) (AppSettings, error) {
 	// 既に登録があれば、最後に足したものの場所から開く(辿り直さずに済む)。
 	start := ""
 	if list := s.Config().Engines; len(list) > 0 {
@@ -215,7 +216,7 @@ func (s *SettingsService) BrowseEngine() (AppSettings, error) {
 			start = filepath.Dir(cur)
 		}
 	}
-	picked, err := s.pickEngineFile(start)
+	picked, err := s.pickEngineFile(ctx, start)
 	if err != nil {
 		return s.Settings(), err
 	}
@@ -229,7 +230,7 @@ func (s *SettingsService) BrowseEngine() (AppSettings, error) {
 //
 // ⚠️ **BrowseEngine（追加）と混ぜないこと。** 差し替えのつもりで押したら
 // 登録が増えていた、という事故になる。
-func (s *SettingsService) BrowseEngineFor(id string) (AppSettings, error) {
+func (s *SettingsService) BrowseEngineFor(ctx context.Context, id string) (AppSettings, error) {
 	entry, ok := s.engineEntry(id)
 	if !ok {
 		return s.Settings(), fmt.Errorf("そのエンジンの登録が見つかりません")
@@ -238,7 +239,7 @@ func (s *SettingsService) BrowseEngineFor(id string) (AppSettings, error) {
 	if entry.Path != "" {
 		start = filepath.Dir(entry.Path)
 	}
-	picked, err := s.pickEngineFile(start)
+	picked, err := s.pickEngineFile(ctx, start)
 	if err != nil {
 		return s.Settings(), err
 	}

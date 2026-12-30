@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -54,14 +55,14 @@ type openedKifu struct {
 // 読んだ本文と元の文字コードを覚えておき、**同じ本文のまま「棋譜に保存」が
 // 押されたら、その文字コードで記録する**（`ImportKIF`）。⚠️ **文字コードを画面に
 // 往復させないこと** —— 画面の値を信じる道を作ると、書き換えた本文に元の文字コードが付きうる。
-func (s *KifuService) OpenKifuFile() (KifuFile, error) {
+func (s *KifuService) OpenKifuFile(ctx context.Context) (KifuFile, error) {
 	if s.PickFile == nil {
 		return KifuFile{}, fmt.Errorf("ダイアログを開けません")
 	}
 	s.mu.Lock()
 	start := s.lastKifuDir
 	s.mu.Unlock()
-	path, err := s.PickFile("棋譜ファイルを選ぶ", start,
+	path, err := s.PickFile(ctx, "棋譜ファイルを選ぶ", start,
 		"棋譜 (*.kif, *.kifu, *.ki2, *.csa)", "*.kif;*.kifu;*.ki2;*.csa",
 		"すべてのファイル", "*.*")
 	if err != nil {

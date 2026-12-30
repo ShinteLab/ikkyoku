@@ -9,7 +9,7 @@
 | `wire.go` | **Service と Wails の口・`CaptureService` を繋ぐ**（`newServices` / `wireWails` / `wireCapture` / `newQuit` / `startRecognizer` / `watchMainReveal`）。Service の組み立て・棚と控えを開く・終了の後始末の中身は `ikkyoku/app` の `Services`（`startup.go`）。⚠️ **繋ぐ順番を変えない**（起動時の設定を入れてから `applyClickThrough` を呼ぶ、など）。⚠️ **終了は窓の位置を保存してから `Services.Close`** |
 | `windowsetup.go` / `windowhooks.go` | ウィンドウ 5 枚の生成（`newAppWindows` / `new*Window`）と、フック（`register*Hooks`・位置の保存 `saveWindowState`・ホットキー `registerHotkey`。表記の変換は `ikkyoku.HotkeyAccelerator`）。制約は `_docs/cmd-windows.md` |
 | `filedrop.go` | **メイン画面に落とされたファイル**を落ちた群で振り分ける（棋譜 / 画像。`registerFileDrop`）。`_docs/cmd-capture.md` |
-| `dialog.go` | ファイル選択ダイアログ（`pickFile`。`app` へ `FilePicker` として差し込む）と、⚠️ **取り消しを空文字に揃える `dialogPath`** |
+| `dialog.go` | ファイル選択ダイアログ（`pickFile`。`app` へ `FilePicker` として差し込む）と、⚠️ **取り消しを空文字に揃える `dialogPath`**、⚠️ **親のウィンドウを決めて連打を止める `beginDialog`** |
 | `assets.go` | 埋め込んだフロントのバンドルと、`/shinte-web/`（core/web の共有資産をコピーせずに配る）の配信 |
 | `captureservice.go` | Wails にバインドする Service。**ウィンドウと HWND を触るのでここに残っている**。⚠️ **型は 1 つのまま、メソッドを役割ごとのファイルに分けてある**（2026-11-13。⚠️ **複数の Service に割らない**（フロントの API になっている）・⚠️ **`mu` は 1 つ**）。このファイルは型・`NewCaptureService`・撮る（`Capture`）・**画像ファイルの読み込み `OpenImage`**・撮る範囲（`captureRegion`）。⚠️ **撮る（`Capture`）と読み込む（`loadImage`）は `deliver` で合流する** —— そこから先（サムネイル・`capture:shot` / `capture:done`・認識）は 1 本だけ。⚠️ **寸法と幾何は `ikkyoku/guide`**（`captureRegion` はそれを使って HWND の矩形から領域を出すだけ） |
 | `capture_recognizer.go` | `CaptureService` のうち**認識器の設定と読み直しの口**（`ReloadRecognizer` / `Recognizer` / `apply*`）。⚠️ **3 段のどれを使うかを決めて読むのは `recognize.LoadSources`**（2026-11-13 に移した）。ここは設定の 3 つと直近の結果を持って渡すだけ。`RecognizerStatus` は `recognize` の型エイリアス |

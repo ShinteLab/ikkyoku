@@ -4,6 +4,7 @@ package app
 // 2026-12-06 に settings.go から分けた。
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -146,7 +147,7 @@ func (s *SettingsService) SetKifuDBPath(path string) (AppSettings, error) {
 //
 // 取り消したら何もしない。**手で打たせる欄も残してある**（貼り付けと確認のため。
 // エンジンのパスと同じ）。
-func (s *SettingsService) BrowseKifuDB() (AppSettings, error) {
+func (s *SettingsService) BrowseKifuDB(ctx context.Context) (AppSettings, error) {
 	if s.PickFile == nil {
 		return s.Settings(), fmt.Errorf("ダイアログを開けません")
 	}
@@ -154,7 +155,7 @@ func (s *SettingsService) BrowseKifuDB() (AppSettings, error) {
 	if cur, err := s.Config().KifuDB(); err == nil && cur != "" {
 		start = filepath.Dir(cur)
 	}
-	picked, err := s.PickFile("棋譜データベース（kicho の .db）を選ぶ", start,
+	picked, err := s.PickFile(ctx, "棋譜データベース（kicho の .db）を選ぶ", start,
 		"SQLite データベース", "*.db")
 	if err != nil {
 		return s.Settings(), fmt.Errorf("ファイルを選べませんでした: %w", err)
