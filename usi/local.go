@@ -94,7 +94,7 @@ func (e *localEngine) GetBestContext(ctx context.Context, b *shogi.Board, info f
 	opt := search.Options{Depth: localDepth, TT: true}
 	if info != nil {
 		opt.Info = func(si search.Info) {
-			info(shogi.Info{Depth: si.Depth, ScoreCP: si.ScoreCP, Nodes: si.Nodes, PV: si.PV})
+			info(shogi.Info{Depth: si.Depth, ScoreCP: si.ScoreCP, Nodes: si.Nodes, PV: si.PV, Mate: si.Mate})
 		}
 	}
 	// ⚠️ **Lazy SMP（Parallel）は使わない。** 想定外の局面で worker の goroutine が
