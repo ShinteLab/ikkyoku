@@ -614,7 +614,7 @@ export function mountSidePaneEngines(opts: SidePaneEnginesOptions): SidePaneEngi
       score.className =
         "analyze-score" + (side > 0 ? " is-black" : side < 0 ? " is-white" : "");
 
-      // ⚠️ **読み筋の長さはエンジン次第。** 自作 engine は 1 手しか返さないので、
+      // ⚠️ **読み筋の長さはエンジン次第。** 深さより短いこともあるので、
       // 深い読み筋があるかのように見せないこと（無ければ何も出さない）。
       //
       // 出すのは日本語表記（text）。⚠️ **text が無いときに moves へ落とさないこと** ——

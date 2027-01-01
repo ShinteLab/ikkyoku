@@ -4,7 +4,7 @@ go 1.26.1
 
 require (
 	github.com/ShinteLab/core v0.5.0
-	github.com/ShinteLab/engine v0.3.0
+	github.com/ShinteLab/engine v0.4.0
 	github.com/ShinteLab/kicho v0.9.2
 	github.com/ShinteLab/suteme v0.7.0
 	github.com/kbinani/screenshot v0.0.0-20250624051815-089614a94018
