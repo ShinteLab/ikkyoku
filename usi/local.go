@@ -21,6 +21,8 @@ package usi
 import (
 	"context"
 	"io"
+	"strconv"
+	"sync/atomic"
 
 	"github.com/ShinteLab/core/usi/client"
 	shogi "github.com/ShinteLab/engine"
@@ -55,7 +57,8 @@ func Local(ctx context.Context) (*client.Session, error) {
 		_ = cmdR.Close()
 	}()
 
-	// 同梱エンジンに setoption は無い（探索の設定は localEngine が直接持つ）。
+	// 受け付ける option は候補手の本数（MultiPV）だけで、探索ごとに Analyze が送る。
+	// ほかの探索の設定は localEngine が直接持つ。
 	s, err := client.Open(ctx, client.Transport{
 		In:  outR,
 		Out: cmdW,
@@ -77,8 +80,34 @@ func Local(ctx context.Context) (*client.Session, error) {
 //
 // **`engine/_samples` を import しない。** あちらは `_` 始まりのサンプルで、
 // 深さ 4 固定・オプション無し。ここは検討用途の設定を自分で持ちたいので、
-// 30 行ほどを自前で持つほうが素直。
-type localEngine struct{}
+// 自前で持つほうが素直。
+type localEngine struct {
+	// multiPV は候補手の本数（0 と 1 は最善手だけ）。setoption はコマンドを読む goroutine、
+	// 探索は別の goroutine から来るので atomic にする。
+	multiPV atomic.Int32
+}
+
+const (
+	multiPVOption = "MultiPV"
+	multiPVMax    = 128
+)
+
+// Options は宣言する option（`usi` の応答に出る）。
+func (e *localEngine) Options() []shogi.Option {
+	return []shogi.Option{
+		{Name: multiPVOption, Type: shogi.OptionSpin, Default: "1", Min: 1, Max: multiPVMax},
+	}
+}
+
+// SetOption は候補手の本数を受け取る。次の探索から効く。数でない値と知らない名前は無視する。
+func (e *localEngine) SetOption(name, value string) {
+	if name != multiPVOption {
+		return
+	}
+	if n, err := strconv.Atoi(value); err == nil {
+		e.multiPV.Store(int32(max(1, min(n, multiPVMax))))
+	}
+}
 
 func (e *localEngine) GetName() string    { return "ikkyoku (engine 同梱)" }
 func (e *localEngine) GetVersion() string { return "0.0.0" }
@@ -91,12 +120,12 @@ func (e *localEngine) GetBest(b *shogi.Board) (*shogi.Action, error) {
 // GetBestContext は ContextEngine の実装。**これがあるから stop が効く**
 // （usi.go の go ハンドラがこちらを優先し、ctx のキャンセルで探索を畳む）。
 func (e *localEngine) GetBestContext(ctx context.Context, b *shogi.Board, info func(shogi.Info)) (*shogi.Action, error) {
-	opt := search.Options{Depth: localDepth, TT: true}
+	opt := search.Options{Depth: localDepth, TT: true, MultiPV: int(e.multiPV.Load())}
 	if info != nil {
 		opt.Info = func(si search.Info) {
 			info(shogi.Info{
 				Depth: si.Depth, SelDepth: si.SelDepth, ScoreCP: si.ScoreCP, Mate: si.Mate,
-				Nodes: si.Nodes, HashFull: si.HashFull, PV: si.PV,
+				Nodes: si.Nodes, HashFull: si.HashFull, PV: si.PV, MultiPV: si.MultiPV,
 			})
 		}
 	}

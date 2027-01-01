@@ -806,3 +806,33 @@ func TestMateKinds(t *testing.T) {
 		})
 	}
 }
+
+// 同梱エンジンでも候補手が頼んだ本数だけ並び、1 本に戻せること（2027-01-02。engine v0.5.0 から）。
+func TestLocalMultiPV(t *testing.T) {
+	s := NewLocalSession()
+	defer s.Close()
+
+	for _, want := range []int{3, 1, 5} {
+		r, err := s.Analyze(context.Background(), startpos, Options{Movetime: testMovetime, MultiPV: want}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Lines) != want {
+			t.Fatalf("候補手 = %d 本, want %d", len(r.Lines), want)
+		}
+		seen := map[string]bool{}
+		for i, l := range r.Lines {
+			if l.Rank != i+1 || len(l.Moves) == 0 || len(l.Text) != len(l.Moves) {
+				t.Errorf("%d 番手: %+v", i+1, l)
+				continue
+			}
+			if seen[l.Moves[0]] {
+				t.Errorf("%s が 2 つの順位に出ています", l.Moves[0])
+			}
+			seen[l.Moves[0]] = true
+		}
+		if r.Bestmove != r.Lines[0].Moves[0] {
+			t.Errorf("bestmove = %s, 1 番手 = %s", r.Bestmove, r.Lines[0].Moves[0])
+		}
+	}
+}
