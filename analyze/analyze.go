@@ -33,19 +33,6 @@ import (
 	localusi "github.com/ShinteLab/ikkyoku/usi"
 )
 
-// mateMargin は「詰みスコア」と判定する余裕（`score cp` しか返さないエンジン向け）。
-//
-// ⚠️ **自作 `engine` は詰みを `score mate` で返さない**（`MateScore - ply` の生値を
-// `score cp` として出す。engine/TODO.md の 2）。向こうが直るまではこの推定が要る。
-// **`score mate` を返すエンジンではそちらを優先する**ので、この推定は使われない。
-const mateMargin = 4096
-
-// engineMateScore は自作 `engine` の詰みスコアの基準値（`search.MateScore`）。
-//
-// **engine を import しないので定数を写している。** ここが食い違うと詰みの検出が
-// ずれるが、向こうが `score mate` を返すようになればこの定数ごと消える。
-const engineMateScore = 1 << 20
-
 // Options は解析の指定。ゼロ値でも動く。
 type Options struct {
 	// Movetime は考える時間。
@@ -1019,18 +1006,6 @@ func newScore(in coreusi.Info, black bool, ponanza float64) Score {
 		plies := in.ScoreMate * sign
 		return withRate(Score{Mate: plies, Label: mateLabel(plies)})
 	}
-	// ⚠️ `score mate` を返さないエンジン向けの推定（自作 engine が今それ）。
-	if abs(in.ScoreCP) > engineMateScore-mateMargin {
-		plies := engineMateScore - abs(in.ScoreCP)
-		if plies < 1 {
-			plies = 1
-		}
-		if in.ScoreCP < 0 {
-			plies = -plies
-		}
-		plies *= sign
-		return withRate(Score{Mate: plies, Label: mateLabel(plies)})
-	}
 	v := in.ScoreCP * sign
 	return withRate(Score{CP: v, Label: cpLabel(v)})
 }
@@ -1053,13 +1028,6 @@ func mateLabel(plies int) string {
 		return fmt.Sprintf("▲詰 %d手", plies)
 	}
 	return fmt.Sprintf("△詰 %d手", -plies)
-}
-
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 // checkSFEN は局面が解析にかけられる形かを確かめ、正規化した各フィールドを返す。

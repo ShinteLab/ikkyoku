@@ -60,10 +60,9 @@
   そのまま出すと**後手番のときだけ符号が逆に見える**。符号を決めるのは `analyze` の責務で、
   **表示側で符号をいじらないこと**。`Score.Label`（"+230" / "▲詰 5手"）も
   Go 側で組み立てる（書式が 2 か所に散る）
-- ⚠️ **詰みの検出に推定が要る。** 自作 `engine` は `score mate` を返さず、
-  `MateScore - ply` の生値を `score cp` として出す（`engine/TODO.md` の 2）。
-  そのため `analyze` が `engineMateScore`（`1<<20`）を**写して**推定している。
-  **`score mate` を返すエンジンではそちらを優先する**ので、向こうが直れば定数ごと消える
+- **詰みは `score mate` だけで見る。** 同梱エンジンも `engine` v0.3.0 から `score mate` を返す
+  （`usi/local.go` が `Mate` を写している）。それより前は大きな評価値から手数を推定していたが、
+  2027-01-02 にやめた
 - ⚠️ **`usinewgame` を落とさない。** 実際に送る並びは
   `usi` → `setoption` → `isready` → **`usinewgame`** → `position` → `go infinite`
   （ShogiHome の実機と同じ）。送らないと**前の局面の探索結果を引きずったまま次を読む**

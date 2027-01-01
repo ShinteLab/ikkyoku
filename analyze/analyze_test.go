@@ -213,29 +213,18 @@ func TestAnalyzeScoreSideOnRealPositions(t *testing.T) {
 }
 
 // 詰みが手数として出ること（符号は先手視点）。
-//
-// `score mate` を返すエンジンと、**`score cp` に詰みスコアを詰めて返す自作 engine**の
-// 両方を見る（engine/TODO.md の 2 が直るまで後者の推定が要る）。
 func TestScoreMate(t *testing.T) {
-	t.Run("score mate を返すエンジン", func(t *testing.T) {
-		if s := newScore(coreusi.Info{ScoreMate: 5, HasMate: true}, true, 0); s.Mate != 5 {
-			t.Errorf("Mate = %d, want 5", s.Mate)
-		}
-		// 後手番で「手番側が詰ます」= 先手が詰まされる。
-		if s := newScore(coreusi.Info{ScoreMate: 5, HasMate: true}, false, 0); s.Mate != -5 {
-			t.Errorf("Mate = %d, want -5", s.Mate)
-		}
-	})
-	t.Run("score cp に詰みスコアを詰めるエンジン", func(t *testing.T) {
-		in := coreusi.Info{ScoreCP: engineMateScore - 5, HasScore: true}
-		s := newScore(in, true, 0)
-		if s.Mate != 5 {
-			t.Errorf("Mate = %d, want 5", s.Mate)
-		}
-		if s.CP != 0 {
-			t.Errorf("詰みのとき CP は 0 のままにすること: %d", s.CP)
-		}
-	})
+	s := newScore(coreusi.Info{ScoreMate: 5, HasMate: true}, true, 0)
+	if s.Mate != 5 {
+		t.Errorf("Mate = %d, want 5", s.Mate)
+	}
+	if s.CP != 0 {
+		t.Errorf("詰みのとき CP は 0 のままにすること: %d", s.CP)
+	}
+	// 後手番で「手番側が詰ます」= 先手が詰まされる。
+	if s := newScore(coreusi.Info{ScoreMate: 5, HasMate: true}, false, 0); s.Mate != -5 {
+		t.Errorf("Mate = %d, want -5", s.Mate)
+	}
 }
 
 // 玉が揃っていない局面をエンジンに渡してよいかの線引き（2026-09-12）。
