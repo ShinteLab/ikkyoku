@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -407,6 +408,10 @@ func (s *Session) Analyze(ctx context.Context, positionSFEN string, opt Options,
 		s.drop()
 		return Result{}, fmt.Errorf("エンジンに usinewgame を送れませんでした: %w", err)
 	}
+	if err := eng.syncMultiPV(opt.MultiPV); err != nil {
+		s.drop()
+		return Result{}, fmt.Errorf("エンジンに候補手の本数を送れませんでした: %w", err)
+	}
 
 	started := time.Now()
 	acc := &accumulator{
@@ -547,6 +552,10 @@ func (s *Session) Mate(ctx context.Context, positionSFEN string, opt MateOptions
 		s.drop()
 		return MateResult{}, fmt.Errorf("エンジンに usinewgame を送れませんでした: %w", err)
 	}
+	if err := eng.syncMultiPV(opt.MultiPV); err != nil {
+		s.drop()
+		return MateResult{}, fmt.Errorf("エンジンに候補手の本数を送れませんでした: %w", err)
+	}
 
 	started := time.Now()
 	// 途中経過は `Analyze` と同じ形で流す（画面の出し先が同じなので）。
@@ -635,6 +644,44 @@ type liveEngine struct {
 	tap *usiTap
 	// name はログに出す名前（`Session.name`）。
 	name string
+	// multiPV はこの接続で最後に頼んだ候補手の本数（頼んでいなければ 0）。`syncMultiPV`。
+	multiPV int
+}
+
+// newLiveEngine は繋がった相手を包む。
+func newLiveEngine(eng *client.Session, kill context.CancelFunc, tap *usiTap, name string) *liveEngine {
+	e := &liveEngine{Session: eng, kill: kill, tap: tap, name: name}
+	// 接続時の setoption でも本数を渡していることがある（設定の `Options` に入っているため）。
+	for _, kv := range eng.Applied {
+		if v, ok := strings.CutPrefix(kv, multiPVOption+"="); ok {
+			e.multiPV, _ = strconv.Atoi(v)
+		}
+	}
+	return e
+}
+
+// multiPVOption は候補手の本数の option の名前（将棋 UI と USI の共通の語彙）。
+const multiPVOption = "MultiPV"
+
+// syncMultiPV は、前に 2 本以上を頼んだ接続で 1 本に戻すときに `MultiPV 1` を送る。
+//
+// ⚠️ **`client` は 1 本以下なら何も送らない**（1 本でよいときに余計な option を送らないため）。
+// 接続は使い回すので、それだけだと**エンジンは前の本数のまま読み続ける** ——
+// 本数を 1 に戻しても候補が減らず、**解析のあとのエンジンとの対局では、
+// 何本も読むぶん弱くなる**（2027-01-02）。
+func (e *liveEngine) syncMultiPV(n int) error {
+	if n > 1 {
+		e.multiPV = n // 送るのは client
+		return nil
+	}
+	if e.multiPV <= 1 {
+		return nil
+	}
+	if err := e.SetOption(multiPVOption, "1"); err != nil {
+		return err
+	}
+	e.multiPV = 1
+	return nil
 }
 
 // quitWait は `quit` を送ってからプロセスが自分で終わるのを待つ上限（`liveEngine.close`）。
@@ -751,7 +798,7 @@ func (s *Session) dial(ctx context.Context) (*liveEngine, time.Duration, error) 
 		eng.BestmoveGrace = s.grace
 	}
 	s.rememberEngine(eng.ID)
-	return &liveEngine{Session: eng, kill: kill, tap: tap, name: s.name}, time.Since(started), nil
+	return newLiveEngine(eng, kill, tap, s.name), time.Since(started), nil
 }
 
 // acquire は使える接続を返す（無ければ起こす）。reused は使い回したかどうか。
