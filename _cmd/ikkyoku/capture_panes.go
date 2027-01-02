@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -86,6 +87,35 @@ func (s *CaptureService) SetStudyTabActive(on bool) {
 	s.syncPaneWindows()
 }
 
+// visibleIsOnScreen は、`WebviewWindow.IsVisible()` が「出す指示をしたか」ではなく**「今、画面に見えているか」**を
+// 返す OS か（2027-01-02）。macOS の Wails は occlusionState を見るので、**`Show()` の直後はまだ false** で、
+// ほかの窓に覆われても false になる。⚠️ **そのまま信じると、出した窓を「出せなかった」とみなし、
+// 覆われた窓を隠し損ねる**（窓とドックのペインが両方残った）。
+const visibleIsOnScreen = runtime.GOOS == "darwin"
+
+// paneStep は切り離した窓 1 枚に今することを返す。want は出したいか、visible は `IsVisible()`、
+// shown はこちらが最後に出したままか。onScreen は `visibleIsOnScreen`。
+//
+// ⚠️ **macOS で隠すときは控えも見ない** —— Dock のアイコンを押すと、Wails が見えていない窓を全部 `Show()` する
+// （こちらの控えに残らない）。隠れている窓をもう一度隠しても何も起きない。
+func paneStep(want, visible, shown, onScreen bool) (show, hide bool) {
+	if onScreen {
+		return want && !shown, !want
+	}
+	return want && !visible, !want && visible
+}
+
+// paneShowFailed は切り離した窓をドックへ戻す（`onPaneShowFailed`）。
+//
+// ⚠️ **別の goroutine で呼ぶこと**（2027-01-02）。「切り離す」を押した経路では `SettingsService` がロックを
+// 持ったままここへ来て、戻す口も同じロックを取る。**直に呼ぶと自分を待って止まり**、`*:detached` が
+// 出ないのでペインが残り、以後の設定の変更も全部止まる。
+func (s *CaptureService) paneShowFailed(kind string) {
+	if s.onPaneShowFailed != nil {
+		go s.onPaneShowFailed(kind)
+	}
+}
+
 // syncPaneWindows は「切り離しの設定 × 解析タブを見ているか」で 3 つの窓を出し入れする。
 //
 // ⚠️ **破棄しないこと**（`Hide` だけ）。破棄すると次に出すときに作り直しになり、
@@ -107,12 +137,14 @@ func (s *CaptureService) syncPaneWindows() {
 		name     string
 		win      *application.WebviewWindow
 		detached bool
+		// shown は最後に出したままか（`paneStep`）。
+		shown *bool
 		// tooSmall は出すには小さすぎる窓か（nil なら見ない）。
 		tooSmall func(w, h int) bool
 	}{
-		{"graph", "評価値グラフの窓", s.wins.graph, s.paneDetached.graph, guide.GraphTooSmall},
-		{"side", "候補手の窓", s.wins.side, s.paneDetached.side, nil},
-		{"moves", "手順の窓", s.wins.moves, s.paneDetached.moves, nil},
+		{"graph", "評価値グラフの窓", s.wins.graph, s.paneDetached.graph, &s.paneShown.graph, guide.GraphTooSmall},
+		{"side", "候補手の窓", s.wins.side, s.paneDetached.side, &s.paneShown.side, nil},
+		{"moves", "手順の窓", s.wins.moves, s.paneDetached.moves, &s.paneShown.moves, nil},
 	} {
 		small := func() bool {
 			if w.tooSmall == nil {
@@ -129,33 +161,38 @@ func (s *CaptureService) syncPaneWindows() {
 			continue
 		}
 		want := w.detached && s.studyTabActive
-		if !want {
-			if w.win.IsVisible() {
-				w.win.Hide()
-			}
-			continue
+		show, hide := paneStep(want, w.win.IsVisible(), *w.shown, visibleIsOnScreen)
+		if hide {
+			w.win.Hide()
 		}
-		if w.win.IsVisible() {
+		if !want {
+			*w.shown = false
+		}
+		if !show {
 			continue
 		}
 		// 小さければ出さない（戻すのは `onPaneShowFailed`。設定もドックに揃い、隠すのは
 		// そこから呼び直される `syncPaneWindows`）。
 		if small() {
-			if s.onPaneShowFailed != nil {
-				s.onPaneShowFailed(w.kind)
-			}
+			s.paneShowFailed(w.kind)
 			continue
 		}
 		w.win.Show()
+		*w.shown = true
 		// ⚠️ **出せなかったらドックへ戻すこと**（設計原則3）。設定だけが
 		// 「切り離し」で残ると、**中身がどこにも無いうえ戻す入口も無い。**
-		if !w.win.IsVisible() && s.onPaneShowFailed != nil {
+		// ⚠️ **macOS では `IsVisible()` で確かめられない**（`visibleIsOnScreen`）ので、窓の実体があるかだけを見る。
+		ok := w.win.NativeWindow() != nil
+		if !visibleIsOnScreen {
+			ok = w.win.IsVisible()
+		}
+		if !ok {
 			log.Warn("窓を出せませんでした。ドックに戻します", "window", w.name)
-			s.onPaneShowFailed(w.kind)
+			s.paneShowFailed(w.kind)
 			continue
 		}
-		if small() && s.onPaneShowFailed != nil {
-			s.onPaneShowFailed(w.kind)
+		if small() {
+			s.paneShowFailed(w.kind)
 		}
 	}
 }

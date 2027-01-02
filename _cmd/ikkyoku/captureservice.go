@@ -119,6 +119,8 @@ type CaptureService struct {
 
 	// paneDetached は切り離しの設定（graph / side / moves）。
 	paneDetached struct{ graph, side, moves bool }
+	// paneShown は切り離した窓をこちらが最後に出したままか（macOS は `IsVisible()` で分からない。`paneStep`）。
+	paneShown struct{ graph, side, moves bool }
 	// studyTabActive は解析タブを見ているか（フロントが `SetStudyTabActive` で伝える）。
 	studyTabActive bool
 	// onPaneShowFailed は窓を出せなかったときにドックへ戻すための口
@@ -126,6 +128,7 @@ type CaptureService struct {
 	//
 	// ⚠️ **落とさないこと**（設計原則3）。出せないまま設定が「切り離し」で残ると、
 	// **中身がどこにも無いうえ戻す入口も無い**（戻す口はその窓の中にある）。
+	// ⚠️ **直に呼ばず `paneShowFailed` を通すこと**（設定のロックを待って止まる）。
 	onPaneShowFailed func(kind string)
 }
 
