@@ -159,13 +159,13 @@ export function mountStudyPlay(root: HTMLElement, opts: StudyPlayOptions): Study
 
   // openPlayDialog は「エンジンと対局」のモーダルを開く。
   // **「解析に使う」を外したエンジンも並べる**（普段出したいエンジンと対局したいエンジンは別。2027-01-02）・
-  // ⚠️ **詰み探索のエンジンは出さない**・
+  // ⚠️ **詰み探索のエンジンと「無効」のエンジンは出さない**・
   // **詰将棋の局面なら同梱エンジンだけ**（攻方の玉が無い局面は外部エンジンに渡さない）。
   const openPlayDialog = () => {
     if (playDialog.open || studyPlayInfo !== null || isFollowing()) {
       return;
     }
-    const engines = playEngines.filter((e) => !e.mate && (!playMateProblem || e.builtin));
+    const engines = playEngines.filter((e) => !e.disabled && !e.mate && (!playMateProblem || e.builtin));
     playEngineSel.replaceChildren(...engines.map((e) => {
       const o = document.createElement("option");
       o.value = e.id;
@@ -196,7 +196,7 @@ export function mountStudyPlay(root: HTMLElement, opts: StudyPlayOptions): Study
       ? ""
       : playMateProblem
         ? "詰将棋の局面と対局できるのは同梱エンジンだけです"
-        : "対局できるエンジンが登録されていません");
+        : "対局できるエンジンがありません");
     playEngineSel.disabled = engines.length === 0;
     playOk.disabled = engines.length === 0 || list.length === 0;
     playDialog.showModal();

@@ -141,6 +141,34 @@ func TestEnginesWithPlayEngine(t *testing.T) {
 	}
 }
 
+// **「無効」はどこでも使わない**（2027-01-02）。⚠️ 歯止めは —— **「解析に使う」「詰み」が入っていても・
+// 対局の相手に指定しても出ないこと**・**保存しても元のチェックが残ること**（戻したときに元の使い方へ戻る）。
+func TestDisabledEngineIsNeverUsed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := SaveConfig(path, Config{Engines: []EngineEntry{
+		{ID: "off", Path: "off.exe", Enabled: true, Mate: true, Disabled: true},
+		{ID: "mate", Path: "mate.exe", Mate: true},
+	}}); err != nil {
+		t.Fatalf("SaveConfig() error = %v", err)
+	}
+	c, err := LoadConfig(path)
+	if err != nil {
+		t.Fatalf("LoadConfig() error = %v", err)
+	}
+	if got := c.EnabledEngines(); len(got) != 0 {
+		t.Errorf("無効なのに解析に使う: %+v", got)
+	}
+	if got := c.EnginesWith("off"); len(got) != 0 {
+		t.Errorf("無効なのに対局の相手になる: %+v", got)
+	}
+	if got, ok := c.MateEngine(); !ok || got.ID != "mate" {
+		t.Errorf("MateEngine() = %+v (ok=%v), want 無効を飛ばして mate", got, ok)
+	}
+	if e := c.EngineList()[0]; !e.Disabled || !e.Enabled || !e.Mate {
+		t.Errorf("元のチェックが残らない: %+v", e)
+	}
+}
+
 // 旧形式（engine.path / engine.options）が読み込み時に engines へ移ること。
 //
 // **移行を落とすと、設定してあった外部エンジンが黙って同梱に戻る**（画面には

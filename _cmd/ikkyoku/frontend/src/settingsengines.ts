@@ -336,7 +336,7 @@ export function mountSettingsEngines(
     const keepOption = active?.closest<HTMLElement>(".engine-option")?.dataset.name;
 
     // 畳んでいるときは「何個登録していて、何個が走るか」だけ出す。
-    const useCount = engines.filter((e) => e.enabled).length;
+    const useCount = engines.filter((e) => e.enabled && !e.disabled).length;
     analyzeFoldSum.textContent =
       engines.length === 0
         ? "エンジンの登録なし"
@@ -370,6 +370,12 @@ export function mountSettingsEngines(
           <input class="engine-mate" type="checkbox" />
           <span>詰み</span>
         </label>
+        <!-- 登録は残すが、どこでも使わない（2027-01-02）。⚠️ **「解析に使う」「詰み」のチェックは消さず、
+             押せなくするだけ**（戻したときに元の使い方へ戻る・使われない理由が見える）。 -->
+        <label class="engine-use" title="登録を残したまま、解析・詰み・対局のどれにも使わないようにします">
+          <input class="engine-disabled" type="checkbox" />
+          <span>無効</span>
+        </label>
         <input class="engine-name" type="text" spellcheck="false" />
         <input class="engine-path" type="text" spellcheck="false"
                placeholder="空なら同梱のエンジン" />
@@ -383,10 +389,14 @@ export function mountSettingsEngines(
       `;
       const enabled = row.querySelector<HTMLInputElement>(".engine-enabled")!;
       const mate = row.querySelector<HTMLInputElement>(".engine-mate")!;
+      const disabled = row.querySelector<HTMLInputElement>(".engine-disabled")!;
       const name = row.querySelector<HTMLInputElement>(".engine-name")!;
       const path = row.querySelector<HTMLInputElement>(".engine-path")!;
       enabled.checked = e.enabled;
       mate.checked = e.mate;
+      disabled.checked = e.disabled;
+      enabled.disabled = e.disabled;
+      mate.disabled = e.disabled;
       // ⚠️ **既定の名前は placeholder に出し、value には入れない。**
       // 入れてしまうと、パスを変えても名前が追従しなくなる（Go 側が
       // 「人が付けた名前か」を custom で返しているのはこのため）。
@@ -396,11 +406,12 @@ export function mountSettingsEngines(
       // **同梱かどうかの判定は Go 側の値を使う**（フロントで path === "" を書かない）。
       const opts = e.optionCount > 0 ? ` / setoption ${e.optionCount} 件` : "";
       // ⚠️ **「詰み」は「解析に使う」を打ち消さない**ので、並べて出すだけ。
-      const kind = [e.builtin ? "同梱のエンジン" : "", e.mate ? "詰み探索に使う" : ""]
+      const kind = [e.builtin ? "同梱のエンジン" : "", e.mate && !e.disabled ? "詰み探索に使う" : ""]
         .filter(Boolean)
         .join(" / ");
       engineRowNote(row).textContent = kind + opts;
-      row.classList.toggle("is-off", !e.enabled);
+      // ⚠️ **薄くするのは「無効」だけ**（「解析に使う」を外しただけの登録は、対局の相手に使える）。
+      row.classList.toggle("is-off", e.disabled);
 
       // 並べ替え。⚠️ **端では押せなくする**（押しても何も起きないボタンは、
       // 壊れているのか端なのかが区別できない）。回り込ませもしない。
@@ -420,6 +431,9 @@ export function mountSettingsEngines(
       });
       mate.addEventListener("change", () => {
         void applyEngineChange(() => SettingsService.SetEngineMate(e.id, mate.checked));
+      });
+      disabled.addEventListener("change", () => {
+        void applyEngineChange(() => SettingsService.SetEngineDisabled(e.id, disabled.checked));
       });
       name.addEventListener("change", () => {
         void applyEngineChange(() => SettingsService.SetEngineName(e.id, name.value));

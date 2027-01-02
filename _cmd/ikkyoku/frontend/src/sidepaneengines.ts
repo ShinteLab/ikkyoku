@@ -792,7 +792,7 @@ export function mountSidePaneEngines(opts: SidePaneEnginesOptions): SidePaneEngi
         engineNames.set(e.id, e.name);
         // ⚠️ **数えるのは「解析に使う」ものだけ**（外した登録の本数で高さを取ると、
         // 出てこない候補手のぶん枠が余る）。
-        if (e.enabled) {
+        if (e.enabled && !e.disabled) {
           engineMultiPV.set(e.id, e.multiPv);
         }
       }

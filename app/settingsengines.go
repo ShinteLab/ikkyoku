@@ -61,6 +61,8 @@ type EngineSettings struct {
 	// **片方がもう片方を外さないこと** —— チェックを入れたのに使われないのは、
 	// 画面から理由が読めない。
 	Mate bool `json:"mate"`
+	// Disabled は登録は残すがどこでも使わないか（「無効」。⚠️ `Enabled` / `Mate` はそのまま返る。`config.EngineEntry`）。
+	Disabled bool `json:"disabled"`
 	// Color は評価値グラフの折れ線の色（`#rrggbb`）。
 	//
 	// **常に解決済みで返る**（未設定なら登録順の既定色）。⚠️ **フロントで
@@ -92,6 +94,7 @@ func engineSettings(e config.EngineEntry, i int) EngineSettings {
 		MultiPV:      e.MultiPV(),
 		Enabled:      e.Enabled,
 		Mate:         e.Mate,
+		Disabled:     e.Disabled,
 		Color:        e.DisplayColor(i),
 	}
 }
@@ -409,6 +412,22 @@ func (s *SettingsService) SetEngineMate(id string, mate bool) (AppSettings, erro
 		for i := range list {
 			if list[i].ID == id {
 				list[i].Mate = mate
+			}
+		}
+		return list
+	})
+}
+
+// SetEngineDisabled は**「無効」**（登録は残すが、解析・詰み探索・対局のどれにも使わない）を切り替える（2027-01-02）。
+//
+// ⚠️ **「解析に使う」「詰み」は触らない**（戻したときに元の使い方へ戻る）。
+func (s *SettingsService) SetEngineDisabled(id string, disabled bool) (AppSettings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.editEngines(func(list []config.EngineEntry) []config.EngineEntry {
+		for i := range list {
+			if list[i].ID == id {
+				list[i].Disabled = disabled
 			}
 		}
 		return list

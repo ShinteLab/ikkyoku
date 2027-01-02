@@ -109,6 +109,16 @@ type EngineEntry struct {
 	// 攻方の玉が無い局面を前提にしているものを選ぶこと（KomoringHeights など）。
 	Mate bool `json:"mate,omitempty"`
 
+	// Disabled は**登録は残すが、どこでも使わない**か（画面の「無効」。2027-01-02）。
+	//
+	// 解析・詰み探索・対局の相手のどれにも出さない。対局の相手は `Enabled` を外した登録からも選べるので、
+	// `Enabled` と `Mate` を外すだけでは「どこでも使わない」にならない。
+	//
+	// ⚠️ **`Enabled` / `Mate` は書き換えない**（戻したときに元の使い方へ戻る）。画面では 2 つのチェックを
+	// 押せなくして見せる（チェックが入っているのに使われない理由が読めるように）。
+	// ⚠️ **判断は `EnginesWith` / `MateEngine` と、対局のモーダルの一覧**。「接続を確認」は無効でもできる。
+	Disabled bool `json:"disabled,omitempty"`
+
 	// Color は評価値グラフの折れ線の色（`#rrggbb`）。
 	//
 	// **エンジンが色を持つ**（2026-08-14。以前は「一覧の何番目か」で決まっていた）。
@@ -312,10 +322,11 @@ func (c Config) EnabledEngines() []EngineEntry {
 // ⚠️ **普段出したいエンジンと、対局したいエンジンは別**（`_docs/design-engine.md` の「エンジンと対局する」）。
 // 対局の相手は「解析に使う」を外していても、**対局しているあいだだけ**加わる。
 // playID が空（対局していない）なら「解析に使う」ものだけ。登録に無い ID は無視する。
+// ⚠️ **「無効」はどちらでも出さない**（`EngineEntry.Disabled`）。
 func (c Config) EnginesWith(playID string) []EngineEntry {
 	var out []EngineEntry
 	for _, e := range c.EngineList() {
-		if e.Enabled || (playID != "" && e.ID == playID) {
+		if !e.Disabled && (e.Enabled || (playID != "" && e.ID == playID)) {
 			out = append(out, e)
 		}
 	}
@@ -324,7 +335,7 @@ func (c Config) EnginesWith(playID string) []EngineEntry {
 
 // MateEngine は詰み探索に使うエンジンを返す（**登録順で最初の 1 つ**）。
 //
-// ⚠️ **見るのは「詰将棋」の印だけ**（`Enabled` は見ない。2026-09-12）。
+// ⚠️ **見るのは「詰将棋」の印だけ**（`Enabled` は見ない。2026-09-12）。「無効」は飛ばして次を使う。
 // **2 つは独立した軸**で、「詰将棋にだけ使う」（解析には使わない）が
 // 一番ありふれた形になる。
 //
@@ -333,7 +344,7 @@ func (c Config) EnginesWith(playID string) []EngineEntry {
 // **通常の解析を巻き込まないこと**（設計原則3）。
 func (c Config) MateEngine() (EngineEntry, bool) {
 	for _, e := range c.EngineList() {
-		if e.Mate {
+		if e.Mate && !e.Disabled {
 			return e, true
 		}
 	}
