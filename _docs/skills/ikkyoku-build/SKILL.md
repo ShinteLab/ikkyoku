@@ -69,6 +69,9 @@ npm run build      # 上の 2 つ + vite build
 - **`wails3 build` / `wails3 dev` は自動で生成する**（`build/Taskfile.yml` の
   `build:frontend` が `generate:bindings` に依存している）。手で打つ必要があるのは
   **`npm run build` / `npx tsc` を単独で走らせるとき**だけ
+  - ⚠️ **`generate:bindings` に `sources:` / `generates:` を戻さないこと**（毎回作り直す。2027-01-02）。
+    `sources:` は `_cmd/ikkyoku` の中しか見ないので、ルートの `app` / `config` などの型だけを変えると
+    生成が飛ばされ、古い bindings のまま `build.go install` が型エラーで落ちる
 - **生成は決定論的。** bindings を丸ごと消して `wails3 generate bindings -ts -i` を
   打つと**バイト単位で同じものが戻る**ことを確認済み（2026-09-04）。
   消えていても慌てて git から戻さないこと
