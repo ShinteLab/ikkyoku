@@ -1,26 +1,24 @@
 package ikkyoku
 
-import (
-	"testing"
-
-	"golang.design/x/hotkey"
-)
+import "testing"
 
 func TestParseHotkey(t *testing.T) {
 	tests := []struct {
 		name     string
 		in       string
-		wantMods []hotkey.Modifier
-		wantKey  hotkey.Key
+		wantMods []string
+		wantKey  string
 		wantErr  bool
 	}{
-		{"default", DefaultHotkey, []hotkey.Modifier{hotkey.ModAlt}, hotkey.KeyS, false},
-		{"ctrl+shift", "ctrl+shift+A", []hotkey.Modifier{hotkey.ModCtrl, hotkey.ModShift}, hotkey.KeyA, false},
-		{"case insensitive mod", "ALT+s", []hotkey.Modifier{hotkey.ModAlt}, hotkey.KeyS, false},
-		{"digit key", "alt+1", []hotkey.Modifier{hotkey.ModAlt}, hotkey.Key('1'), false},
-		{"no modifier", "s", nil, 0, true},
-		{"unknown modifier", "foo+s", nil, 0, true},
-		{"multi-char key", "alt+ss", nil, 0, true},
+		{"default", DefaultHotkey, []string{"alt"}, "S", false},
+		{"ctrl+shift", "ctrl+shift+A", []string{"ctrl", "shift"}, "A", false},
+		{"case insensitive mod", "ALT+s", []string{"alt"}, "S", false},
+		{"digit key", "alt+1", []string{"alt"}, "1", false},
+		{"aliases", "control+win+a", []string{"ctrl", "super"}, "A", false},
+		{"no modifier", "s", nil, "", true},
+		{"unknown modifier", "foo+s", nil, "", true},
+		{"symbol key", "alt+!", nil, "", true},
+		{"multi-char key", "alt+ss", nil, "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

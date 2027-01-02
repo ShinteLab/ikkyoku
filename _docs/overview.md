@@ -112,21 +112,18 @@ zip には exe のほかに `LICENSE.txt` と `THIRD_PARTY_LICENSES.txt`（入�
 
 ## 採用ライブラリと cgo 確認
 
-このプロジェクト群は PureGo 方針（`../AGENTS.md` 参照）。以下 2 つを採用前に
+このプロジェクト群は PureGo 方針（`../AGENTS.md` 参照）。以下を採用前に
 `CGO_ENABLED=0` で Windows ビルドが通ることを実際に確認した。
 
 | 用途 | ライブラリ | cgo |
 |---|---|---|
 | 画面キャプチャ | `github.com/kbinani/screenshot` | 不要（Windows は GDI 直呼び） |
-| グローバルホットキー | `golang.design/x/hotkey` | 不要（Windows は `RegisterHotKey` を x/sys 経由で直呼び。cgo が要るのは macOS 側の実装のみ） |
 | 棋譜データベース | `kicho` 経由で `modernc.org/sqlite` / `dop251/goja` ほか | 不要（どれも PureGo） |
 
 ⚠️ **`kicho` を抱えるとバイナリが膨らむ**（`go build` だけの素の exe で 36.9MB）。
 sqlite と goja（読売の Nuxt ペイロードを評価する JS エンジン）が効いている。
 
-`golang.design/x/hotkey` は現状ルートパッケージの `ParseHotkey` / `DefaultHotkey`
-（文字列パースと既定値）だけに使っている。GUI アプリ自体のホットキー登録は
-Wails 標準の `app.GlobalShortcut` を使っており、この節のライブラリを直接呼んではいない
+グローバルホットキーの登録は Wails 標準の `app.GlobalShortcut` を使い、ライブラリは足していない
 （詳細は `_docs/cmd-capture.md` の「ホットキー」節を参照）。
 
 ## GUI アプリ（Wails3）

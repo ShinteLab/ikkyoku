@@ -56,7 +56,7 @@ type CaptureService struct {
 	// ⚠️ **起動時だけでなく、設定タブで指し直したときも呼ぶこと** —— 直ったのに ⚠ が残る。
 	onRecognizer func(RecognizerStatus)
 
-	// ---- ウィンドウ（capture_windows.go）-----------------------------------
+	// ---- ウィンドウ（capture_window.go）-----------------------------------
 	// mainShown はメイン画面を一度でも出したか。**初回だけやること**
 	// (枠の外への配置・表示位置の記録)を 2 回目以降に繰り返さないための記録。
 	// 前面に出す(Show/Focus)のは毎回。revealMain 参照。

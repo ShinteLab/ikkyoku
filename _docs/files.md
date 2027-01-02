@@ -30,7 +30,6 @@
 | 依存 | 何に使うか |
 |---|---|
 | `github.com/kbinani/screenshot` | 画面キャプチャ（Windows は GDI 直呼び） |
-| `golang.design/x/hotkey` | グローバルホットキー（Windows は `RegisterHotKey` 直呼び。cgo が要るのは macOS だけ） |
 | `github.com/ShinteLab/suteme` | 盤面認識（`recognize` が使う） |
 | `github.com/ShinteLab/engine`（`/search`） | ①**同梱エンジン**（`usi/local.go`。今は残す・いつか消す。条件は `usi/AGENTS.md`）②**合法手生成**（`legal/`。消えない）。⚠️ **解析を engine の直呼びに戻さないこと** |
 | `github.com/ShinteLab/core` | `<shogi-board>` の配信・`core/sfen` / `core/usi` / `core/kifu` / `core/shogifont` |

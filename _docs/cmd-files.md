@@ -13,7 +13,7 @@
 | `assets.go` | 埋め込んだフロントのバンドルと、`/shinte-web/`（core/web の共有資産をコピーせずに配る）の配信 |
 | `captureservice.go` | Wails にバインドする Service。**ウィンドウと HWND を触るのでここに残っている**。⚠️ **型は 1 つのまま、メソッドを役割ごとのファイルに分けてある**（2026-11-13。⚠️ **複数の Service に割らない**（フロントの API になっている）・⚠️ **`mu` は 1 つ**）。このファイルは型・`NewCaptureService`・撮る（`Capture`）・**画像ファイルの読み込み `OpenImage`**・撮る範囲（`captureRegion`）。⚠️ **撮る（`Capture`）と読み込む（`loadImage`）は `deliver` で合流する** —— そこから先（サムネイル・`capture:shot` / `capture:done`・認識）は 1 本だけ。⚠️ **寸法と幾何は `ikkyoku/guide`**（`captureRegion` はそれを使って HWND の矩形から領域を出すだけ） |
 | `capture_recognizer.go` | `CaptureService` のうち**認識器の設定と読み直しの口**（`ReloadRecognizer` / `Recognizer` / `apply*`）。⚠️ **3 段のどれを使うかを決めて読むのは `recognize.LoadSources`**（2026-11-13 に移した）。ここは設定の 3 つと直近の結果を持って渡すだけ。`RecognizerStatus` は `recognize` の型エイリアス |
-| `capture_windows.go` | `CaptureService` のうち**ウィンドウ**（枠とメイン画面を出す・隠す・終了(`Quit`)・メイン画面の塗り潰し・素通しの見張り `watchCursor`・**枠の下の帯** `SetFrameFooter`）。制約は `_docs/cmd-windows.md` / `_docs/cmd-frame.md` |
+| `capture_window.go` | `CaptureService` のうち**ウィンドウ**（枠とメイン画面を出す・隠す・終了(`Quit`)・メイン画面の塗り潰し・素通しの見張り `watchCursor`・**枠の下の帯** `SetFrameFooter`）。⚠️ **名前を `_windows` で終わらせない**（Go が Windows 専用と読む。2027-01-02 に改名）。制約は `_docs/cmd-windows.md` / `_docs/cmd-frame.md` |
 | `capture_fit.go` | `CaptureService` のうち**ガイド枠の自動フィット**（`FitFrame`・自分を隠して撮る `captureWithoutSelf`）。⚠️ **探す段取り（枠の内側 → 小さすぎたら捨てる → 画面全体）は `guide.FindBoard`**（2026-12-06 に移した。ここは撮る口と盤を探す口を渡すだけ） |
 | `capture_panes.go` | `CaptureService` のうち**切り離した窓**（評価値グラフ・候補手・手順）の出し入れ（`SetStudyTabActive` / `syncPaneWindows` / `maskWindows`）。制約は `_docs/ui/detach.md` |
 | `enginepriority.go` | **追っているあいだ盤の読みを優先する**（設定 `followFirst`。2026-10-07）の判断。外部エンジンの優先度を下げる・戻す（Win32 は `native_windows.go` の `setEnginePriority`）。制約は `_docs/cmd-capture.md` |

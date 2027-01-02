@@ -234,10 +234,6 @@
 
 ## ホットキー
 
-Windows の `golang.design/x/hotkey` は内部で `runtime.LockOSThread()` した専用の goroutine で
-`RegisterHotKey` のメッセージループを回すので、**呼び出し側がスレッド管理をする必要は無い**
-（ただし今の GUI は下記のとおり Wails の `app.GlobalShortcut` を使っており、これは直接呼んでいない）。
-
 ⚠️ **画面には出していない**（2026-08-10）。登録はしてあるが、`Alt+S` という文字列を
 UI のどこにも書かない。理由は 2 つ:
 
@@ -250,7 +246,7 @@ UI のどこにも書かない。理由は 2 つ:
 失敗を伝えても何をすればよいか分からない。`hotkey:register-failed` イベント自体は
 残してある（出す先が要るときのために）。**フロントに listener は無い。**
 
-既定 `Alt+S`。実際の登録は `golang.design/x/hotkey` ではなく **Wails 標準の
+既定 `Alt+S`。実際の登録は **Wails 標準の
 `app.GlobalShortcut.Register`** を使っている(`windowhooks.go`)。理由は `hotkey.go` のコメントに
 書いてあるとおり、GlobalShortcut はウィンドウが非フォーカスでも確実に発火する経路として
 wails3 skill(`tray-hotkey.md`)で保証されており、二重にホットキー実装を持ち込むと
@@ -258,3 +254,6 @@ wails3 skill(`tray-hotkey.md`)で保証されており、二重にホットキ�
 既存の `ikkyoku.ParseHotkey` / `ikkyoku.DefaultHotkey` を単一のソースとして再利用し
 (ルートの `ikkyoku.HotkeyAccelerator`)、「有効なホットキー文字列」の定義をルートパッケージに
 一本化してある。
+
+⚠️ **文字列の確認に `golang.design/x/hotkey` を戻さないこと**（2027-01-02 に外した）。修飾キーの定数が
+OS ごとに違い（macOS・Linux に `ModAlt` が無い）、Windows 以外で組めなくなる。

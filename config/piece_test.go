@@ -71,7 +71,7 @@ func TestPieceFontDisplayName(t *testing.T) {
 	}{
 		{"付けた名前が優先", PieceFontEntry{Name: "楷書", Source: "玉ねぎ楷書"}, "楷書"},
 		{"空なら元フォントの名前", PieceFontEntry{Source: "玉ねぎ楷書"}, "玉ねぎ楷書"},
-		{"それも無ければファイル名", PieceFontEntry{Path: `C:\fonts\kaisho.ttf`}, "kaisho.ttf"},
+		{"それも無ければファイル名", PieceFontEntry{Path: filepath.Join("fonts", "kaisho.ttf")}, "kaisho.ttf"},
 		{"空白だけの名前は付けていない扱い", PieceFontEntry{Name: "  ", Source: "游明朝"}, "游明朝"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

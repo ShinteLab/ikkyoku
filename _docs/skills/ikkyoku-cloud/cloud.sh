@@ -2,7 +2,7 @@
 # クラウド（Claude Code on the web の Linux コンテナ）でだけ使う、準備と検査の 1 コマンド。
 #
 #   bash _docs/skills/ikkyoku-cloud/cloud.sh setup   # wails3・bindings・npm（済んでいる段は飛ばす）
-#   bash _docs/skills/ikkyoku-cloud/cloud.sh test    # go test ./...（Linux で組めない hotkey を差し替えて）
+#   bash _docs/skills/ikkyoku-cloud/cloud.sh test    # go test ./...
 #   bash _docs/skills/ikkyoku-cloud/cloud.sh check   # test + Windows 向けの build/vet + Wails アプリ + tsc
 #
 # ⚠️ **出力は最後の 1 行だけ**（成功なら OK、失敗なら落ちた段とログの末尾）。中身はログファイルへ。
@@ -35,19 +35,6 @@ step() {
   fi
 }
 
-# overlay は Linux で組めない hotkey.go / hotkey_test.go の写しを作る（リポジトリは触らない）。
-# golang.design/x/hotkey の Linux（X11）版には ModAlt / ModWin が無いので Mod1 / Mod4 に置き換える。
-overlay() {
-  local f out=$work/overlay.json sep=""
-  printf '{"Replace":{' >"$out"
-  for f in hotkey.go hotkey_test.go; do
-    sed -e 's/hotkey\.ModAlt/hotkey.Mod1/g; s/hotkey\.ModWin/hotkey.Mod4/g' "$root/$f" >"$work/$f"
-    printf '%s"%s":"%s"' "$sep" "$root/$f" "$work/$f" >>"$out"
-    sep=","
-  done
-  printf '}}\n' >>"$out"
-}
-
 setup() {
   if [ ! -x "$wails3" ]; then
     # ⚠️ **CGO_ENABLED=0**。付けないと Linux の GTK / WebKit を探して落ちる（bindings の生成には要らない）。
@@ -63,11 +50,7 @@ setup() {
 }
 
 gotest() {
-  step overlay overlay
-  # ⚠️ **xvfb-run を通すこと**。hotkey の X11 版は init で画面に繋ぎに行き、無いと panic する。
-  # ⚠️ **ルートパッケージ（ikkyoku）は外す**。hotkey_test（キーコード）と config_test（パス区切り）が
-  # Windows 前提で、Linux では落ちる（不具合ではない）。ルートの build/vet は check が Windows 向けで見る。
-  step "go test" sh -c "cd '$root' && xvfb-run -a go test -overlay '$work/overlay.json' \$(go list ./... | grep -v '^github.com/ShinteLab/ikkyoku\$')"
+  step "go test" sh -c "cd '$root' && go test ./..."
 }
 
 check() {

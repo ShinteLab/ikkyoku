@@ -14,7 +14,7 @@ Service は `ikkyoku/app`、枠の幾何は `ikkyoku/guide`、画面は `fronten
 |---|---|
 | **`_cmd/ikkyoku/` のどのファイルでも**（まず該当する 1 行を引く。起動の手順の順番・焼き込み・版・テストの意図もここ） | `_docs/cmd-files.md` |
 | ウィンドウの生成・起動時に出す窓・Frameless・窓の位置と大きさ（`windowsetup.go` / `windowhooks.go` / `window.go`）・**メイン画面が真っ黒になる**・**起動で黙って消えない**（`fatal.go` / `ikkyoku/app` の `startupissues.go`） | `_docs/cmd-windows.md` |
-| 枠の透過・素通し・移動とリサイズ・**キャプチャ領域（物理ピクセル・HWND）**・**枠の下の帯**（`SetFrameFooter`）（`native_windows.go` / `capture_windows.go` / `captureservice.go` の `captureRegion`） | `_docs/cmd-frame.md`（寸法と幾何は `guide/AGENTS.md`） |
+| 枠の透過・素通し・移動とリサイズ・**キャプチャ領域（物理ピクセル・HWND）**・**枠の下の帯**（`SetFrameFooter`）（`native_windows.go` / `capture_window.go` / `captureservice.go` の `captureRegion`） | `_docs/cmd-frame.md`（寸法と幾何は `guide/AGENTS.md`） |
 | 撮る・中継を追う（枠の札）・画像ファイル・撮った画像のパス・ホットキー（`captureservice.go`）。ふるい・速い経路・録画は `followcam/`（同じ文書） | `_docs/cmd-capture.md`（調整とデバッグはスキル `ikkyoku-follow`） |
 | モジュールの構成・Wails の版・**`react-dom` を戻さない**（アイコンは `iconMarkup()` を通す） | `_docs/cmd-wails.md` |
 

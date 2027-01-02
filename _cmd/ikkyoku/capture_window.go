@@ -2,6 +2,9 @@ package main
 
 // CaptureService のうち、**ウィンドウ**（枠とメイン画面を出す・隠す・素通し・枠の下の帯）（2026-11-13 に captureservice.go から分けた）。
 //
+// ⚠️ **ファイル名を `capture_windows.go` に戻さないこと**（2027-01-02 に改名）。末尾の `_windows` を Go が
+// 「Windows 専用」と読み、ほかの OS ではファイルごと外れて組めなくなる。
+//
 // 制約は `_docs/cmd-windows.md`（出す・隠す・起動）と `_docs/cmd-frame.md`（素通し・帯）。
 
 import (

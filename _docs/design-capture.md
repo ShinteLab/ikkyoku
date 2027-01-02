@@ -211,7 +211,7 @@ kicho の UI が持っていた機能（取得 / 登録 / 蔵書）を ikkyoku �
 全体の見直しで決めた。`_cmd/ikkyoku/captureservice.go`（1,626 行）は 1 つの型に 5 つの役割（認識器・ウィンドウ・撮る・
 自動フィット・切り離した窓）が同居し、`main()` は 349 行あった。
 
-- **型は `CaptureService` 1 つのまま、メソッドだけをファイルに分けた**（`capture_recognizer.go` / `capture_windows.go` /
+- **型は `CaptureService` 1 つのまま、メソッドだけをファイルに分けた**（`capture_recognizer.go` / `capture_window.go` /
   `capture_fit.go` / `capture_panes.go`）。⚠️ **複数の Service に割らない** —— メソッドはフロントの API で、割ると TS の
   呼び出しを全部直すことになり、得るものが少ない。⚠️ **`mu` も 1 つのまま**
 - **`main()` は手順を関数で並べただけにした**（`log.InitApp` → … → `watchMainReveal`。2026-12-06 に Wails の要らないものを `ikkyoku/app` / `ikkyoku/log` へ移した）。⚠️ **呼ぶ順番を変えない** ——
