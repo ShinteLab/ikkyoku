@@ -102,7 +102,7 @@ wails3 task build:embed MODEL_DIR=D:/models/x       # 置いてある配布モ�
 - ⚠️ **ビルドは手元をそのまま焼き込む。suteme は見ない。** 以前はビルドのたびに `suteme/dist` を
   持ってきていたので、**何が焼き込まれるかがビルドした瞬間の suteme の状態で決まっていた**。
   **手元を入れ替えるのは suteme で書き出したときと `MODEL_DIR` だけ。** ビルドの頭で
-  「焼き込むモデル: 2026-10-04 16:14 の書き出し・9233 サンプル」のように出すので、
+  `model to embed: exported 2026-10-04 16:14, 9233 samples` のように出すので（`build.go model`。単独でも打てる）、
   `build.go install` の出力で何を入れたか分かる。作り直すコマンドも一緒に出る
 - ⚠️ **手元はフォルダごと git に入れない**（`_cmd/ikkyoku/.gitignore` の `model/`）。
   手元が空なら `build:embed` が suteme の書き出し方を出して止まる
@@ -258,6 +258,15 @@ DEPLOY_DEST=D:/Program Files/ikkyoku
 - ⚠️ **`versionup` / `audit` は `package-lock.json` などに記録していない変更が残っていると止まる。**意図した変更ならコミット、
   ビルドで書き換わっただけなら `git checkout -- <パス>`
 - ⚠️ **`install` / `dist` / `audit` は worktree では動かない**（`build.go` の `worktreeBuild`）。本体のチェックアウトで打つ
+- **macOS・Linux でも `install` を使う**（2027-01-02。それまでは `powershell` を呼んでいて止まった。Linux は WSL で確かめた。macOS は未確認）。公開している入門用モデルを
+  取ってきて入れる。Linux は GTK と WebKit の開発パッケージ（`libgtk-4-dev` / `libwebkitgtk-6.0-dev`）が要る。
+  macOS で入るのは `.app` ではなく実行ファイル。⚠️ **`-model` の相対パスはリポジトリのルートから**:
+
+  ```bash
+  go run ./_cmd/build.go fetchmodel ../ikkyoku-model
+  go run ./_cmd/build.go install -model ../ikkyoku-model -dest ~/ikkyoku
+  ```
+
 - ⚠️ **ビルドは `wails3 build` ではなく `build:embed`**（`build.go` の `BuildTask`）。`wails3 build` の exe は
   認識器が焼き込まれないので、学習データも配布モデルも無い所では盤面を読めない
 - ⚠️ **コピーするのは exe だけ**（`build.go` の `ExeOnly`。`bin/` を丸ごとにしない）。exe の隣に置くログのレベルの設定

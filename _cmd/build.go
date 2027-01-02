@@ -11,6 +11,7 @@
 //	go run ./_cmd/build.go install                 build all apps, stop running ones and copy them (-only, -dest, -model; shows next+Local)
 //	go run ./_cmd/build.go deploy                  versionup -> build -> copy -> tag v+version (repositories with ciTags = false; -dest, -model)
 //	go run ./_cmd/build.go dist                    make the release zips in dist/ (-model; stops unless the embedded model is made only of drawn boards)
+//	go run ./_cmd/build.go model                   print the model to embed, or stop if there is none (-use <dir>: copy that one in first; wails3 task build:embed calls it)
 //	go run ./_cmd/build.go checkmodel [dir]        only run that check (default: the model to embed)
 //	go run ./_cmd/build.go fetchmodel <dir>        download the published starter model (_cmd/starter-model.txt) into dir, for dist -model (-zip: use a local zip)
 //	go run ./_cmd/build.go audit                   run npm audit fix in every frontend and commit only package.json and the lock
@@ -32,6 +33,7 @@
 // ikkyoku: 元は wails3 スキルのひな形（templates/build.go）。ひな形から変えた所には「ikkyoku:」を付けてある:
 //   - 配る exe は wails3 build ではなく wails3 task build:embed で作る（認識器を焼き込む。App.BuildTask）
 //   - install・deploy・dist の -model で、焼き込むモデルを入れ替える（MODEL_DIR として build:embed に渡す）
+//   - 焼き込むモデルを写す・あるかを確かめる（model。build:embed の頭で Taskfile が呼ぶ）
 //   - コピーと zip は exe だけ（App.ExeOnly）
 //   - dist は、焼き込むモデルが描いた盤だけのものでなければ止まる（App.ModelDir・checkPublicModel。checkmodel で単独でも確かめられる）
 //   - 公開する zip に焼き込むモデルは、suteme の公開ページから番号と中身を決めて取ってくる（fetchmodel・starterFile）
@@ -149,6 +151,7 @@ commands:
   install [-only name] [-dest dir] [-model dir]  build, stop running apps and copy them (shows next+Local)
   deploy [minor|major|X.Y.Z] [-dest dir] [-model dir]  versionup -> build -> copy -> tag v+version (when ciTags = false)
   dist [-model dir]               make the release zips in dist/ (stops unless the model is made only of drawn boards)
+  model [-use dir]                print the model to embed (-use: copy this distribution model in first)
   checkmodel [dir]                only run that check (default: the model to embed)
   fetchmodel [-zip file] <dir>    put the published starter model (_cmd/starter-model.txt) in dir, for dist -model
   audit [-check] [npm args]       npm audit fix and commit only package.json and the lock (-check: only look)
@@ -180,6 +183,8 @@ func main() {
 		err = cmdDeploy(args)
 	case "dist":
 		err = cmdDist(args)
+	case "model":
+		err = cmdModel(args)
 	case "checkmodel":
 		err = cmdCheckModel(args)
 	case "fetchmodel":
@@ -204,8 +209,15 @@ func fail(err error) {
 	os.Exit(1)
 }
 
+// startDir is where build.go was called from (ikkyoku: model -use resolves a relative path from here)
+var startDir string
+
 // toRoot moves to the repository root (versionFile and the like are relative to it)
 func toRoot() error {
+	var err error
+	if startDir, err = os.Getwd(); err != nil {
+		return err
+	}
 	out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return fmt.Errorf("run this inside a git repository: %w", err)
@@ -742,6 +754,170 @@ func cmdDist(args []string) error {
 		fmt.Println("dist:", zipPath)
 	}
 	return nil
+}
+
+// ---------------------------------------------------------------------------
+// ikkyoku: 焼き込むモデル（ModelDir。手元のモデル）を写す・確かめる
+//
+// 手元のモデルを作るのは suteme（go run ./_cmd/suteme-training -export -gzip -out <ModelDir>）で、ここからは呼ばない。
+// ⚠️ **ビルドは手元をそのまま焼き込む。suteme は見ない**（何が焼き込まれるかを、ビルドした瞬間の suteme の状態で決めない）。
+// 手元を入れ替えるのは、suteme で書き出したときと、-use（build:embed の MODEL_DIR・install などの -model）のときだけ。
+//
+// 2027-01-02 に build/model.ps1 から移した（powershell の無い macOS・Linux で install が止まっていた）。
+
+// modelPatterns は配布モデルのファイル（suteme の配布用の書き出し）。版は名前に入っている（training_data_v11 など）
+var modelPatterns = []string{"training_data_v*.bin", "training_data_v*.bin.gz", "strip_data_v*.bin", "strip_data_v*.bin.gz", "export.json"}
+
+func cmdModel(args []string) error {
+	fl := flag.NewFlagSet("model", flag.ExitOnError)
+	use := fl.String("use", "", "copy this distribution model to the model folder first (path from where you call this)")
+	fl.Parse(args)
+	if fl.NArg() > 0 {
+		return fmt.Errorf("model: extra arguments: %s", strings.Join(fl.Args(), " "))
+	}
+	for _, a := range apps {
+		if a.ModelDir == "" {
+			continue
+		}
+		if *use != "" {
+			src := *use
+			if !filepath.IsAbs(src) {
+				src = filepath.Join(startDir, src)
+			}
+			if err := useModel(src, a.ModelDir); err != nil {
+				return err
+			}
+		}
+		if err := printModel(a.ModelDir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// modelFiles は dir にある配布モデルのファイル名を返す。学習データが無ければ空（モデルとして使えない）
+func modelFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	var files []string
+	trained := false
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		for _, p := range modelPatterns {
+			if ok, _ := filepath.Match(p, e.Name()); ok {
+				files = append(files, e.Name())
+				trained = trained || strings.HasPrefix(e.Name(), "training_data_v")
+				break
+			}
+		}
+	}
+	if !trained {
+		return nil, nil
+	}
+	return files, nil
+}
+
+// useModel は配布モデル src を手元（dst）に写す。
+//
+// ⚠️ **手元を空にしてから写すこと。** 前のモデルのファイルが残ると、別のモデルの判定器や版違いの学習データが混ざる
+// （駒種の推論器と盤の縁の判定器は 1 組。recognize/predictor.go）。手元は git の外で、置くのは配布モデルだけなので消してよい
+func useModel(src, dst string) error {
+	files, err := modelFiles(src)
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return fmt.Errorf(`no distribution model in %s
+A distribution model is a folder exported by suteme (training_data_v*.bin(.gz), strip_data_v*.bin(.gz), export.json)`, filepath.ToSlash(src))
+	}
+	if err := os.MkdirAll(dst, 0755); err != nil {
+		return err
+	}
+	// ⚠️ 手元そのものを指されたら写さない（空にした時点で、写す元も消える）
+	si, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	di, err := os.Stat(dst)
+	if err != nil {
+		return err
+	}
+	if os.SameFile(si, di) {
+		return nil
+	}
+	old, err := os.ReadDir(dst)
+	if err != nil {
+		return err
+	}
+	for _, e := range old {
+		if e.IsDir() {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dst, e.Name())); err != nil {
+			return err
+		}
+	}
+	for _, f := range files {
+		if err := copyFile(filepath.Join(src, f), filepath.Join(dst, f)); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("model: copied %s -> %s\n", filepath.ToSlash(src), dst)
+	return nil
+}
+
+// printModel は手元（dir）の何を焼き込むかを出す。無ければ、作り方を添えてエラーにする
+func printModel(dir string) error {
+	files, err := modelFiles(dir)
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return fmt.Errorf(`no model to embed in %s
+Export one with suteme:
+%s
+or embed a distribution model you already have (the published one: go run ./_cmd/build.go fetchmodel <dir>):
+  go run ./_cmd/build.go install -model <dir>   (also dist -model; wails3 task build:embed MODEL_DIR=<dir>)`, dir, exportHint(dir))
+	}
+	desc := "no export.json"
+	if b, err := os.ReadFile(filepath.Join(dir, "export.json")); err == nil {
+		var info struct {
+			Date    time.Time `json:"date"`
+			Samples int       `json:"samples"`
+		}
+		if err := json.Unmarshal(b, &info); err != nil {
+			desc = "export.json cannot be read"
+		} else {
+			desc = fmt.Sprintf("exported %s, %d samples", info.Date.Local().Format("2006-01-02 15:04"), info.Samples)
+		}
+	}
+	fmt.Printf("model to embed: %s\n  %s: %s\nto make it again (after more training):\n%s\n", desc, dir, strings.Join(files, " / "), exportHint(dir))
+	return nil
+}
+
+// exportHint は suteme で手元のモデルを作るコマンドを返す（隣の suteme を見つけられれば、そのまま貼れる形で）。
+// ⚠️ **スラッシュで出す**（Git Bash に貼ると \ が消え、suteme の中に変な名前のフォルダができる）
+func exportHint(dir string) string {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		abs = dir
+	}
+	cd := "cd <suteme repository>"
+	// 隣か、worktree（<ikkyoku>/.claude/worktrees/<名前>）から見たワークスペース
+	for _, up := range []string{"../suteme", "../../../../suteme"} {
+		if _, err := os.Stat(filepath.Join(up, "go.mod")); err != nil {
+			continue
+		}
+		if p, err := filepath.Abs(up); err == nil {
+			cd = fmt.Sprintf("cd %q", filepath.ToSlash(p))
+			break
+		}
+	}
+	return fmt.Sprintf("  %s\n  go run ./_cmd/suteme-training -export -gzip -out %q", cd, filepath.ToSlash(abs))
 }
 
 // ---------------------------------------------------------------------------
