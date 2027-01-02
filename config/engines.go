@@ -304,9 +304,18 @@ func (c Config) EngineList() []EngineEntry {
 // **どう使うかを決めるのは人**。こちらが勝手に外すと、**チェックを入れたのに
 // 使われない**という、画面から理由の読めない状態になる。
 func (c Config) EnabledEngines() []EngineEntry {
+	return c.EnginesWith("")
+}
+
+// EnginesWith は「解析に使う」エンジンに、**対局の相手**（playID）を足して返す（順番は登録順。2027-01-02）。
+//
+// ⚠️ **普段出したいエンジンと、対局したいエンジンは別**（`_docs/design-engine.md` の「エンジンと対局する」）。
+// 対局の相手は「解析に使う」を外していても、**対局しているあいだだけ**加わる。
+// playID が空（対局していない）なら「解析に使う」ものだけ。登録に無い ID は無視する。
+func (c Config) EnginesWith(playID string) []EngineEntry {
 	var out []EngineEntry
 	for _, e := range c.EngineList() {
-		if e.Enabled {
+		if e.Enabled || (playID != "" && e.ID == playID) {
 			out = append(out, e)
 		}
 	}

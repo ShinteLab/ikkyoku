@@ -105,6 +105,10 @@ export interface SidePaneEnginesHandle {
   showAnalyzeProgress(card: EngineCard, p: AnalyzeProgress["progress"]): void;
   // clearResult は枠・選択・盤の矢印・勝率バーを空に戻す（局面が変わったとき）。
   clearResult(): void;
+  // isRegular は普段の解析に出すエンジンか（設定の「解析に使う」。対局の相手だけのものは false）。
+  isRegular(id: string): boolean;
+  // dropCard はエンジン 1 つの枠を外す（対局が終わったあとの、対局の相手だけだったエンジン）。
+  dropCard(id: string): void;
   // paintEngineColors は見出しの色見本を今の色に塗り直す。
   paintEngineColors(): void;
   // setEngines は設定（色・名前・候補手の本数・選べる色）を入れ直す。
@@ -752,6 +756,20 @@ export function mountSidePaneEngines(opts: SidePaneEnginesOptions): SidePaneEngi
     pushScores();
   };
 
+  // dropCard は枠を 1 つだけ外す（ほかのエンジンの結果は残す）。
+  // ⚠️ **その枠の候補を選んでいたら、選択と盤の矢印も捨てる**（`clearResult` と同じ理由）。
+  const dropCard = (id: string) => {
+    if (!engineCards.delete(id)) {
+      return;
+    }
+    if (selectedLine?.engineId === id) {
+      selectedLine = null;
+      onHint(null);
+    }
+    analyzeEnginesBox.querySelector(`.analyze-engine[data-id="${CSS.escape(id)}"]`)?.remove();
+    pushScores();
+  };
+
   return {
     engineCards,
     engineNames,
@@ -762,6 +780,8 @@ export function mountSidePaneEngines(opts: SidePaneEnginesOptions): SidePaneEngi
     showEngineName,
     showAnalyzeProgress,
     clearResult,
+    isRegular: (id) => engineMultiPV.has(id),
+    dropCard,
     paintEngineColors,
     setEngines(engines: EngineSettings[], colors: EngineColorOption[]) {
       engineColors.clear();

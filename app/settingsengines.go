@@ -96,14 +96,16 @@ func engineSettings(e config.EngineEntry, i int) EngineSettings {
 	}
 }
 
-// enabledEngines は解析に使うエンジンを返す(AnalyzeService が使う)。
+// analyzeEngines は解析に走らせるエンジンを返す(AnalyzeService が使う)。
+//
+// playID は対局の相手（対局していなければ空）。**「解析に使う」を外していても加わる**。
 //
 // ⚠️ **「空なら同梱」の解決はここではなく `config.Config.EngineList`。**
 // 判断を 2 か所に持たない。
-func (s *SettingsService) enabledEngines() []config.EngineEntry {
+func (s *SettingsService) analyzeEngines(playID string) []config.EngineEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.cfg.EnabledEngines()
+	return s.cfg.EnginesWith(playID)
 }
 
 // mateEngine は詰み探索に使うエンジンを 1 つ返す（**無ければ ok=false**）。

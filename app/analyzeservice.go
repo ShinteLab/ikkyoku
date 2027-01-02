@@ -494,7 +494,7 @@ type AnalyzeState struct {
 // ⚠️ **局面が確定していなければエラー。** 手番か駒台の先後が未決だと SFEN が
 // 組み上がらない（決めていないことを勝手に決めない。設計原則5）。訂正 UI で
 // 決めてもらう以外に手は無いので、ここは警告ではなくエラーにする。
-// ⚠️ **設定で「解析に使う」が 1 つも無ければエラー。** 何も起きないより、
+// ⚠️ **設定で「解析に使う」が 1 つも無ければエラー**（対局中は相手が居るので走る）。何も起きないより、
 // 設定を直す先が分かるほうがよい。
 func (s *AnalyzeService) Start(seconds int) (AnalyzeState, error) {
 	// ⚠️ **根と手順を分けて受け取る。** 組み立て直した 1 つの SFEN を渡すと、
@@ -505,7 +505,12 @@ func (s *AnalyzeService) Start(seconds int) (AnalyzeState, error) {
 	}
 	// **エンジンは解析のあいだだけ生きる。** 設定はここで読まれるので、
 	// 変えた結果が次の解析にそのまま効く（繋ぎ直しの判断が要らない）。
-	entries := s.settings.enabledEngines()
+	//
+	// ⚠️ **エンジンと対局しているなら、その相手も加える**（「解析に使う」を外していても。2027-01-02）。
+	// 相手の候補手は 1 本（`multiPVFor`。本数が多いと同じ秒数でも弱くなる）。
+	// ⚠️ **設定は書き換えない**（対局が終われば設定どおりに戻る）。
+	playID := s.study.playEngineID()
+	entries := s.settings.analyzeEngines(playID)
 	if len(entries) == 0 {
 		return AnalyzeState{}, fmt.Errorf("解析に使うエンジンが 1 つも選ばれていません（設定タブで選んでください）")
 	}
@@ -535,10 +540,6 @@ func (s *AnalyzeService) Start(seconds int) (AnalyzeState, error) {
 			log.Warn("前の解析が畳まれるのを待ちきれませんでした。重なったまま始めます")
 		}
 	}
-
-	// ⚠️ **エンジンと対局しているなら、指しているエンジンの候補手は 1 本**（2026-12-03）。
-	// 本数が多いと同じ秒数でも弱くなる。⚠️ **設定は書き換えない**（対局が終われば設定どおりに戻る）。
-	playID := s.study.playEngineID()
 
 	s.mu.Lock()
 	s.seq++

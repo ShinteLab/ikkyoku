@@ -430,7 +430,7 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
       const st = await AnalyzeService.Start(seconds ?? (Number(analyzeSeconds.value) || 0));
       analyzeSeq = st.seq;
       analyzedSfen = st.sfen;
-      // 参加するエンジンは Go 側が決める（設定で「解析に使う」を付けたもの）。
+      // 参加するエンジンは Go 側が決める（設定で「解析に使う」を付けたものと、対局の相手）。
       // **フロントで設定を読み直さないこと** —— 走っているのと違う顔ぶれが並ぶ。
       buildEngineCards(st.engines ?? []);
       analyzeRunning = engineCards.size > 0;
@@ -529,6 +529,54 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
       return;
     }
     void startAnalyze();
+  };
+
+  // 対局の相手として**だけ**解析に加わっているエンジン（「解析に使う」を外した登録。居なければ空）。
+  let playGuest = "";
+
+  // syncPlayGuest は**対局が始まった・終わったときに、解析の顔ぶれを合わせる**（2027-01-02）。
+  // 顔ぶれは解析を起こすときに Go が決めるので、局面が同じままだと、始めても相手が出ず、
+  // 終わっても相手が残る（考える秒数が無制限なら走り続ける）。
+  // ⚠️ **局面が変わって結果を捨てたあと・`playTick` より前に呼ぶこと**（エンジンの手番は `playTick` が起こす）。
+  // ⚠️ **持ち主だけ**。持ち主でないあいだの変化は `setActive` で拾う（だから記録も進めない）。
+  const syncPlayGuest = () => {
+    if (!active) {
+      return;
+    }
+    const id = play.playEngineId();
+    const guest = id !== "" && !engines.isRegular(id) ? id : "";
+    if (guest === playGuest) {
+      return;
+    }
+    const left = playGuest;
+    playGuest = guest;
+    if (playEngineTurn() || runActive()) {
+      return;
+    }
+    // 結果が無い（局面が変わった・起こせなかった）なら、次に起こす解析から正しい顔ぶれになる。
+    // ⚠️ **仕掛けた記録は捨てる** —— 「解析に使う」が 1 つも無くて起こせなかった局面でも、相手が加われば起こせる。
+    if (!analyzedSfen) {
+      autoAnalyzed = "";
+      return;
+    }
+    const forPlay = play.playSeq >= 0 && analyzeSeq === play.playSeq;
+    if (analyzeReady && (analyzeContinuous.checked || (analyzeRunning && !forPlay))) {
+      // ⚠️ **`Stop` は呼ばない**（前の解析は `Start` が止める。後から届いた `Stop` は新しいほうを止める）。
+      // 世代も捨てておく —— 残すと、対局の終わりを見た `playTick` が `Stop` を送る。
+      analyzeSeq = -1;
+      analyzeRunning = false;
+      autoAnalyzed = studySfen;
+      void startAnalyze();
+      return;
+    }
+    // 起こし直さない（連続モードではない）。**対局の相手だった枠だけ外し、ほかの結果は残す。**
+    if (left) {
+      if (analyzeRunning) {
+        void AnalyzeService.Stop();
+      }
+      engines.dropCard(left);
+      syncAnalyzeRunning();
+    }
   };
 
   analyzeContinuous.addEventListener("change", () => {
@@ -730,6 +778,8 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
       syncAnalyzeButton();
       // ⚠️ **`analyzeReady` を見るので、押せるかどうかを決めたあとに呼ぶこと。**
       syncBatchButton();
+      // 対局が始まった・終わったなら、解析の顔ぶれを合わせる（⚠️ `playTick` より先に）。
+      syncPlayGuest();
       // ⚠️ **`autoAnalyze` より先に**（エンジンの手番なら対局の秒数で起こす。あちらは手を出さない）。
       playTick();
       autoAnalyze();
@@ -802,6 +852,8 @@ export function mountSidePane(opts: SidePaneOptions): SidePaneHandle {
       kifuFollow.sync();
       // 引き継いだ「走っているか」を捨てて描き直す（`sidepanerun.ts` の `resetRemoteBusy`）。
       run.resetRemoteBusy();
+      // 持ち主でないあいだに対局が始まった・終わったぶんの顔ぶれを合わせる。
+      syncPlayGuest();
       // ⚠️ **対局も持ち主が回す**（持ち主になった瞬間がエンジンの手番なら考えさせる）。
       playTick();
     },

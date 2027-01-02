@@ -106,6 +106,41 @@ func TestEngineListDefaultsToBuiltin(t *testing.T) {
 	}
 }
 
+// **対局の相手は「解析に使う」を外していても、対局しているあいだだけ加わる**（2027-01-02）。
+//
+// ⚠️ 歯止めは —— **対局していなければ出ないこと**（普段は出したくないから外してある）・
+// **両方に当たっても 2 回並ばないこと**（1 つの接続で 2 つ探索することになる）・**登録順のままなこと**。
+func TestEnginesWithPlayEngine(t *testing.T) {
+	c := Config{Engines: []EngineEntry{
+		{ID: DefaultEngineID, Enabled: false},
+		{ID: "a", Path: "a.exe", Enabled: true},
+		{ID: "b", Path: "b.exe", Enabled: false},
+	}}
+	for _, tc := range []struct {
+		playID string
+		want   []string
+	}{
+		{"", []string{"a"}},
+		{DefaultEngineID, []string{DefaultEngineID, "a"}},
+		{"a", []string{"a"}},
+		{"b", []string{"a", "b"}},
+		{"removed", []string{"a"}},
+	} {
+		var got []string
+		for _, e := range c.EnginesWith(tc.playID) {
+			got = append(got, e.ID)
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("EnginesWith(%q) = %v, want %v", tc.playID, got, tc.want)
+		}
+	}
+	// 「解析に使う」が 1 つも無くても、対局の相手だけで走る。
+	only := Config{Engines: []EngineEntry{{ID: "a", Enabled: false}}}
+	if got := only.EnginesWith("a"); len(got) != 1 {
+		t.Errorf("対局の相手だけでは走らない: %+v", got)
+	}
+}
+
 // 旧形式（engine.path / engine.options）が読み込み時に engines へ移ること。
 //
 // **移行を落とすと、設定してあった外部エンジンが黙って同梱に戻る**（画面には

@@ -56,7 +56,7 @@ func (s *StudyService) playLocked() *playState {
 
 // playEngineID は**対局で指しているエンジン**（対局していなければ空）。
 //
-// 解析を起こす側（`AnalyzeService.Start`）が**そのエンジンの候補手を 1 本にする**のに使う
+// 解析を起こす側（`AnalyzeService.Start`）が**そのエンジンを解析に加え、候補手を 1 本にする**のに使う
 // （本数が多いと同じ秒数でも弱くなる。⚠️ **設定は書き換えない**）。
 func (s *StudyService) playEngineID() string {
 	s.mu.Lock()
@@ -100,8 +100,8 @@ func (s *StudyService) humanTurnLocked(p *playState) bool {
 //
 // human は人が持つ側（1 = 先手 / 2 = 後手）、seconds はエンジンが 1 手に考える秒数。
 // ⚠️ **どちらが先に指すかは決めない**（今の局面の手番のまま。設計原則5 —— 手番は局面が持っている）。
-// ⚠️ **エンジンが解析に参加しているかはここでは見ない**（設定を持っていない）。モーダルが
-// 「解析に使う」エンジンだけを並べ、居なければ指す段で理由が出る。
+// ⚠️ **エンジンが登録にあるかはここでは見ない**（設定を持っていない）。モーダルが登録から並べ、
+// 居なければ指す段で理由が出る。「解析に使う」を外したエンジンでもよい（`Config.EnginesWith` が加える）。
 func (s *StudyService) StartPlay(engineID string, human int, seconds int) (st StudyState, err error) {
 	defer func() { s.publish(st, err) }()
 

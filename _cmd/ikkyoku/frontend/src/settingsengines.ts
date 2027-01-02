@@ -357,7 +357,7 @@ export function mountSettingsEngines(
           <button class="engine-down engine-move" type="button"
                   aria-label="下へ" title="1 つ下へ">${iconMarkup(FiChevronDown)}</button>
         </div>
-        <label class="engine-use" title="解析のときにこのエンジンを使います（複数選べます）">
+        <label class="engine-use" title="解析のときにこのエンジンを使います（複数選べます）。外していても対局の相手には選べます">
           <input class="engine-enabled" type="checkbox" />
           <span>解析に使う</span>
         </label>

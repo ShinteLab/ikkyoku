@@ -39,6 +39,8 @@ export interface SidePanePlayOptions {
 export interface SidePanePlayHandle {
   playing(): boolean;
   playEngineTurn(): boolean;
+  // playEngineId は対局の相手（登録 ID。対局していなければ空）。
+  playEngineId(): string;
   playTick(): void;
   playEngineMove(): Promise<void>;
   // playSeq は対局のために起こした解析の世代（-1 なら考えさせていない）。
@@ -160,7 +162,7 @@ export function mountSidePanePlay(opts: SidePanePlayOptions): SidePanePlayHandle
     if (!card) {
       // ⚠️ **「居ない」と「答えない」を分ける**（指し継ぐと同じ。直す先が違う）。
       await stopPlay(
-        "対局を止めました: そのエンジンは今の解析に参加していません（設定タブで「解析に使う」を付けてください）",
+        "対局を止めました: そのエンジンが今の解析に居ません（設定タブの登録から消えていないか確認してください）",
       );
       return;
     }
@@ -179,6 +181,7 @@ export function mountSidePanePlay(opts: SidePanePlayOptions): SidePanePlayHandle
   return {
     playing,
     playEngineTurn,
+    playEngineId: () => studyPlay?.engineId ?? "",
     playTick,
     playEngineMove,
     get playSeq() {
