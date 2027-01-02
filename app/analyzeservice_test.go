@@ -1,8 +1,12 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"time"
+
+	"github.com/ShinteLab/ikkyoku/analyze"
+	"github.com/ShinteLab/ikkyoku/config"
 )
 
 // 「考える時間を使い切ったか」の見分け（`Interrupted`）。
@@ -39,5 +43,41 @@ func TestInterruptedRun(t *testing.T) {
 					tt.movetime, tt.elapsedMS, tt.stopped, got, tt.want)
 			}
 		})
+	}
+}
+
+// **同梱エンジンの設定を変えたら、次の解析から効くこと**（2027-01-02）。
+//
+// ⚠️ `setoption` は接続時に送るので、**繋ぎ直さないと黙って古い値のまま動く**（画面では気づけない）。
+// ⚠️ **候補手の本数（MultiPV）を変えただけでは繋ぎ直さないこと。**
+func TestBuiltinEngineOptionsApplyToNextRun(t *testing.T) {
+	s := &AnalyzeService{}
+	defer s.closeSessions()
+
+	run := func(opts map[string]string) (*analyze.Session, int) {
+		t.Helper()
+		e := config.EngineEntry{ID: "builtin", Options: opts}
+		sess := s.sessionFor(e)
+		r, err := sess.Analyze(context.Background(),
+			"lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+			analyze.Options{Movetime: 300 * time.Millisecond, MultiPV: e.MultiPV()}, nil)
+		if err != nil {
+			t.Fatalf("Analyze: %v", err)
+		}
+		if len(r.Lines) != e.MultiPV() {
+			t.Errorf("候補手 = %d 本, want %d", len(r.Lines), e.MultiPV())
+		}
+		return sess, r.Depth
+	}
+
+	two, depth := run(map[string]string{"DepthLimit": "2", "MultiPV": "2"})
+	if depth != 2 {
+		t.Errorf("深さ = %d, want 2", depth)
+	}
+	if again, _ := run(map[string]string{"DepthLimit": "2", "MultiPV": "1"}); again != two {
+		t.Error("候補手の本数を変えただけで繋ぎ直している")
+	}
+	if three, depth := run(map[string]string{"DepthLimit": "3", "MultiPV": "1"}); three == two || depth != 3 {
+		t.Errorf("設定を変えても次の解析に効いていない: 深さ = %d, want 3", depth)
 	}
 }

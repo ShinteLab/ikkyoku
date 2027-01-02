@@ -43,7 +43,7 @@ type EngineSettings struct {
 	//
 	// **エンジンに繋ぐまでは空**（宣言は繋がないと分からない）。`OptionsKnown` が
 	// その区別で、⚠️ **フロントで `options.length === 0` を「宣言が無い」と
-	// 読まないこと** —— 「まだ確かめていない」と「宣言が 1 つも無い（同梱エンジン）」は
+	// 読まないこと** —— 「まだ確かめていない」と「宣言が 1 つも無い」は
 	// 別の状態で、画面に出す文言も違う。
 	Options []EngineOptionSettings `json:"options"`
 	// OptionsKnown は option の宣言を読み込み済みか（「接続を確認」で入る）。

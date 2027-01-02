@@ -38,7 +38,7 @@ const testMovetime = 400 * time.Millisecond
 func newTestSession(t *testing.T) *Session {
 	t.Helper()
 	// ⚠️ **接続は解析をまたいで生き続ける**（2026-08-12）ので、後始末が要る。
-	s := NewLocalSession()
+	s := NewLocalSession(nil)
 	t.Cleanup(s.Close)
 	return s
 }
@@ -79,7 +79,7 @@ func TestSessionReusesConnection(t *testing.T) {
 	var opens int32
 	s := newSession(func(ctx context.Context, _ *usiTap) (*client.Session, error) {
 		atomic.AddInt32(&opens, 1)
-		return localusi.Local(ctx)
+		return localusi.Local(ctx, nil)
 	})
 
 	for i := range 2 {
@@ -562,7 +562,7 @@ func TestAccumulatorIgnoresScorelessInfo(t *testing.T) {
 // **エンジンに渡すのは根 + 手順。** 局面を組み立て直して渡すと、千日手と
 // 連続王手をエンジンが判定できなくなる。
 func TestAnalyzeWithMoves(t *testing.T) {
-	s := NewLocalSession()
+	s := NewLocalSession(nil)
 	r, err := s.Analyze(context.Background(), startpos,
 		Options{Movetime: testMovetime, Moves: []string{"7g7f", "3c3d"}}, nil)
 	if err != nil {
@@ -580,7 +580,7 @@ func TestAnalyzeWithMoves(t *testing.T) {
 // ⚠️ **奇数手進めたら手番が入れ替わること。** ここを根の手番のままにすると、
 // **奇数手進めたときだけ評価値の符号が逆に見える**（画面では気づけない）。
 func TestAnalyzeMovesFlipTurn(t *testing.T) {
-	s := NewLocalSession()
+	s := NewLocalSession(nil)
 	r, err := s.Analyze(context.Background(), startpos,
 		Options{Movetime: testMovetime, Moves: []string{"7g7f"}}, nil)
 	if err != nil {
@@ -809,7 +809,7 @@ func TestMateKinds(t *testing.T) {
 
 // 同梱エンジンでも候補手が頼んだ本数だけ並び、1 本に戻せること（2027-01-02。engine v0.5.0 から）。
 func TestLocalMultiPV(t *testing.T) {
-	s := NewLocalSession()
+	s := NewLocalSession(nil)
 	defer s.Close()
 
 	for _, want := range []int{3, 1, 5} {
@@ -833,6 +833,26 @@ func TestLocalMultiPV(t *testing.T) {
 		}
 		if r.Bestmove != r.Lines[0].Moves[0] {
 			t.Errorf("bestmove = %s, 1 番手 = %s", r.Bestmove, r.Lines[0].Moves[0])
+		}
+	}
+}
+
+// **同梱エンジンにも設定の値が届くこと**（2027-01-02）。⚠️ 接続時の値に MultiPV が混ざっていても、
+// **解析ごとに頼んだ本数のほうが効くこと**（エンジンとの対局は 1 本で読ませる）。
+func TestLocalSessionOptions(t *testing.T) {
+	s := NewLocalSession(map[string]string{"DepthLimit": "2", "USI_Hash": "1", "MultiPV": "3"})
+	defer s.Close()
+
+	for _, want := range []int{1, 3, 1} {
+		r, err := s.Analyze(context.Background(), startpos, Options{Movetime: testMovetime, MultiPV: want}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Depth != 2 {
+			t.Errorf("深さ = %d, want 2（DepthLimit が届いていない）", r.Depth)
+		}
+		if len(r.Lines) != want {
+			t.Errorf("候補手 = %d 本, want %d", len(r.Lines), want)
 		}
 	}
 }
