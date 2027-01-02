@@ -28,7 +28,7 @@ require (
 )
 
 require (
-	github.com/ShinteLab/engine v0.5.0 // indirect
+	github.com/ShinteLab/engine v0.6.0 // indirect
 	github.com/ShinteLab/kicho v0.9.2 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
