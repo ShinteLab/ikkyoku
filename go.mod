@@ -3,7 +3,7 @@ module github.com/ShinteLab/ikkyoku
 go 1.26.1
 
 require (
-	github.com/ShinteLab/core v0.5.0
+	github.com/ShinteLab/core v0.5.2
 	github.com/ShinteLab/engine v0.9.0
 	github.com/ShinteLab/kicho v0.9.2
 	github.com/ShinteLab/suteme v0.7.3

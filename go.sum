@@ -1,7 +1,7 @@
 github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAwZ/2OOE=
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
-github.com/ShinteLab/core v0.5.0 h1:u8UcrqrcCopaWzCT1bZFOdfxObP8318vaZdXl997Y3g=
-github.com/ShinteLab/core v0.5.0/go.mod h1:QPvoFUYaiYPCSBLzdctbW3b7+yeGB+oDsrm6dQrIdkU=
+github.com/ShinteLab/core v0.5.2 h1:Z0Y+wNkUvfMtTGhlIM8cVwcX7YyT26rb0Xxg0HhKIp4=
+github.com/ShinteLab/core v0.5.2/go.mod h1:QPvoFUYaiYPCSBLzdctbW3b7+yeGB+oDsrm6dQrIdkU=
 github.com/ShinteLab/engine v0.9.0 h1:FLSIifCCWwCekPTsuRhxGneOoPXM1W+98mWpLaVeq6g=
 github.com/ShinteLab/engine v0.9.0/go.mod h1:HF8q7nc5jlrP5mTISMeDcP8Xu1PCZhbiFEPiTk6ug0k=
 github.com/ShinteLab/kicho v0.9.2 h1:NkfXGqY+eV7qF6CBxqDYfIuR0ekJgfUkzG/nQsdRDco=
