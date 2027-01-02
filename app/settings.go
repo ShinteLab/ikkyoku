@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"sync"
 	"time"
@@ -298,8 +299,9 @@ func (s *SettingsService) LoadProblem() (backup string, err error) {
 
 // FilePicker はファイル選択ダイアログ。取り消したら空文字を返す。
 //
+// ctx は bindings から呼ばれたメソッドの ctx をそのまま渡す（呼び出し元のウィンドウが入っていて、ダイアログの親になる）。
 // filters は「表示名 → ワイルドカード」の並び（例 "実行ファイル", "*.exe"）。
-type FilePicker func(title, startDir string, filters ...string) (string, error)
+type FilePicker func(ctx context.Context, title, startDir string, filters ...string) (string, error)
 
 // Config は読み込み済みの設定を返す(起動シーケンス用)。
 //

@@ -35,6 +35,9 @@ Service は `ikkyoku/app`、枠の幾何は `ikkyoku/guide`、画面は `fronten
   - ⚠️ **ファイルダイアログの結果は必ず `dialogPath`（`dialog.go`）を通すこと**（2026-11-15）。
     Wails v3.0.0 は Windows だけ取り消しを「cancelled by user」のエラーで返すので、
     通さないと取り消しただけで画面にエラーが出る。`FilePicker` の約束は「取り消し = 空文字・nil」
+  - ⚠️ **ファイルダイアログには必ず親のウィンドウを付けること**（`beginDialog` → `AttachToWindow`）。
+    Go から出すダイアログには Wails が親を付けないので、付けないと前の位置に出て幾つも開ける。
+    呼び出し元は ctx で届くので、ダイアログを開く Service のメソッドは先頭の引数を `context.Context` にする
   - ⚠️ **`CaptureService` だけが残っているのは、ウィンドウと HWND を触るから**
     （枠の表示/非表示・素通し・自分を隠して撮る・メイン画面の塗り潰し）。
     **他の 9 つとは関数フックでしか繋がっていない**ので、ここだけ独立している

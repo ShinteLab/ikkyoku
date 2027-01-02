@@ -148,6 +148,24 @@ func (s *StudyService) StartFollow() error {
 	return nil
 }
 
+// RefollowFlipped は**目線を変えて追い直す**（2026-12-27。盤が上下逆で止めた知らせのボタン）。戻り値は目線を変えた訂正タブの状態。
+//
+// ⚠️ **人が押したときだけ呼ぶこと**（盤の向きは局面の解釈そのもの。気づくのは機械、決めるのは人）。
+// ⚠️ **手の木は作り直さない** —— 「上下逆」と言うのは、撮った盤を回すと**今の本譜の先端から 1 手で繋がる**とき
+// （`looksFlipped`）なので、手順は正しい向きで、違っているのは撮った画像の目線だけ。手順も評価値もそのまま残る。
+// ⚠️ **勧めていなければ断る**（追い始めたら勧めは消える）。始められなければ目線も元に戻す。
+func (s *StudyService) RefollowFlipped() (EditState, error) {
+	if s.playEngineID() != "" {
+		return s.src.State(), errors.New("エンジンと対局しているあいだは中継を追えません")
+	}
+	st, err := s.follow.RefollowFlipped()
+	if err != nil {
+		return st, err
+	}
+	s.openOwnCard() // `StartFollow` と同じ
+	return st, nil
+}
+
 // StopFollow は**人が中継の追跡を止める**（「追跡を止める」・枠のボタン・追従を壊す操作の確認で「はい」）。
 //
 // ⚠️ **走っている 1 周が終わるまで待ってから返す**（`followStopWait` まで）。画面はこれを待ってから根を入れ替える操作を

@@ -106,6 +106,69 @@ func TestEngineListDefaultsToBuiltin(t *testing.T) {
 	}
 }
 
+// **対局の相手は「解析に使う」を外していても、対局しているあいだだけ加わる**（2027-01-02）。
+//
+// ⚠️ 歯止めは —— **対局していなければ出ないこと**（普段は出したくないから外してある）・
+// **両方に当たっても 2 回並ばないこと**（1 つの接続で 2 つ探索することになる）・**登録順のままなこと**。
+func TestEnginesWithPlayEngine(t *testing.T) {
+	c := Config{Engines: []EngineEntry{
+		{ID: DefaultEngineID, Enabled: false},
+		{ID: "a", Path: "a.exe", Enabled: true},
+		{ID: "b", Path: "b.exe", Enabled: false},
+	}}
+	for _, tc := range []struct {
+		playID string
+		want   []string
+	}{
+		{"", []string{"a"}},
+		{DefaultEngineID, []string{DefaultEngineID, "a"}},
+		{"a", []string{"a"}},
+		{"b", []string{"a", "b"}},
+		{"removed", []string{"a"}},
+	} {
+		var got []string
+		for _, e := range c.EnginesWith(tc.playID) {
+			got = append(got, e.ID)
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("EnginesWith(%q) = %v, want %v", tc.playID, got, tc.want)
+		}
+	}
+	// 「解析に使う」が 1 つも無くても、対局の相手だけで走る。
+	only := Config{Engines: []EngineEntry{{ID: "a", Enabled: false}}}
+	if got := only.EnginesWith("a"); len(got) != 1 {
+		t.Errorf("対局の相手だけでは走らない: %+v", got)
+	}
+}
+
+// **「無効」はどこでも使わない**（2027-01-02）。⚠️ 歯止めは —— **「解析に使う」「詰み」が入っていても・
+// 対局の相手に指定しても出ないこと**・**保存しても元のチェックが残ること**（戻したときに元の使い方へ戻る）。
+func TestDisabledEngineIsNeverUsed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := SaveConfig(path, Config{Engines: []EngineEntry{
+		{ID: "off", Path: "off.exe", Enabled: true, Mate: true, Disabled: true},
+		{ID: "mate", Path: "mate.exe", Mate: true},
+	}}); err != nil {
+		t.Fatalf("SaveConfig() error = %v", err)
+	}
+	c, err := LoadConfig(path)
+	if err != nil {
+		t.Fatalf("LoadConfig() error = %v", err)
+	}
+	if got := c.EnabledEngines(); len(got) != 0 {
+		t.Errorf("無効なのに解析に使う: %+v", got)
+	}
+	if got := c.EnginesWith("off"); len(got) != 0 {
+		t.Errorf("無効なのに対局の相手になる: %+v", got)
+	}
+	if got, ok := c.MateEngine(); !ok || got.ID != "mate" {
+		t.Errorf("MateEngine() = %+v (ok=%v), want 無効を飛ばして mate", got, ok)
+	}
+	if e := c.EngineList()[0]; !e.Disabled || !e.Enabled || !e.Mate {
+		t.Errorf("元のチェックが残らない: %+v", e)
+	}
+}
+
 // 旧形式（engine.path / engine.options）が読み込み時に engines へ移ること。
 //
 // **移行を落とすと、設定してあった外部エンジンが黙って同梱に戻る**（画面には

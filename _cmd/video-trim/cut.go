@@ -18,7 +18,7 @@ func cut(o options, p Plan) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp("", "ikkyoku-trim-*.txt")
+	f, err := os.CreateTemp("", "video-trim-*.txt")
 	if err != nil {
 		return err
 	}

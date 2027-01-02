@@ -66,6 +66,27 @@ func TestSetEngineMate(t *testing.T) {
 	}
 }
 
+// 「無効」を切り替えても「解析に使う」「詰み」が変わらないこと（戻したときに元の使い方へ戻る）。
+func TestSetEngineDisabledKeepsUses(t *testing.T) {
+	s := newTestSettings(t, []config.EngineEntry{{ID: "a", Path: "a.exe", Enabled: true, Mate: true}})
+	got, err := s.SetEngineDisabled("a", true)
+	if err != nil {
+		t.Fatalf("SetEngineDisabled: %v", err)
+	}
+	if e := got.Engines[0]; !e.Disabled || !e.Enabled || !e.Mate {
+		t.Fatalf("無効にしたあと = %+v", e)
+	}
+	if got := s.analyzeEngines("a"); len(got) != 0 {
+		t.Errorf("無効なのに解析に使う: %+v", got)
+	}
+	if _, err := s.SetEngineDisabled("a", false); err != nil {
+		t.Fatalf("SetEngineDisabled(false): %v", err)
+	}
+	if _, ok := s.mateEngine(); !ok || len(s.analyzeEngines("")) != 1 {
+		t.Error("戻したのに元の使い方へ戻らない")
+	}
+}
+
 // ⚠️ **詰将棋エンジンが無いときは「入れてください」と言うだけ**（設計原則3。
 // 通常の解析を巻き込まない）。
 func TestSolveMateWithoutMateEngine(t *testing.T) {

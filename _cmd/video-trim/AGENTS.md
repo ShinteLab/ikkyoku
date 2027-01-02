@@ -1,4 +1,4 @@
-# _cmd/ikkyoku-trim の AGENTS.md
+# _cmd/video-trim の AGENTS.md
 
 **録画した動画を「盤が変わった前後だけ」に詰めるコマンド**（2026-10-11）。使い方・仕組み・区間の JSON・確かめたこと・
 決まっていないことは **`README.md`**。ここは触るときの制約だけ。
@@ -7,8 +7,8 @@ ikkyoku のルートモジュールの中の、**Wails を使わない普通の 
 **ikkyoku アプリ（`_cmd/ikkyoku`）とは関わらない** —— 動画を詰めるだけの道具で、アプリの側にこのための口は無い。
 
 ```bash
-GOWORK=off go run ./_cmd/ikkyoku-trim [フラグ] <動画ファイルかディレクトリ>...
-GOWORK=off go test ./_cmd/ikkyoku-trim
+GOWORK=off go run ./_cmd/video-trim [フラグ] <動画ファイルかディレクトリ>...
+GOWORK=off go test ./_cmd/video-trim
 ```
 
 | ファイル | 役割 |

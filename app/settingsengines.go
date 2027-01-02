@@ -4,6 +4,7 @@ package app
 // 2026-12-06 に settings.go から分けた。option は settingsengineoptions.go。
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,7 +43,7 @@ type EngineSettings struct {
 	//
 	// **エンジンに繋ぐまでは空**（宣言は繋がないと分からない）。`OptionsKnown` が
 	// その区別で、⚠️ **フロントで `options.length === 0` を「宣言が無い」と
-	// 読まないこと** —— 「まだ確かめていない」と「宣言が 1 つも無い（同梱エンジン）」は
+	// 読まないこと** —— 「まだ確かめていない」と「宣言が 1 つも無い」は
 	// 別の状態で、画面に出す文言も違う。
 	Options []EngineOptionSettings `json:"options"`
 	// OptionsKnown は option の宣言を読み込み済みか（「接続を確認」で入る）。
@@ -60,6 +61,8 @@ type EngineSettings struct {
 	// **片方がもう片方を外さないこと** —— チェックを入れたのに使われないのは、
 	// 画面から理由が読めない。
 	Mate bool `json:"mate"`
+	// Disabled は登録は残すがどこでも使わないか（「無効」。⚠️ `Enabled` / `Mate` はそのまま返る。`config.EngineEntry`）。
+	Disabled bool `json:"disabled"`
 	// Color は評価値グラフの折れ線の色（`#rrggbb`）。
 	//
 	// **常に解決済みで返る**（未設定なら登録順の既定色）。⚠️ **フロントで
@@ -91,18 +94,21 @@ func engineSettings(e config.EngineEntry, i int) EngineSettings {
 		MultiPV:      e.MultiPV(),
 		Enabled:      e.Enabled,
 		Mate:         e.Mate,
+		Disabled:     e.Disabled,
 		Color:        e.DisplayColor(i),
 	}
 }
 
-// enabledEngines は解析に使うエンジンを返す(AnalyzeService が使う)。
+// analyzeEngines は解析に走らせるエンジンを返す(AnalyzeService が使う)。
+//
+// playID は対局の相手（対局していなければ空）。**「解析に使う」を外していても加わる**。
 //
 // ⚠️ **「空なら同梱」の解決はここではなく `config.Config.EngineList`。**
 // 判断を 2 か所に持たない。
-func (s *SettingsService) enabledEngines() []config.EngineEntry {
+func (s *SettingsService) analyzeEngines(playID string) []config.EngineEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.cfg.EnabledEngines()
+	return s.cfg.EnginesWith(playID)
 }
 
 // mateEngine は詰み探索に使うエンジンを 1 つ返す（**無ければ ok=false**）。
@@ -189,7 +195,7 @@ func (s *SettingsService) AddEngine(path string) (AppSettings, error) {
 //
 // **パスを手で打たせない。** 将棋エンジンは深いディレクトリに置かれることが多く、
 // 打ち間違いが一番起きやすい入口。startDir はダイアログの開き始めの場所。
-func (s *SettingsService) pickEngineFile(startDir string) (string, error) {
+func (s *SettingsService) pickEngineFile(ctx context.Context, startDir string) (string, error) {
 	if s.PickFile == nil {
 		return "", fmt.Errorf("ダイアログを開けません")
 	}
@@ -197,7 +203,7 @@ func (s *SettingsService) pickEngineFile(startDir string) (string, error) {
 	if runtime.GOOS == "windows" {
 		filters = []string{"実行ファイル", "*.exe"}
 	}
-	picked, err := s.PickFile("USI エンジンの実行ファイルを選ぶ", startDir, filters...)
+	picked, err := s.PickFile(ctx, "USI エンジンの実行ファイルを選ぶ", startDir, filters...)
 	if err != nil {
 		return "", fmt.Errorf("ファイルを選べませんでした: %w", err)
 	}
@@ -207,7 +213,7 @@ func (s *SettingsService) pickEngineFile(startDir string) (string, error) {
 // BrowseEngine は実行ファイルを選ぶダイアログを出し、選ばれたものを一覧に**足す**。
 //
 // 取り消したら何もしない。
-func (s *SettingsService) BrowseEngine() (AppSettings, error) {
+func (s *SettingsService) BrowseEngine(ctx context.Context) (AppSettings, error) {
 	// 既に登録があれば、最後に足したものの場所から開く(辿り直さずに済む)。
 	start := ""
 	if list := s.Config().Engines; len(list) > 0 {
@@ -215,7 +221,7 @@ func (s *SettingsService) BrowseEngine() (AppSettings, error) {
 			start = filepath.Dir(cur)
 		}
 	}
-	picked, err := s.pickEngineFile(start)
+	picked, err := s.pickEngineFile(ctx, start)
 	if err != nil {
 		return s.Settings(), err
 	}
@@ -229,7 +235,7 @@ func (s *SettingsService) BrowseEngine() (AppSettings, error) {
 //
 // ⚠️ **BrowseEngine（追加）と混ぜないこと。** 差し替えのつもりで押したら
 // 登録が増えていた、という事故になる。
-func (s *SettingsService) BrowseEngineFor(id string) (AppSettings, error) {
+func (s *SettingsService) BrowseEngineFor(ctx context.Context, id string) (AppSettings, error) {
 	entry, ok := s.engineEntry(id)
 	if !ok {
 		return s.Settings(), fmt.Errorf("そのエンジンの登録が見つかりません")
@@ -238,7 +244,7 @@ func (s *SettingsService) BrowseEngineFor(id string) (AppSettings, error) {
 	if entry.Path != "" {
 		start = filepath.Dir(entry.Path)
 	}
-	picked, err := s.pickEngineFile(start)
+	picked, err := s.pickEngineFile(ctx, start)
 	if err != nil {
 		return s.Settings(), err
 	}
@@ -406,6 +412,22 @@ func (s *SettingsService) SetEngineMate(id string, mate bool) (AppSettings, erro
 		for i := range list {
 			if list[i].ID == id {
 				list[i].Mate = mate
+			}
+		}
+		return list
+	})
+}
+
+// SetEngineDisabled は**「無効」**（登録は残すが、解析・詰み探索・対局のどれにも使わない）を切り替える（2027-01-02）。
+//
+// ⚠️ **「解析に使う」「詰み」は触らない**（戻したときに元の使い方へ戻る）。
+func (s *SettingsService) SetEngineDisabled(id string, disabled bool) (AppSettings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.editEngines(func(list []config.EngineEntry) []config.EngineEntry {
+		for i := range list {
+			if list[i].ID == id {
+				list[i].Disabled = disabled
 			}
 		}
 		return list

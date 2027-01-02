@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,19 +33,6 @@ import (
 	"github.com/ShinteLab/ikkyoku/log"
 	localusi "github.com/ShinteLab/ikkyoku/usi"
 )
-
-// mateMargin は「詰みスコア」と判定する余裕（`score cp` しか返さないエンジン向け）。
-//
-// ⚠️ **自作 `engine` は詰みを `score mate` で返さない**（`MateScore - ply` の生値を
-// `score cp` として出す。engine/TODO.md の 2）。向こうが直るまではこの推定が要る。
-// **`score mate` を返すエンジンではそちらを優先する**ので、この推定は使われない。
-const mateMargin = 4096
-
-// engineMateScore は自作 `engine` の詰みスコアの基準値（`search.MateScore`）。
-//
-// **engine を import しないので定数を写している。** ここが食い違うと詰みの検出が
-// ずれるが、向こうが `score mate` を返すようになればこの定数ごと消える。
-const engineMateScore = 1 << 20
 
 // Options は解析の指定。ゼロ値でも動く。
 type Options struct {
@@ -116,8 +104,8 @@ type Line struct {
 	Score Score `json:"score"`
 	// Moves は読み筋（USI 表記）。
 	//
-	// ⚠️ **自作 `engine` は 1 手しか返さない**（engine/TODO.md の 2）。
-	// **深い読み筋があるかのように出さないこと。**
+	// ⚠️ **長さはエンジン次第で、深さより短いことがある**（自作 `engine` は置換表から
+	// 復元するので途中で切れる）。**深い読み筋があるかのように出さないこと。**
 	Moves []string `json:"moves"`
 	// Text は読み筋の日本語表記（"▲２二角成" "△同　銀" …）。**画面に出すのはこちら。**
 	//
@@ -249,11 +237,13 @@ func newSession(open func(context.Context, *usiTap) (*client.Session, error)) *S
 
 // NewLocalSession は同梱の `engine` を USI で話す相手として使うセッションを作る
 // （エンジンのパスが空のとき。今は残す。消せる条件は `usi/AGENTS.md`）。
-func NewLocalSession() *Session {
+//
+// options は接続時に `setoption` で送る値（`NewExecSession` と同じ）。
+func NewLocalSession(options map[string]string) *Session {
 	// ⚠️ **同梱エンジンのやり取りは写さない**（Transport を組むのが `usi` パッケージの中で、
 	// 外部のプロセスと違って「止まらない」ときに落とす手段も同じではない）。
 	s := newSession(func(ctx context.Context, _ *usiTap) (*client.Session, error) {
-		return localusi.Local(ctx)
+		return localusi.Local(ctx, options)
 	})
 	s.name = "同梱エンジン"
 	// ⚠️ **詰将棋（攻方の玉が無い局面）を読ませるのは同梱エンジンだけ**
@@ -420,6 +410,10 @@ func (s *Session) Analyze(ctx context.Context, positionSFEN string, opt Options,
 		s.drop()
 		return Result{}, fmt.Errorf("エンジンに usinewgame を送れませんでした: %w", err)
 	}
+	if err := eng.syncMultiPV(opt.MultiPV); err != nil {
+		s.drop()
+		return Result{}, fmt.Errorf("エンジンに候補手の本数を送れませんでした: %w", err)
+	}
 
 	started := time.Now()
 	acc := &accumulator{
@@ -560,6 +554,10 @@ func (s *Session) Mate(ctx context.Context, positionSFEN string, opt MateOptions
 		s.drop()
 		return MateResult{}, fmt.Errorf("エンジンに usinewgame を送れませんでした: %w", err)
 	}
+	if err := eng.syncMultiPV(opt.MultiPV); err != nil {
+		s.drop()
+		return MateResult{}, fmt.Errorf("エンジンに候補手の本数を送れませんでした: %w", err)
+	}
 
 	started := time.Now()
 	// 途中経過は `Analyze` と同じ形で流す（画面の出し先が同じなので）。
@@ -648,6 +646,44 @@ type liveEngine struct {
 	tap *usiTap
 	// name はログに出す名前（`Session.name`）。
 	name string
+	// multiPV はこの接続で最後に頼んだ候補手の本数（頼んでいなければ 0）。`syncMultiPV`。
+	multiPV int
+}
+
+// newLiveEngine は繋がった相手を包む。
+func newLiveEngine(eng *client.Session, kill context.CancelFunc, tap *usiTap, name string) *liveEngine {
+	e := &liveEngine{Session: eng, kill: kill, tap: tap, name: name}
+	// 接続時の setoption でも本数を渡していることがある（設定の `Options` に入っているため）。
+	for _, kv := range eng.Applied {
+		if v, ok := strings.CutPrefix(kv, multiPVOption+"="); ok {
+			e.multiPV, _ = strconv.Atoi(v)
+		}
+	}
+	return e
+}
+
+// multiPVOption は候補手の本数の option の名前（将棋 UI と USI の共通の語彙）。
+const multiPVOption = "MultiPV"
+
+// syncMultiPV は、前に 2 本以上を頼んだ接続で 1 本に戻すときに `MultiPV 1` を送る。
+//
+// ⚠️ **`client` は 1 本以下なら何も送らない**（1 本でよいときに余計な option を送らないため）。
+// 接続は使い回すので、それだけだと**エンジンは前の本数のまま読み続ける** ——
+// 本数を 1 に戻しても候補が減らず、**解析のあとのエンジンとの対局では、
+// 何本も読むぶん弱くなる**（2027-01-02）。
+func (e *liveEngine) syncMultiPV(n int) error {
+	if n > 1 {
+		e.multiPV = n // 送るのは client
+		return nil
+	}
+	if e.multiPV <= 1 {
+		return nil
+	}
+	if err := e.SetOption(multiPVOption, "1"); err != nil {
+		return err
+	}
+	e.multiPV = 1
+	return nil
 }
 
 // quitWait は `quit` を送ってからプロセスが自分で終わるのを待つ上限（`liveEngine.close`）。
@@ -764,7 +800,7 @@ func (s *Session) dial(ctx context.Context) (*liveEngine, time.Duration, error) 
 		eng.BestmoveGrace = s.grace
 	}
 	s.rememberEngine(eng.ID)
-	return &liveEngine{Session: eng, kill: kill, tap: tap, name: s.name}, time.Since(started), nil
+	return newLiveEngine(eng, kill, tap, s.name), time.Since(started), nil
 }
 
 // acquire は使える接続を返す（無ければ起こす）。reused は使い回したかどうか。
@@ -1019,18 +1055,6 @@ func newScore(in coreusi.Info, black bool, ponanza float64) Score {
 		plies := in.ScoreMate * sign
 		return withRate(Score{Mate: plies, Label: mateLabel(plies)})
 	}
-	// ⚠️ `score mate` を返さないエンジン向けの推定（自作 engine が今それ）。
-	if abs(in.ScoreCP) > engineMateScore-mateMargin {
-		plies := engineMateScore - abs(in.ScoreCP)
-		if plies < 1 {
-			plies = 1
-		}
-		if in.ScoreCP < 0 {
-			plies = -plies
-		}
-		plies *= sign
-		return withRate(Score{Mate: plies, Label: mateLabel(plies)})
-	}
 	v := in.ScoreCP * sign
 	return withRate(Score{CP: v, Label: cpLabel(v)})
 }
@@ -1053,13 +1077,6 @@ func mateLabel(plies int) string {
 		return fmt.Sprintf("▲詰 %d手", plies)
 	}
 	return fmt.Sprintf("△詰 %d手", -plies)
-}
-
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 // checkSFEN は局面が解析にかけられる形かを確かめ、正規化した各フィールドを返す。

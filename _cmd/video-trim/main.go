@@ -1,9 +1,9 @@
-// ikkyoku-trim は録画した動画を「盤が変わった前後だけ」に詰める（2026-10-11）。使い方と仕組みは README.md。
+// video-trim は録画した動画を「盤が変わった前後だけ」に詰める（2026-10-11）。使い方と仕組みは README.md。
 //
 // 将棋の対局を録画ソフトで録った動画（何時間にもなる）から、盤が変わった前後（既定は 5 秒ずつ）だけを残してつなぎ、
 // 1 本の短い動画にする。動画を詰めるだけの道具で、ikkyoku アプリとは関わらない。
 //
-//	go run ./_cmd/ikkyoku-trim [フラグ] <動画ファイルかディレクトリ>...
+//	go run ./_cmd/video-trim [フラグ] <動画ファイルかディレクトリ>...
 //
 // 2 段で動く。⚠️ **動画を丸ごと展開しない**（どちらの段も ffmpeg が流しながら処理し、メモリは長さに関係なく一定）:
 //
@@ -36,15 +36,15 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "ikkyoku-trim:", err)
+		fmt.Fprintln(os.Stderr, "video-trim:", err)
 		os.Exit(1)
 	}
 }
 
 func run(args []string) error {
-	fs := flag.NewFlagSet("ikkyoku-trim", flag.ContinueOnError)
+	fs := flag.NewFlagSet("video-trim", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "使い方: ikkyoku-trim [フラグ] <動画ファイルかディレクトリ>...")
+		fmt.Fprintln(fs.Output(), "使い方: video-trim [フラグ] <動画ファイルかディレクトリ>...")
 		fmt.Fprintln(fs.Output(), "  ディレクトリはその中の動画ファイルを名前の順に、並べたファイルは渡した順に、1 本の続いた録画として読む")
 		fs.PrintDefaults()
 	}

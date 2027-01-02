@@ -10,6 +10,7 @@
 // 盤にも手順にも触れない（知らせを手順の下に出すときだけ `setSideStatus`）。
 import { Events } from "@wailsio/runtime";
 import { StudyService } from "../bindings/github.com/ShinteLab/ikkyoku/app";
+import type { EditState } from "../bindings/github.com/ShinteLab/ikkyoku/app/models";
 import { noteFollowing } from "./followguard";
 
 export interface FollowControlOptions {
@@ -24,6 +25,8 @@ export interface FollowControlOptions {
   frameVisible(): boolean;
   // kifuFollowOn は棋譜の自動更新が入っているか（`StudyState.kifuFollow` の写し。持ち主は `studytab.ts` の `showStudy`）。
   kifuFollowOn(): boolean;
+  // onFlipped は「目線を変えて追い直す」で訂正タブの目線が変わったとき（両方のタブの見え方を合わせる）。
+  onFlipped(state: EditState): void;
 }
 
 export interface FollowControlHandle {
@@ -91,7 +94,8 @@ export function mountFollowControl(opts: FollowControlOptions): FollowControlHan
   let followNoticeTimer: number | undefined;
   let followNoticeInSide = false;
   // choices は**人に選んでもらう候補**（2026-10-09。打った駒が決まらないとき。帯にボタンで並ぶ）。
-  type FollowNoticeChoice = { label: string; moves: string[] };
+  // flip は**目線を変えて追い直す**（2026-12-27。盤が上下逆で止めたとき）。
+  type FollowNoticeChoice = { label: string; moves: string[]; flip?: boolean };
   const followNotice = (text: string, kind: FollowNoticeKind = "", fade = false, choices: FollowNoticeChoice[] = []) => {
     if (followNoticeTimer !== undefined) {
       window.clearTimeout(followNoticeTimer);
@@ -157,7 +161,12 @@ export function mountFollowControl(opts: FollowControlOptions): FollowControlHan
   // ⚠️ **枠のボタンからも入り切りできること。** 押されたらメイン画面のボタンと同じことをする。
   Events.On("follow:toggle", () => studyFollowBtn.click());
   // **帯で選ばれた、打った駒の候補**（2026-10-09。`frame.ts` が投げる）。足すのは Go（`ChooseFollow`）。
-  Events.On("follow:choose", (e: { data: { moves?: string[] } }) => {
+  // 「目線を変えて追い直す」も同じ口で来る（⚠️ **こちらは止まっているときに押す**ので、`followOn` より先に見る）。
+  Events.On("follow:choose", (e: { data: { moves?: string[]; flip?: boolean } }) => {
+    if (e.data?.flip) {
+      startFollow(true);
+      return;
+    }
     const moves = e.data?.moves;
     if (!followOn || !moves || moves.length === 0) {
       return;
@@ -168,7 +177,8 @@ export function mountFollowControl(opts: FollowControlOptions): FollowControlHan
   // startFollow は中継を追い始める（追っていれば Go が何もしない）。
   // ⚠️ **画面の `followOn` で入り切りを決めないこと** —— 止めた知らせ（`follow:update`）は止め終わったあとに届くことがあり、
   // 確認で止めてすぐ「そのまま追跡」すると、まだ追っている写しのまま止める側に倒れる（`adoptToStudy`）。
-  const startFollow = () => {
+  // flip が真なら、目線を変えてから追い始める（どちらに変えるかは Go が覚えている。`RefollowFlipped`）。
+  const startFollow = (flip = false) => {
     // 前に止めたときの知らせ（「止めました」など）が残っていれば消す。
     followNotice("");
     // ⚠️ **棋譜の自動更新は止める**（2026-10-10。同じ対局を両方で追う意味はほぼ無いので、
@@ -180,7 +190,10 @@ export function mountFollowControl(opts: FollowControlOptions): FollowControlHan
     }
     // ⚠️ **押した瞬間の盤を「追う盤」として覚えるのは Go**（訂正してから追うなら訂正した 1 枚。撮る側の `AnchorBoard`）。
     // 決まらなければ Go が理由を帯に出して止まる。
-    void StudyService.StartFollow().catch((err) => {
+    const started = flip
+      ? StudyService.RefollowFlipped().then((st) => opts.onFlipped(st))
+      : StudyService.StartFollow();
+    void started.catch((err) => {
       followNotice(String(err instanceof Error ? err.message : err), "error");
     });
   };
@@ -195,7 +208,7 @@ export function mountFollowControl(opts: FollowControlOptions): FollowControlHan
 
   return {
     publish: () => publishFollow(),
-    start: startFollow,
+    start: () => startFollow(),
     setWaiting: (n) => {
       followWaiting = n;
     },

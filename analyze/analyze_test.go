@@ -38,7 +38,7 @@ const testMovetime = 400 * time.Millisecond
 func newTestSession(t *testing.T) *Session {
 	t.Helper()
 	// ⚠️ **接続は解析をまたいで生き続ける**（2026-08-12）ので、後始末が要る。
-	s := NewLocalSession()
+	s := NewLocalSession(nil)
 	t.Cleanup(s.Close)
 	return s
 }
@@ -79,7 +79,7 @@ func TestSessionReusesConnection(t *testing.T) {
 	var opens int32
 	s := newSession(func(ctx context.Context, _ *usiTap) (*client.Session, error) {
 		atomic.AddInt32(&opens, 1)
-		return localusi.Local(ctx)
+		return localusi.Local(ctx, nil)
 	})
 
 	for i := range 2 {
@@ -213,29 +213,18 @@ func TestAnalyzeScoreSideOnRealPositions(t *testing.T) {
 }
 
 // 詰みが手数として出ること（符号は先手視点）。
-//
-// `score mate` を返すエンジンと、**`score cp` に詰みスコアを詰めて返す自作 engine**の
-// 両方を見る（engine/TODO.md の 2 が直るまで後者の推定が要る）。
 func TestScoreMate(t *testing.T) {
-	t.Run("score mate を返すエンジン", func(t *testing.T) {
-		if s := newScore(coreusi.Info{ScoreMate: 5, HasMate: true}, true, 0); s.Mate != 5 {
-			t.Errorf("Mate = %d, want 5", s.Mate)
-		}
-		// 後手番で「手番側が詰ます」= 先手が詰まされる。
-		if s := newScore(coreusi.Info{ScoreMate: 5, HasMate: true}, false, 0); s.Mate != -5 {
-			t.Errorf("Mate = %d, want -5", s.Mate)
-		}
-	})
-	t.Run("score cp に詰みスコアを詰めるエンジン", func(t *testing.T) {
-		in := coreusi.Info{ScoreCP: engineMateScore - 5, HasScore: true}
-		s := newScore(in, true, 0)
-		if s.Mate != 5 {
-			t.Errorf("Mate = %d, want 5", s.Mate)
-		}
-		if s.CP != 0 {
-			t.Errorf("詰みのとき CP は 0 のままにすること: %d", s.CP)
-		}
-	})
+	s := newScore(coreusi.Info{ScoreMate: 5, HasMate: true}, true, 0)
+	if s.Mate != 5 {
+		t.Errorf("Mate = %d, want 5", s.Mate)
+	}
+	if s.CP != 0 {
+		t.Errorf("詰みのとき CP は 0 のままにすること: %d", s.CP)
+	}
+	// 後手番で「手番側が詰ます」= 先手が詰まされる。
+	if s := newScore(coreusi.Info{ScoreMate: 5, HasMate: true}, false, 0); s.Mate != -5 {
+		t.Errorf("Mate = %d, want -5", s.Mate)
+	}
 }
 
 // 玉が揃っていない局面をエンジンに渡してよいかの線引き（2026-09-12）。
@@ -573,7 +562,7 @@ func TestAccumulatorIgnoresScorelessInfo(t *testing.T) {
 // **エンジンに渡すのは根 + 手順。** 局面を組み立て直して渡すと、千日手と
 // 連続王手をエンジンが判定できなくなる。
 func TestAnalyzeWithMoves(t *testing.T) {
-	s := NewLocalSession()
+	s := NewLocalSession(nil)
 	r, err := s.Analyze(context.Background(), startpos,
 		Options{Movetime: testMovetime, Moves: []string{"7g7f", "3c3d"}}, nil)
 	if err != nil {
@@ -591,7 +580,7 @@ func TestAnalyzeWithMoves(t *testing.T) {
 // ⚠️ **奇数手進めたら手番が入れ替わること。** ここを根の手番のままにすると、
 // **奇数手進めたときだけ評価値の符号が逆に見える**（画面では気づけない）。
 func TestAnalyzeMovesFlipTurn(t *testing.T) {
-	s := NewLocalSession()
+	s := NewLocalSession(nil)
 	r, err := s.Analyze(context.Background(), startpos,
 		Options{Movetime: testMovetime, Moves: []string{"7g7f"}}, nil)
 	if err != nil {
@@ -815,5 +804,55 @@ func TestMateKinds(t *testing.T) {
 				t.Errorf("Text = %v（日本語表記が付いていない）", r.Text)
 			}
 		})
+	}
+}
+
+// 同梱エンジンでも候補手が頼んだ本数だけ並び、1 本に戻せること（2027-01-02。engine v0.5.0 から）。
+func TestLocalMultiPV(t *testing.T) {
+	s := NewLocalSession(nil)
+	defer s.Close()
+
+	for _, want := range []int{3, 1, 5} {
+		r, err := s.Analyze(context.Background(), startpos, Options{Movetime: testMovetime, MultiPV: want}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Lines) != want {
+			t.Fatalf("候補手 = %d 本, want %d", len(r.Lines), want)
+		}
+		seen := map[string]bool{}
+		for i, l := range r.Lines {
+			if l.Rank != i+1 || len(l.Moves) == 0 || len(l.Text) != len(l.Moves) {
+				t.Errorf("%d 番手: %+v", i+1, l)
+				continue
+			}
+			if seen[l.Moves[0]] {
+				t.Errorf("%s が 2 つの順位に出ています", l.Moves[0])
+			}
+			seen[l.Moves[0]] = true
+		}
+		if r.Bestmove != r.Lines[0].Moves[0] {
+			t.Errorf("bestmove = %s, 1 番手 = %s", r.Bestmove, r.Lines[0].Moves[0])
+		}
+	}
+}
+
+// **同梱エンジンにも設定の値が届くこと**（2027-01-02）。⚠️ 接続時の値に MultiPV が混ざっていても、
+// **解析ごとに頼んだ本数のほうが効くこと**（エンジンとの対局は 1 本で読ませる）。
+func TestLocalSessionOptions(t *testing.T) {
+	s := NewLocalSession(map[string]string{"DepthLimit": "2", "USI_Hash": "1", "MultiPV": "3"})
+	defer s.Close()
+
+	for _, want := range []int{1, 3, 1} {
+		r, err := s.Analyze(context.Background(), startpos, Options{Movetime: testMovetime, MultiPV: want}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Depth != 2 {
+			t.Errorf("深さ = %d, want 2（DepthLimit が届いていない）", r.Depth)
+		}
+		if len(r.Lines) != want {
+			t.Errorf("候補手 = %d 本, want %d", len(r.Lines), want)
+		}
 	}
 }

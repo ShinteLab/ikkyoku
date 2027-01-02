@@ -93,6 +93,9 @@ export interface EditorHandle {
   // ⚠️ **訂正タブを離れるときに呼ぶこと。** 掴んだままタブを移ると、
   // **見えない盤に対して掴んだ状態**が残り、カーソルには駒の絵が付いてくる。
   release(): void;
+  // showViewpoint は**訂正タブの外で変わった目線**を描く（中継を追うときの「目線を変えて追い直す」。2026-12-27）。
+  // ⚠️ **局面を載せていなければ何もしない**（次に載せたときの状態に入っている）。
+  showViewpoint(next: EditState): void;
 }
 
 export interface EditorOptions {
@@ -637,5 +640,10 @@ export function mountEditor(opts: EditorOptions): EditorHandle {
     },
     relayout: layoutGrid,
     release,
+    showViewpoint(next: EditState) {
+      if (state?.loaded && next.loaded) {
+        render(next);
+      }
+    },
   };
 }

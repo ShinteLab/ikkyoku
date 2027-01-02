@@ -16,7 +16,7 @@
 //
 // ⚠️ **lines は候補手の配列**（MultiPV）。**「最善手 1 個」に畳まないこと** ——
 // 次善手を辿るのが構想の中心で、ここが複数本になれることが Phase 5 の前提。
-// 今の自作 engine は MultiPV を持たないので 1 本しか来ないが、**それを異常扱いしない**
+// MultiPV に対応しないエンジンからは 1 本しか来ないが、**それを異常扱いしない**
 // （engine/TODO.md の 1 が入れば増える）。
 export interface AnalyzeLine {
   rank: number;

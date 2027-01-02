@@ -259,6 +259,46 @@ func TestAnalyzeOmitsMultiPVWhenNotAsked(t *testing.T) {
 	}
 }
 
+// ⚠️ **本数を 1 に戻したことがエンジンまで届くこと**（接続は使い回すので、送らないと前の本数のまま）。
+// 前の本数は、前の解析で送ったものと、接続時の option で送ったものの両方がある。
+func TestAnalyzeResetsMultiPV(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		options map[string]string
+		before  int // 先に頼む本数（0 なら頼まない）
+	}{
+		{"前の解析で 3 本", nil, 3},
+		{"接続時に 3 本", map[string]string{"MultiPV": "3"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(fakeEngineEnv, "1")
+			mark := filepath.Join(t.TempDir(), "multipv.mark")
+			t.Setenv(multiPVMarkEnv, mark)
+
+			s := NewExecSession(os.Args[0], tc.options)
+			defer s.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+
+			if tc.before > 0 {
+				if _, err := s.Analyze(ctx, startpos, Options{Movetime: 3 * time.Second, MultiPV: tc.before}, nil); err != nil {
+					t.Fatalf("Analyze: %v", err)
+				}
+			}
+			r, err := s.Analyze(ctx, startpos, Options{Movetime: 3 * time.Second, MultiPV: 1}, nil)
+			if err != nil {
+				t.Fatalf("Analyze: %v", err)
+			}
+			if tc.before > 0 && !r.Reused {
+				t.Error("接続を使い回していません（このテストの意味が無い）")
+			}
+			if got, err := os.ReadFile(mark); err != nil || string(got) != "1" {
+				t.Errorf("MultiPV = %q (%v), want %q", got, err, "1")
+			}
+		})
+	}
+}
+
 // shortenStopWaits は止まらないエンジンを待つ時間をテスト用に縮める。
 func shortenStopWaits(t *testing.T, s *Session) {
 	t.Helper()

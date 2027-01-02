@@ -1,4 +1,4 @@
-# ikkyoku-trim
+# video-trim
 
 **録画した動画を「盤が変わった前後だけ」に詰めるコマンド**（2026-10-11）。
 
@@ -22,11 +22,11 @@
 リポジトリのルートで:
 
 ```bash
-GOWORK=off go run ./_cmd/ikkyoku-trim "<録画のディレクトリ>"
+GOWORK=off go run ./_cmd/video-trim "<録画のディレクトリ>"
 ```
 
 ```bash
-GOWORK=off go run ./_cmd/ikkyoku-trim "<1 本目の動画>" "<2 本目の動画>"
+GOWORK=off go run ./_cmd/video-trim "<1 本目の動画>" "<2 本目の動画>"
 ```
 
 - **ディレクトリを渡すと**、中の動画ファイル（`.mp4` `.mkv` `.mov` `.flv` `.ts` `.webm` `.avi` `.m4v`）を
@@ -67,19 +67,19 @@ GOWORK=off go run ./_cmd/ikkyoku-trim "<1 本目の動画>" "<2 本目の動画>
 ### よく使う形
 
 ```bash
-GOWORK=off go run ./_cmd/ikkyoku-trim -dry-run "<録画のディレクトリ>"
+GOWORK=off go run ./_cmd/video-trim -dry-run "<録画のディレクトリ>"
 ```
 
 区間を探して JSON を書くだけ（動画は書き出さない）。どこが残るかを先に確かめるとき。
 
 ```bash
-GOWORK=off go run ./_cmd/ikkyoku-trim -segments "<録画のディレクトリ>/<名前>-trim.json" -force
+GOWORK=off go run ./_cmd/video-trim -segments "<録画のディレクトリ>/<名前>-trim.json" -force
 ```
 
 JSON の `segments` を手で直したあと、**探し直さずに切り直す**（2 段目だけ）。書き出す先は JSON と同じ名前の `.mp4`。
 
 ```bash
-GOWORK=off go run ./_cmd/ikkyoku-trim -region 480,270,920,990 "<録画のディレクトリ>"
+GOWORK=off go run ./_cmd/video-trim -region 480,270,920,990 "<録画のディレクトリ>"
 ```
 
 **対局の盤**の位置を**動画の画素**で `x,y,幅,高さ` と渡す。録画の頭が大盤のとき・盤を自動で探せないときに使う。
@@ -207,7 +207,7 @@ GOWORK=off go run ./_cmd/ikkyoku-trim -region 480,270,920,990 "<録画のディ�
 
 ## 確かめたこと（2026-10-11）
 
-- **`trim_test.go`**（`GOWORK=off go test ./_cmd/ikkyoku-trim`）: 入力の並べ方・区間の組み立て・ffprobe の答えの読み方・
+- **`trim_test.go`**（`GOWORK=off go test ./_cmd/video-trim`）: 入力の並べ方・区間の組み立て・ffprobe の答えの読み方・
   ffmpeg のフィルタの組み方と、**ffmpeg で作った 6 秒の動画 2 本を通しで詰める**テスト（3 秒と 8 秒の変化の前後 1 秒ずつが残り、
   2026-12-07 からは落ち着くまでの 1 秒も残るので約 6.5 秒の 1 本になる。境目では変化と見なさない）。ffmpeg が無ければ通しのテストは飛ばす
 - **盤を自動で探せること**: suteme の学習データの盤の画像（1745×1338）を、まわりに余白を付けて 12 秒の動画にし、6 秒で

@@ -186,7 +186,8 @@ export function mountFrame(root: HTMLElement): void {
   // footerChoices は**人に選んでもらう候補**のボタン（2026-10-09。打った駒が決まらないとき）。
   // ⚠️ **押したら `follow:choose` を投げるだけ**（足すのはメイン画面。状態の持ち主はあちら）。
   const footerChoices = footer.querySelector<HTMLSpanElement>(".frame-footer-choices")!;
-  type FooterChoice = { label: string; moves: string[] };
+  // flip は「目線を変えて追い直す」（2026-12-27。盤が上下逆で止めたとき。手は付かない）。
+  type FooterChoice = { label: string; moves: string[]; flip?: boolean };
   // footerPx は**今 Go に伸ばしてもらっている高さ**（＝帯に付けてよい高さ）。
   let footerPx = 0;
   // 最後に頼まれた中身（順番待ちのあいだに来た分は、最後の 1 つだけ描けばよい）。
@@ -218,7 +219,7 @@ export function mountFrame(root: HTMLElement): void {
         b.type = "button";
         b.className = "frame-btn";
         b.textContent = c.label;
-        b.addEventListener("click", () => void Events.Emit("follow:choose", { moves: c.moves }));
+        b.addEventListener("click", () => void Events.Emit("follow:choose", { moves: c.moves, flip: !!c.flip }));
         return b;
       }),
     );

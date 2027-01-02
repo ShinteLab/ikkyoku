@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +19,7 @@ func writeKifuFile(t *testing.T, name string, body []byte) (string, FilePicker) 
 	if err := os.WriteFile(path, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return path, func(string, string, ...string) (string, error) { return path, nil }
+	return path, func(context.Context, string, string, ...string) (string, error) { return path, nil }
 }
 
 // **Shift_JIS の .kif を開くと UTF-8 にして返し、同じ本文のまま登録すれば
@@ -33,7 +34,7 @@ func TestOpenKifuFileShiftJISKeepsEncoding(t *testing.T) {
 	_, pick := writeKifuFile(t, "game.kif", []byte(sjis))
 	svc.PickFile = pick
 
-	got, err := svc.OpenKifuFile()
+	got, err := svc.OpenKifuFile(t.Context())
 	if err != nil {
 		t.Fatalf("OpenKifuFile: %v", err)
 	}
@@ -68,7 +69,7 @@ func TestOpenKifuFileShiftJISKeepsEncoding(t *testing.T) {
 func TestOpenKifuFileCSA(t *testing.T) {
 	svc, _ := newTestKifuService(t)
 	_, svc.PickFile = writeKifuFile(t, "game.csa", []byte("V2.2\nPI\n+\n+7776FU\n-3334FU\n"))
-	got, err := svc.OpenKifuFile()
+	got, err := svc.OpenKifuFile(t.Context())
 	if err != nil {
 		t.Fatalf("OpenKifuFile: %v", err)
 	}
@@ -81,7 +82,7 @@ func TestOpenKifuFileCSA(t *testing.T) {
 func TestOpenKifuFileWithoutShelf(t *testing.T) {
 	svc := NewKifuService(NewStudyService(NewPositionService()))
 	_, svc.PickFile = writeKifuFile(t, "game.kif", []byte(testKIF))
-	if got, err := svc.OpenKifuFile(); err != nil || got.Text == "" {
+	if got, err := svc.OpenKifuFile(t.Context()); err != nil || got.Text == "" {
 		t.Errorf("OpenKifuFile = %+v, %v", got, err)
 	}
 }
@@ -89,16 +90,16 @@ func TestOpenKifuFileWithoutShelf(t *testing.T) {
 // 取り消しはエラーではない・空のファイルと大きすぎるファイルは断る。
 func TestOpenKifuFileCancelEmptyAndLarge(t *testing.T) {
 	svc := NewKifuService(NewStudyService(NewPositionService()))
-	svc.PickFile = func(string, string, ...string) (string, error) { return "", nil }
-	if got, err := svc.OpenKifuFile(); err != nil || got != (KifuFile{}) {
+	svc.PickFile = func(context.Context, string, string, ...string) (string, error) { return "", nil }
+	if got, err := svc.OpenKifuFile(t.Context()); err != nil || got != (KifuFile{}) {
 		t.Errorf("取り消し = %+v, %v", got, err)
 	}
 	_, svc.PickFile = writeKifuFile(t, "empty.kif", []byte("  \r\n"))
-	if _, err := svc.OpenKifuFile(); err == nil {
+	if _, err := svc.OpenKifuFile(t.Context()); err == nil {
 		t.Error("空のファイルが通った")
 	}
 	_, svc.PickFile = writeKifuFile(t, "large.kif", make([]byte, kifuFileMaxBytes+1))
-	if _, err := svc.OpenKifuFile(); err == nil {
+	if _, err := svc.OpenKifuFile(t.Context()); err == nil {
 		t.Error("大きすぎるファイルが通った")
 	}
 }
