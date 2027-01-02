@@ -6,8 +6,8 @@ github.com/ShinteLab/engine v0.7.0 h1:fD637d7H+NtcJd1fbZV6HVNCF9iT1PurU2j+iqgcAM
 github.com/ShinteLab/engine v0.7.0/go.mod h1:HF8q7nc5jlrP5mTISMeDcP8Xu1PCZhbiFEPiTk6ug0k=
 github.com/ShinteLab/kicho v0.9.2 h1:NkfXGqY+eV7qF6CBxqDYfIuR0ekJgfUkzG/nQsdRDco=
 github.com/ShinteLab/kicho v0.9.2/go.mod h1:jY7BVG+1AlwD10a6FXve8G5cbavBlJhIDwrtnR2+zfY=
-github.com/ShinteLab/suteme v0.7.0 h1:cGn/Ga6kMpW3AFaGaYV1mMiXeYoGxqQF7HF8Ba+85+8=
-github.com/ShinteLab/suteme v0.7.0/go.mod h1:pgKBxarzrRVKy0D2/0xMShG0gCkMS0idYuUuu9V8DF8=
+github.com/ShinteLab/suteme v0.7.3 h1:CnVkf/FOPNLEvRQHeLfCp89uFQDxk4UYGoXuZHV8r9Y=
+github.com/ShinteLab/suteme v0.7.3/go.mod h1:pgKBxarzrRVKy0D2/0xMShG0gCkMS0idYuUuu9V8DF8=
 github.com/dlclark/regexp2/v2 v2.5.2 h1:HAsucWRhsqcDzl6Ua9aR8JwYOTzrZyPrF0/FNxJVAI0=
 github.com/dlclark/regexp2/v2 v2.5.2/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/dop251/goja v0.0.0-20260723142020-b4aef50fa347 h1:RZr+96+PKQjn444QL1K9MtncwJ/PwfE+3TJLCYJL8es=
