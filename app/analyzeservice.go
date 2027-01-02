@@ -171,7 +171,7 @@ const engineShutdownWait = 5 * time.Second
 // （2026-08-12）。判断は `engineKey` の指紋で行う（`sessionFor`）。
 func newSession(e config.EngineEntry) *analyze.Session {
 	if e.Path == "" {
-		return analyze.NewLocalSession()
+		return analyze.NewLocalSession(e.Options)
 	}
 	return analyze.NewExecSession(e.Path, e.Options)
 }

@@ -237,11 +237,13 @@ func newSession(open func(context.Context, *usiTap) (*client.Session, error)) *S
 
 // NewLocalSession は同梱の `engine` を USI で話す相手として使うセッションを作る
 // （エンジンのパスが空のとき。今は残す。消せる条件は `usi/AGENTS.md`）。
-func NewLocalSession() *Session {
+//
+// options は接続時に `setoption` で送る値（`NewExecSession` と同じ）。
+func NewLocalSession(options map[string]string) *Session {
 	// ⚠️ **同梱エンジンのやり取りは写さない**（Transport を組むのが `usi` パッケージの中で、
 	// 外部のプロセスと違って「止まらない」ときに落とす手段も同じではない）。
 	s := newSession(func(ctx context.Context, _ *usiTap) (*client.Session, error) {
-		return localusi.Local(ctx)
+		return localusi.Local(ctx, options)
 	})
 	s.name = "同梱エンジン"
 	// ⚠️ **詰将棋（攻方の玉が無い局面）を読ませるのは同梱エンジンだけ**
